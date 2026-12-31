@@ -593,7 +593,10 @@ namespace DungeonGO2.Battle
             Record(EventType.BattleEnded, null, null, null, new BattleEndedPayload(result, reason, State.Round));
         }
 
-        /// <summary>결과가 정해지면 BattleEnd 가 아닌 시점의 남은 콜백은 부르지 않는다.</summary>
+        /// <summary>
+        /// 결과가 정해지면 BattleEnd 가 아닌 시점의 남은 콜백은 부르지 않는다.
+        /// 피격 시는 살아 있는 유닛의 일이라, 앞의 콜백이 그 유닛을 죽이면 남은 콜백도 부르지 않는다.
+        /// </summary>
         private void Fire(TriggerType trigger, BattleUnit unit = null, BattleUnit source = null)
         {
             if (!_subscribers.TryGetValue(trigger, out var list)) return;
@@ -601,6 +604,7 @@ namespace DungeonGO2.Battle
             foreach (var callback in list)
             {
                 if (_broken || (IsOver && trigger != TriggerType.BattleEnd)) break;
+                if (trigger == TriggerType.HitTaken && !unit.IsAlive) break;
                 try
                 {
                     callback(trigger, unit, source);
