@@ -325,6 +325,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             };
         }
 
+        /// <summary>"1,2,3" 을 수의 배열로. 배열 인자는 NUnit 판마다 테스트 이름이 다르게 찍혀 글로 받는다.</summary>
+        public static int[] Numbers(string text) => text.Split(',').Select(int.Parse).ToArray();
+
         /// <summary>문자열과 문자열 배열을 순서대로 잇는다.</summary>
         public static string[] Sequence(params object[] parts)
         {

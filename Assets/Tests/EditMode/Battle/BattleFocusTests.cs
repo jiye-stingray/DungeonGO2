@@ -357,17 +357,17 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(TargetRule.Default, kit.Resolved().Last().Rule);
         }
 
-        [TestCase(TargetType.AllEnemies, new[] { 1, 2, 3 })]
-        [TestCase(TargetType.LowestHpEnemy, new[] { 1 })]
-        [TestCase(TargetType.RandomEnemy, new[] { 3 })]
-        public void OtherTypes_IgnoreAndKeepTheFocus(TargetType type, int[] targets)
+        [TestCase(TargetType.AllEnemies, "1,2,3")]
+        [TestCase(TargetType.LowestHpEnemy, "1")]
+        [TestCase(TargetType.RandomEnemy, "3")]
+        public void OtherTypes_IgnoreAndKeepTheFocus(TargetType type, string targets)
         {
             var kit = Three(skills: Skill(1, type));
             kit.Battle.SetFocus(2);
 
             Attack(kit, ActionType.Skill, 0);
 
-            AssertAction(kit, targets, targets, null);
+            AssertAction(kit, Numbers(targets), Numbers(targets), null);
             AssertFocus(kit, 2, FocusSource.PlayerTap);
         }
 

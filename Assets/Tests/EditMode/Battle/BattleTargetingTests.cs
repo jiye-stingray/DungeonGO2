@@ -292,22 +292,22 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsEmpty(kit.Resolved());
         }
 
-        [TestCase(TargetType.SingleEnemy, new[] { 150, 1000 }, 4, new[] { 1, 1 })]
-        [TestCase(TargetType.AllEnemies, new[] { 100, 300, 200 }, 3, new[] { 1, 2, 3, 2, 3, 2 })]
-        [TestCase(TargetType.LowestHpEnemy, new[] { 300, 250, 260 }, 4, new[] { 2, 2, 2, 3 })]
-        public void Hits_FollowTheType(TargetType type, int[] hps, int hits, int[] order)
+        [TestCase(TargetType.SingleEnemy, "150,1000", 4, "1,1")]
+        [TestCase(TargetType.AllEnemies, "100,300,200", 3, "1,2,3,2,3,2")]
+        [TestCase(TargetType.LowestHpEnemy, "300,250,260", 4, "2,2,2,3")]
+        public void Hits_FollowTheType(TargetType type, string hps, int hits, string order)
         {
-            var kit = Kit(type, hps);
+            var kit = Kit(type, Numbers(hps));
             kit.Rules.Hits = hits;
 
             kit.Step();
 
-            CollectionAssert.AreEqual(order, Hit(kit));
+            CollectionAssert.AreEqual(Numbers(order), Hit(kit));
         }
 
-        [TestCase(1000, new[] { 3, 1, 1, 1, 1, 1 }, 12)]
-        [TestCase(100, new[] { 3, 1, 2 }, 6)]
-        public void RandomHits_DrawEveryTime(int hp, int[] order, int draws)
+        [TestCase(1000, "3,1,1,1,1,1", 12)]
+        [TestCase(100, "3,1,2", 6)]
+        public void RandomHits_DrawEveryTime(int hp, string order, int draws)
         {
             var kit = Kit(TargetType.RandomEnemy, new[] { hp, hp, hp });
             kit.Rules.Hits = 6;
@@ -316,7 +316,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             kit.Step();
 
-            CollectionAssert.AreEqual(order, Hit(kit));
+            CollectionAssert.AreEqual(Numbers(order), Hit(kit));
             Assert.AreEqual(RandomAfter(draws), next);
         }
 
