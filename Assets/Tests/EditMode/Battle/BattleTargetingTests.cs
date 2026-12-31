@@ -20,7 +20,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return new BattleTestKit(setup, spread);
         }
 
-        /// <summary>적 셋. 첫 적 턴에 행동하는 보스는 유닛 1이다.</summary>
+        /// <summary>보스(유닛 1)가 가장 먼저 행동하고 일반 적이 하나 더 있다.</summary>
         private static BattleSetup BossFirst(params SkillDef[] skills)
         {
             var boss = Enemy(0, spd: 20, unitType: UnitType.Boss, energy: new EnergyConfig(3, 3, 0, 0), skills: skills);

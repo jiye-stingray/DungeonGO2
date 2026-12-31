@@ -8,7 +8,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
     public class BattleTurnFlowTests
     {
         [Test]
-        public void BattleStart_SeesFreshUnitsAndNoEvents()
+        public void BattleStart_SeesFreshUnitsAndOnlyTheFocus()
         {
             var kit = new BattleTestKit(Setup(Player(hp: 100, energy: new EnergyConfig(3, 2, 0, 1)), Enemy(0, hp: 30)));
             var seen = 0;
@@ -21,7 +21,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Assert.AreEqual(0, kit.Unit(1).Shield);
                 Assert.AreEqual(2, kit.Unit(0).Energy);
                 Assert.IsNull(kit.Unit(1).Energy);
-                Assert.IsEmpty(kit.Battle.State.Events);
+                CollectionAssert.AreEqual(new[] { EventType.FocusChanged }, kit.EventTypes());
             });
 
             kit.Step();
@@ -64,7 +64,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "TurnEnd 1"),
                 kit.Log);
-            CollectionAssert.AreEqual(new[] { EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
+            CollectionAssert.AreEqual(new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
         }
 
         [Test]
@@ -155,8 +155,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen,
-                    EventType.Damaged, EventType.UnitDied, EventType.TargetsResolved, EventType.Damaged
+                    EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen,
+                    EventType.Damaged, EventType.UnitDied, EventType.FocusChanged, EventType.TargetsResolved, EventType.Damaged
                 },
                 kit.EventTypes());
             Assert.AreEqual(999, kit.Unit(2).CurrentHp);

@@ -145,7 +145,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         private static string WithoutChooser(BattleTestKit kit)
         {
-            return Regex.Replace(BattleLogText.Write(kit.Battle.State), " by=[A-Za-z]+", "");
+            return Regex.Replace(BattleLogText.Write(kit.Battle.State), " (by|rule)=[A-Za-z]+", "");
         }
 
         [TestCase("ar-SA")]
@@ -184,15 +184,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "RoundStarted - -",
+                    "FocusChanged - -", "RoundStarted - -",
                     "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1",
                     "TurnStarted 1 -", "ActionChosen 1 -", "TargetsResolved 1 -", "Damaged 1 0",
                     "TurnStarted 2 -",
                     "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1", "UnitDied 0 1",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1", "UnitDied 0 1", "FocusChanged - -",
                     "TurnStarted 2 -", "ActionChosen 2 -", "TargetsResolved 2 -", "Damaged 2 0",
                     "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 2", "UnitDied 0 2",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 2", "UnitDied 0 2", "FocusChanged - -",
                     "BattleEnded - -"
                 },
                 events.Select(e => e.Type + " " + (e.ActorId?.ToString() ?? "-") + " " + (e.TargetId?.ToString() ?? "-")));

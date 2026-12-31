@@ -91,7 +91,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
                 Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
                 Assert.AreEqual(1000, other.Unit(1).CurrentHp);
-                CollectionAssert.AreEqual(new[] { EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
+                CollectionAssert.AreEqual(new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
             });
         }
 
@@ -148,7 +148,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.Throws<InvalidOperationException>(() => kit.Step());
             Assert.Throws<InvalidOperationException>(() => kit.Step());
             CollectionAssert.AreEqual(
-                new[] { EventType.RoundStarted, EventType.Damaged, EventType.UnitDied }, kit.EventTypes());
+                new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.Damaged, EventType.UnitDied }, kit.EventTypes());
         }
 
         [Test]

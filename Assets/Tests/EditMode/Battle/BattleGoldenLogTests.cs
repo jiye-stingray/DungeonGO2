@@ -20,7 +20,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273.txt")), BattleLogText.Write(kit.Battle.State));
 
             var state = kit.Battle.State;
-            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, ((RoundStartedPayload)state.Events.First().Payload).Queue);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, ((RoundStartedPayload)state.Events.First(e => e.Type == EventType.RoundStarted).Payload).Queue);
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(EndReason.EnemiesDefeated, state.EndReason);
             Assert.AreEqual(9, state.Round);

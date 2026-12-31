@@ -9,15 +9,18 @@ namespace DungeonGO2.Battle
     {
         private readonly BattleSimulation _battle;
         private readonly BattleUnit _attacker;
+        private readonly TargetRule _rule;
         private IReadOnlyList<BattleUnit> _targets = Array.Empty<BattleUnit>();
         private IReadOnlyList<int> _requestedIds;
         private bool _filtered;
         private bool _hit;
 
-        internal TargetSelection(BattleSimulation battle, BattleUnit owner, TargetType type, BattleUnit attacker)
+        internal TargetSelection(BattleSimulation battle, BattleUnit owner, TargetType type, BattleUnit attacker,
+            TargetRule rule)
         {
             _battle = battle;
             _attacker = attacker;
+            _rule = rule;
             Owner = owner;
             Type = type;
         }
@@ -33,7 +36,7 @@ namespace DungeonGO2.Battle
         {
             if (Type == TargetType.Self) _targets = Living(new[] { Owner });
             else if (Type == TargetType.Attacker) _targets = Living(new[] { _attacker });
-            else _targets = Pick();
+            else _targets = Pick(_rule);
 
             _requestedIds = Ids(_targets);
             return _requestedIds;
@@ -46,12 +49,13 @@ namespace DungeonGO2.Battle
             var firstDied = _targets.Count > 0 && !_targets[0].IsAlive;
             if (Type == TargetType.LowestHpEnemy || (firstDied && (Type == TargetType.SingleEnemy || Type == TargetType.RandomEnemy)))
             {
-                _targets = Pick();
+                _targets = Pick(TargetRule.Default);
                 fallback = Type == TargetType.SingleEnemy && _targets.Count > 0;
             }
             else _targets = Living(_targets);
 
-            return new TargetsResolvedPayload(Type, _requestedIds, Ids(_targets), fallback, _filtered);
+            var rule = Type == TargetType.SingleEnemy ? _rule : (TargetRule?)null;
+            return new TargetsResolvedPayload(Type, rule, _requestedIds, Ids(_targets), fallback, _filtered);
         }
 
         /// <summary>
@@ -62,21 +66,21 @@ namespace DungeonGO2.Battle
             _battle.ThrowIfCannotTarget(nameof(NextHit));
             if (_battle.IsOver) return Array.Empty<BattleUnit>();
 
-            if (_hit && RepicksEveryHit) _targets = Pick();
+            if (_hit && RepicksEveryHit) _targets = Pick(TargetRule.Default);
             _hit = true;
             return Living(_targets);
         }
 
         /// <summary>필터를 거친 상대 후보에서 타입대로 고른다. 후보가 없으면 난수를 쓰지 않는다.</summary>
-        private IReadOnlyList<BattleUnit> Pick()
+        private IReadOnlyList<BattleUnit> Pick(TargetRule rule)
         {
             _battle.Candidates(Owner, out var living, out var candidates);
             var narrowed = candidates.Count < living.Count;
 
             if (Type != TargetType.RandomEnemy)
             {
-                var picked = PickFrom(candidates);
-                _filtered = narrowed && !picked.SequenceEqual(PickFrom(living));
+                var picked = PickFrom(candidates, rule);
+                _filtered = narrowed && !picked.SequenceEqual(PickFrom(living, rule));
                 return picked;
             }
 
@@ -87,9 +91,16 @@ namespace DungeonGO2.Battle
         }
 
         /// <summary>난수를 쓰지 않는 타입의 선택. units 는 슬롯 순이다.</summary>
-        private IReadOnlyList<BattleUnit> PickFrom(IReadOnlyList<BattleUnit> units)
+        private IReadOnlyList<BattleUnit> PickFrom(IReadOnlyList<BattleUnit> units, TargetRule rule)
         {
             if (Type == TargetType.AllEnemies) return units;
+
+            // 포커스가 units 에 없으면 맨 앞을 고른다.
+            if (Type == TargetType.SingleEnemy && rule == TargetRule.Focus)
+            {
+                var focused = units.Where(unit => unit.UnitId == _battle.State.Focus.UnitId).ToArray();
+                if (focused.Length > 0) return focused;
+            }
 
             // 정렬은 같은 HP 의 슬롯 순을 지킨다.
             var ordered = Type == TargetType.LowestHpEnemy ? units.OrderBy(unit => unit.CurrentHp) : units.AsEnumerable();

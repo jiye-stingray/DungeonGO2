@@ -116,7 +116,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1, kit.PlayerChoices(Chooser.Manual));
             Assert.AreEqual(1, kit.Count("Resolve 0"));
             CollectionAssert.AreEqual(
-                new[] { EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged },
+                new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged },
                 kit.EventTypes());
         }
 

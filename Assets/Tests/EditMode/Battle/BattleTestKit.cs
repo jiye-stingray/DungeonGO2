@@ -242,6 +242,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return kit;
         }
 
+        /// <summary>수동 전투를 첫 입력 대기까지 돌린다.</summary>
+        public static BattleTestKit Waiting(BattleSetup setup, Action<BattleTestKit> subscribe = null)
+        {
+            setup.AutoBattle = false;
+            var kit = new BattleTestKit(setup);
+            subscribe?.Invoke(kit);
+            Assert.AreEqual(StepResult.WaitingForInput, kit.Step());
+            return kit;
+        }
+
         /// <summary>전투의 지금 모습. 두 번 찍어 바뀐 것이 없는지 본다.</summary>
         public string Snapshot()
         {
@@ -249,6 +259,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var units = state.Units.Select(unit => unit.CurrentHp + ":" + unit.Energy + ":" + unit.IsAlive);
             return string.Join(" ", units) + " queue=" + string.Join(",", state.TurnQueue) + " index=" + state.TurnIndex +
                 " round=" + state.Round + " phase=" + state.Phase + " auto=" + state.AutoBattle + " speed=" + state.Speed +
+                " focus=" + state.Focus.UnitId + ":" + state.Focus.SetBy +
                 " calls=" + Log.Count + "\n" + BattleLogText.Write(state);
         }
 

@@ -30,13 +30,14 @@ player_json() { sed -n '/"player"/,/^    },/p' "$1"; }
 diff <(player_json Assets/Data/Battle/sample-battle.json) <(player_json "$boss")
 [[ $(player_json "$boss" | wc -l) -gt 5 ]]
 
-# 자동전투가 고른 행동을 그대로 넣으면 고른 주체만 다르다.
+# 자동전투가 고른 행동을 그대로 넣으면 고른 주체와 대상 규칙만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
 tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=11"
 actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
   -e 's/.* ActionChosen actor=0 action=Skill skill=[0-9]*:\([^ ]*\) .*/\1/p' "$tmp/auto" | paste -sd, -)
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions "$actions" >"$tmp/manual"
-diff <(sed 's/ by=.*//' "$tmp/auto") <(sed 's/ by=.*//' "$tmp/manual")
+unchosen() { sed -e 's/ by=.*//' -e 's/ rule=[A-Za-z]*//' "$1"; }
+diff <(unchosen "$tmp/auto") <(unchosen "$tmp/manual")
 
 stats='"stats":{"hp":300,"atk":40,"spd":8}'
 energy='"energy":{"maxEnergy":3,"initialEnergy":2,"gainPerTurn":0,"gainPerBasicAttack":1}'

@@ -88,7 +88,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    EventType.RoundStarted,
+                    EventType.FocusChanged, EventType.RoundStarted,
                     EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged, EventType.EnergyChanged,
                     EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged,
                     EventType.RoundStarted,
@@ -127,7 +127,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(2, kit.Unit(0).Energy);
             CollectionAssert.AreEqual(
-                new[] { EventType.RoundStarted, EventType.TurnStarted, EventType.EnergyChanged }, kit.EventTypes());
+                new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.EnergyChanged }, kit.EventTypes());
         }
 
         [Test]
@@ -188,8 +188,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged,
-                    EventType.UnitDied, EventType.EnergyChanged, EventType.BattleEnded
+                    EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged,
+                    EventType.UnitDied, EventType.FocusChanged, EventType.EnergyChanged, EventType.BattleEnded
                 },
                 kit.EventTypes());
         }

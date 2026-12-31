@@ -15,11 +15,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static BattleTestKit Waiting(int initial, Action<BattleTestKit> subscribe, params SkillDef[] skills)
         {
             var setup = Setup(Player(atk: 100, energy: new EnergyConfig(3, initial, 0, 1), skills: skills), Enemy(0), Enemy(1));
-            setup.AutoBattle = false;
-            var kit = new BattleTestKit(setup);
-            subscribe(kit);
-            Assert.AreEqual(StepResult.WaitingForInput, kit.Step());
-            return kit;
+            return BattleTestKit.Waiting(setup, subscribe);
         }
 
         private static void AssertInputRejected(BattleTestKit kit, ActionType action, int? skillInstanceId)
@@ -296,23 +292,25 @@ namespace DungeonGO2.Tests.EditMode.Battle
                     "battle seed=1 maxRounds=50",
                     "unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1 skills=0:skill_a",
                     "unit 1 Enemy Normal mon_slime_01 slot=0 hp=250 atk=10 spd=5",
-                    "1 RoundStarted round=1 queue=0,1",
-                    "2 TurnStarted actor=0",
-                    "3 ActionChosen actor=0 action=Skill skill=0:skill_a targets=1 energy=2->0 by=Manual",
-                    "4 TargetsResolved actor=0 type=SingleEnemy requested=1 resolved=1",
-                    "5 Damaged actor=0 target=1 amount=150 hp=100",
-                    "6 TurnStarted actor=1",
-                    "7 ActionChosen actor=1 action=BasicAttack targets=0",
-                    "8 TargetsResolved actor=1 type=SingleEnemy requested=0 resolved=0",
-                    "9 Damaged actor=1 target=0 amount=10 hp=990",
-                    "10 RoundStarted round=2 queue=0,1",
-                    "11 TurnStarted actor=0",
-                    "12 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=Manual",
-                    "13 TargetsResolved actor=0 type=SingleEnemy requested=1 resolved=1",
-                    "14 Damaged actor=0 target=1 amount=100 hp=0",
-                    "15 UnitDied actor=0 target=1",
-                    "16 EnergyChanged actor=0 target=0 amount=1 energy=1",
-                    "17 BattleEnded result=Win reason=EnemiesDefeated round=2",
+                    "1 FocusChanged from=- to=1 reason=Default",
+                    "2 RoundStarted round=1 queue=0,1",
+                    "3 TurnStarted actor=0",
+                    "4 ActionChosen actor=0 action=Skill skill=0:skill_a targets=1 energy=2->0 by=Manual",
+                    "5 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1",
+                    "6 Damaged actor=0 target=1 amount=150 hp=100",
+                    "7 TurnStarted actor=1",
+                    "8 ActionChosen actor=1 action=BasicAttack targets=0",
+                    "9 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0",
+                    "10 Damaged actor=1 target=0 amount=10 hp=990",
+                    "11 RoundStarted round=2 queue=0,1",
+                    "12 TurnStarted actor=0",
+                    "13 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=Manual",
+                    "14 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1",
+                    "15 Damaged actor=0 target=1 amount=100 hp=0",
+                    "16 UnitDied actor=0 target=1",
+                    "17 FocusChanged from=1 to=- reason=Default",
+                    "18 EnergyChanged actor=0 target=0 amount=1 energy=1",
+                    "19 BattleEnded result=Win reason=EnemiesDefeated round=2",
                     ""
                 },
                 BattleLogText.Write(kit.Battle.State).Split('\n'));

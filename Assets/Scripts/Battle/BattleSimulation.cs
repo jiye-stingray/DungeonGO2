@@ -127,6 +127,16 @@ namespace DungeonGO2.Battle
             return true;
         }
 
+        /// <summary>적을 탭한다. 입력 대기 중, 행동을 넣기 전, 수동일 때 살아 있는 적만 받는다.</summary>
+        public bool SetFocus(int unitId)
+        {
+            if (IsOver || !_waiting || _submitted || State.AutoBattle) return false;
+            if (!State.UnitList.Any(unit => unit.UnitId == unitId && unit.Side == Side.Enemy && unit.IsAlive)) return false;
+
+            if (State.Focus.UnitId != unitId) ChangeFocus(unitId, FocusSource.PlayerTap);
+            return true;
+        }
+
         public bool SetAutoBattle(bool autoBattle)
         {
             if (IsOver) return false;
@@ -169,7 +179,8 @@ namespace DungeonGO2.Battle
 
             ThrowIfForeign(owner, attacker);
 
-            var targets = new TargetSelection(this, owner, type, attacker);
+            var rule = owner == Player && !State.AutoBattle ? TargetRule.Focus : TargetRule.Default;
+            var targets = new TargetSelection(this, owner, type, attacker, rule);
             if (IsOver) return targets;
 
             targets.Choose();
@@ -250,6 +261,7 @@ namespace DungeonGO2.Battle
             {
                 target.IsAlive = false;
                 Record(EventType.UnitDied, actor?.UnitId, target.UnitId, sourceRef);
+                if (target.UnitId == State.Focus.UnitId) ChangeFocus(DefaultTargetId(), FocusSource.Default);
                 Fire(TriggerType.UnitDied, target, actor);
             }
 
@@ -298,6 +310,7 @@ namespace DungeonGO2.Battle
             if (!_started)
             {
                 _started = true;
+                ChangeFocus(DefaultTargetId(), FocusSource.Default);
                 Fire(TriggerType.BattleStart);
                 if (IsOver) return;
                 StartRound();
@@ -405,7 +418,8 @@ namespace DungeonGO2.Battle
             if (skill != null) unit.Energy -= skill.Def.Cost;
 
             State.Phase = Phase.Targeting;
-            var targets = new TargetSelection(this, unit, skill?.Def.TargetType ?? TargetType.SingleEnemy, null);
+            var rule = chosenBy == Chooser.Manual ? TargetRule.Focus : TargetRule.Default;
+            var targets = new TargetSelection(this, unit, skill?.Def.TargetType ?? TargetType.SingleEnemy, null, rule);
             var targetIds = targets.Choose();
             Record(EventType.ActionChosen, unit.UnitId, null, null,
                 new ActionChosenPayload(action, skill?.InstanceId, targetIds, energyBefore, unit.Energy, chosenBy));
@@ -459,6 +473,17 @@ namespace DungeonGO2.Battle
 
             chosenBy = Chooser.AutoBattle;
             return _policy.Choose(unit, State.UnitList.Count(other => other.Side != unit.Side && other.IsAlive));
+        }
+
+        /// <summary>생존 적 중 맨 앞. 없으면 null.</summary>
+        private int? DefaultTargetId() => State.UnitList.FirstOrDefault(unit => unit.Side == Side.Enemy && unit.IsAlive)?.UnitId;
+
+        /// <summary>포커스를 바꾸는 단 하나의 창구.</summary>
+        private void ChangeFocus(int? unitId, FocusSource reason)
+        {
+            var from = State.Focus.UnitId;
+            State.Focus = new FocusState(unitId, reason);
+            Record(EventType.FocusChanged, payload: new FocusChangedPayload(from, unitId, reason));
         }
 
         private void CheckVictory()

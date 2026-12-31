@@ -2,6 +2,19 @@ using System.Collections.Generic;
 
 namespace DungeonGO2.Battle
 {
+    /// <summary>플레이어의 포커스. UnitId 는 생존 적이 없으면 null 이다.</summary>
+    public readonly struct FocusState
+    {
+        internal FocusState(int? unitId, FocusSource setBy)
+        {
+            UnitId = unitId;
+            SetBy = setBy;
+        }
+
+        public int? UnitId { get; }
+        public FocusSource SetBy { get; }
+    }
+
     public sealed class BattleState
     {
         internal readonly List<BattleUnit> UnitList = new List<BattleUnit>();
@@ -16,6 +29,7 @@ namespace DungeonGO2.Battle
         /// <summary>인덱스가 곧 unitId 다.</summary>
         public IReadOnlyList<BattleUnit> Units => UnitList;
         public IReadOnlyList<BattleCompanion> Companions => CompanionList;
+        public FocusState Focus { get; internal set; }
         public int Round { get; internal set; }
         public IReadOnlyList<int> TurnQueue { get; internal set; } = new int[0];
         public int TurnIndex { get; internal set; }
