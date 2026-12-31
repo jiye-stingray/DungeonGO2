@@ -103,8 +103,80 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             var replaySetup = Sample(918273);
             replaySetup.AutoBattle = false;
-            var replay = new BattleTestKit(replaySetup, 5);
+            AssertReplays(live, replaySetup, inputs);
+        }
+
+        [Test]
+        public void TapsActionsAndAutoSwitches_ReplayToSameText()
+        {
+            var setup = TargetBattle();
+            setup.AutoBattle = false;
+            var live = new BattleTestKit(setup, 5);
+            var inputs = new List<(int Step, Func<BattleSimulation, bool> Apply)>();
+            var step = 0;
+            var waits = 0;
+            var turnedOff = false;
+
+            void Input(Func<BattleSimulation, bool> apply)
+            {
+                inputs.Add((step, apply));
+                Assert.IsTrue(apply(live.Battle));
+            }
+
+            StepResult result;
+            do
+            {
+                result = live.Step();
+                step++;
+
+                if (waits == 2 && !turnedOff && live.PlayerChoices(Chooser.AutoBattle) == 1)
+                {
+                    Input(battle => battle.SetAutoBattle(false));
+                    turnedOff = true;
+                }
+                else if (result == StepResult.WaitingForInput)
+                {
+                    waits++;
+                    if (waits == 1)
+                    {
+                        Input(battle => battle.SetFocus(3));
+                        Input(battle => battle.SubmitAction(ActionType.BasicAttack));
+                    }
+                    else if (waits == 2)
+                    {
+                        Input(battle => battle.SetFocus(2));
+                        Input(battle => battle.SetAutoBattle(true));
+                    }
+                    else if (waits == 3)
+                    {
+                        var other = live.Battle.State.Units
+                            .First(unit => unit.Side == Side.Enemy && unit.IsAlive && unit.UnitId != live.Battle.State.Focus.UnitId)
+                            .UnitId;
+                        Input(battle => battle.SetFocus(other));
+                        Input(battle => battle.SubmitAction(ActionType.BasicAttack));
+                    }
+                    else if (waits == 4) Input(battle => battle.SubmitAction(ActionType.Skill, 0));
+                    else Input(battle => battle.SubmitAction(ActionType.BasicAttack));
+                }
+            } while (result != StepResult.Ended);
+
+            Assert.GreaterOrEqual(waits, 4);
+            Assert.AreEqual(1, live.PlayerChoices(Chooser.AutoBattle));
+            Assert.AreEqual(3, live.Battle.State.Events.Select(e => e.Payload).OfType<FocusChangedPayload>()
+                .Count(change => change.Reason == FocusSource.PlayerTap));
+
+            var replaySetup = TargetBattle();
+            replaySetup.AutoBattle = false;
+            AssertReplays(live, replaySetup, inputs);
+        }
+
+        /// <summary>같은 Step 뒤에 같은 입력을 새 전투에 넣으면 같은 글이 나온다.</summary>
+        private static void AssertReplays(BattleTestKit live, BattleSetup setup,
+            List<(int Step, Func<BattleSimulation, bool> Apply)> inputs)
+        {
+            var replay = new BattleTestKit(setup, 5);
             var index = 0;
+            StepResult result;
             do
             {
                 result = replay.Step();
@@ -140,12 +212,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(11, auto.Battle.State.Round);
             Assert.AreEqual(71, auto.Unit(0).CurrentHp);
             Assert.AreEqual(0, manual.PlayerChoices(Chooser.AutoBattle));
-            Assert.AreEqual(WithoutChooser(auto), WithoutChooser(manual));
+            Assert.AreEqual(WithoutChooserAndRule(auto), WithoutChooserAndRule(manual));
         }
 
-        private static string WithoutChooser(BattleTestKit kit)
+        private static string WithoutChooserAndRule(BattleTestKit kit)
         {
-            return Regex.Replace(BattleLogText.Write(kit.Battle.State), " by=[A-Za-z]+", "");
+            return Regex.Replace(BattleLogText.Write(kit.Battle.State), " (by|rule)=[A-Za-z]+", "");
         }
 
         [TestCase("ar-SA")]
@@ -184,15 +256,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "Damaged 0 1",
-                    "TurnStarted 1 -", "ActionChosen 1 -", "Damaged 1 0",
+                    "FocusChanged - -", "RoundStarted - -",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1",
+                    "TurnStarted 1 -", "ActionChosen 1 -", "TargetsResolved 1 -", "Damaged 1 0",
                     "TurnStarted 2 -",
                     "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "Damaged 0 1", "UnitDied 0 1",
-                    "TurnStarted 2 -", "ActionChosen 2 -", "Damaged 2 0",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1", "UnitDied 0 1", "FocusChanged - -",
+                    "TurnStarted 2 -", "ActionChosen 2 -", "TargetsResolved 2 -", "Damaged 2 0",
                     "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "Damaged 0 2", "UnitDied 0 2",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 2", "UnitDied 0 2", "FocusChanged - -",
                     "BattleEnded - -"
                 },
                 events.Select(e => e.Type + " " + (e.ActorId?.ToString() ?? "-") + " " + (e.TargetId?.ToString() ?? "-")));

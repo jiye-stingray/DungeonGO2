@@ -38,7 +38,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "SelectTargets 0",
+                    "BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "FilterTargets 0",
                     "BeforeAction 0", "Resolve 0", "AfterAction 0", "TurnEnd 0"
                 },
                 kit.Log);
@@ -116,7 +116,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1, kit.PlayerChoices(Chooser.Manual));
             Assert.AreEqual(1, kit.Count("Resolve 0"));
             CollectionAssert.AreEqual(
-                new[] { EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.Damaged },
+                new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged },
                 kit.EventTypes());
         }
 

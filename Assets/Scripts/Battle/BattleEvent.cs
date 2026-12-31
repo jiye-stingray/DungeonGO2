@@ -51,6 +51,48 @@ namespace DungeonGO2.Battle
         public Chooser? ChosenBy { get; }
     }
 
+    public sealed class TargetsResolvedPayload
+    {
+        internal TargetsResolvedPayload(TargetType targetType, TargetRule? rule, IReadOnlyList<int> requestedIds,
+            IReadOnlyList<int> resolvedIds, bool fallbackApplied, bool filterApplied)
+        {
+            TargetType = targetType;
+            Rule = rule;
+            RequestedIds = requestedIds;
+            ResolvedIds = resolvedIds;
+            FallbackApplied = fallbackApplied;
+            FilterApplied = filterApplied;
+        }
+
+        public TargetType TargetType { get; }
+        /// <summary>1차 대상을 고른 규칙. SingleEnemy 가 아니면 null.</summary>
+        public TargetRule? Rule { get; }
+        /// <summary>타겟 지정 단계의 대상.</summary>
+        public IReadOnlyList<int> RequestedIds { get; }
+        /// <summary>판정 직전의 대상.</summary>
+        public IReadOnlyList<int> ResolvedIds { get; }
+        /// <summary>죽은 단일 대상을 다른 적으로 바꿨는가.</summary>
+        public bool FallbackApplied { get; }
+        /// <summary>
+        /// 최종 대상을 고른 마지막 선택에서 필터 때문에 대상이 달라졌는가. RandomEnemy 는 후보가 줄었는가다.
+        /// </summary>
+        public bool FilterApplied { get; }
+    }
+
+    public sealed class FocusChangedPayload
+    {
+        internal FocusChangedPayload(int? fromUnitId, int? toUnitId, FocusSource reason)
+        {
+            FromUnitId = fromUnitId;
+            ToUnitId = toUnitId;
+            Reason = reason;
+        }
+
+        public int? FromUnitId { get; }
+        public int? ToUnitId { get; }
+        public FocusSource Reason { get; }
+    }
+
     public sealed class DamagedPayload
     {
         internal DamagedPayload(int amount, int hp)

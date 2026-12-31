@@ -18,9 +18,9 @@ namespace DungeonGO2.Battle
             if (!Enum.IsDefined(typeof(TargetType), targetType)) throw new ArgumentException("skill targetType is unknown");
             if (!Enum.IsDefined(typeof(EffectType), effect)) throw new ArgumentException("skill effect is unknown");
             if (coefPercent < 1 || coefPercent > 10000) throw new ArgumentException("skill coefPercent must be between 1 and 10000");
-            if ((effect == EffectType.Heal) != (targetType == TargetType.Self))
+            if (targetType == TargetType.Attacker || (effect == EffectType.Heal) != (targetType == TargetType.Self))
             {
-                throw new ArgumentException("skill targetType must be Self for Heal and not Self for Damage");
+                throw new ArgumentException("skill targetType must be Self for Heal and an enemy type for Damage");
             }
 
             Id = id;

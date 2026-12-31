@@ -88,11 +88,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
+                    EventType.FocusChanged, EventType.RoundStarted,
+                    EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged, EventType.EnergyChanged,
+                    EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged,
                     EventType.RoundStarted,
-                    EventType.TurnStarted, EventType.ActionChosen, EventType.Damaged, EventType.EnergyChanged,
-                    EventType.TurnStarted, EventType.ActionChosen, EventType.Damaged,
-                    EventType.RoundStarted,
-                    EventType.TurnStarted, EventType.ActionChosen, EventType.Damaged
+                    EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged
                 },
                 kit.EventTypes());
             CollectionAssert.AreEqual(new[] { "0>0 1 3" }, Changes(kit));
@@ -127,7 +127,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(2, kit.Unit(0).Energy);
             CollectionAssert.AreEqual(
-                new[] { EventType.RoundStarted, EventType.TurnStarted, EventType.EnergyChanged }, kit.EventTypes());
+                new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.EnergyChanged }, kit.EventTypes());
         }
 
         [Test]
@@ -155,6 +155,19 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void TargetDiesAtBeforeActionWithNoOtherEnemy_Charges()
+        {
+            var kit = new BattleTestKit(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0)));
+            kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
+
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { "0>0 1 1" }, Changes(kit));
+            Assert.AreEqual(1, kit.Count("Resolve 0"));
+            Assert.AreEqual(1, kit.Battle.State.Events.Count(e => e.Type == EventType.Damaged));
+        }
+
+        [Test]
         public void TargetDiesAtBeforeAction_Charges()
         {
             var kit = new BattleTestKit(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0), Enemy(1)));
@@ -175,8 +188,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.Damaged,
-                    EventType.UnitDied, EventType.EnergyChanged, EventType.BattleEnded
+                    EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged,
+                    EventType.UnitDied, EventType.FocusChanged, EventType.EnergyChanged, EventType.BattleEnded
                 },
                 kit.EventTypes());
         }

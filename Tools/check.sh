@@ -25,18 +25,32 @@ for _ in 1 2; do
   "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic,skill_cleave,basic,basic,basic,skill_cleave | diff "$boss_golden" -
 done
 
-# 두 판의 플레이어는 같다.
-player_json() { sed -n '/"player"/,/^    },/p' "$1"; }
-diff <(player_json Assets/Data/Battle/sample-battle.json) <(player_json "$boss")
-[[ $(player_json "$boss" | wc -l) -gt 5 ]]
+# 타겟 판은 탭을 섞은 같은 행동을 넣으면 두 번 다 기준 로그와 같다.
+target=Assets/Data/Battle/target-battle.json
+target_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-target-actions.txt
+for _ in 1 2; do
+  "$dotnet" "$cli" --seed 918273 --battle "$target" \
+    --actions basic@3,basic,skill_execute,skill_arrow@2,basic,basic@1,skill_execute | diff "$target_golden" -
+done
+"$dotnet" "$cli" --seed 918273 --battle "$target" >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=8"
+"$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic@3,skill_cleave >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -F "result=Lose reason=PlayerDied round=8"
 
-# 자동전투가 고른 행동을 그대로 넣으면 고른 주체만 다르다.
+# 두 판의 플레이어는 같다.
+player_json() { python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["player"], sort_keys=True))' "$1"; }
+sample_player=$(player_json Assets/Data/Battle/sample-battle.json)
+boss_player=$(player_json "$boss")
+diff <(echo "$sample_player") <(echo "$boss_player")
+
+# 자동전투가 고른 행동을 그대로 넣으면 고른 주체와 대상 규칙만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
 tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=11"
 actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
   -e 's/.* ActionChosen actor=0 action=Skill skill=[0-9]*:\([^ ]*\) .*/\1/p' "$tmp/auto" | paste -sd, -)
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions "$actions" >"$tmp/manual"
-diff <(sed 's/ by=.*//' "$tmp/auto") <(sed 's/ by=.*//' "$tmp/manual")
+without_chooser_and_rule() { sed -e 's/ by=.*//' -e 's/ rule=[A-Za-z]*//' "$1"; }
+diff <(without_chooser_and_rule "$tmp/auto") <(without_chooser_and_rule "$tmp/manual")
 
 stats='"stats":{"hp":300,"atk":40,"spd":8}'
 energy='"energy":{"maxEnergy":3,"initialEnergy":2,"gainPerTurn":0,"gainPerBasicAttack":1}'
@@ -153,6 +167,8 @@ fails_battle unitType "[$(enemy 0 Normal,Elite)]"
 fails_skill id 'a b' 1 SingleEnemy Damage 100
 fails_skill targetType s 1 Self Damage 100
 fails_skill targetType s 1 SingleEnemy Heal 100
+fails_skill targetType s 1 Attacker Damage 100
+fails_skill targetType s 1 Attacker Heal 100
 
 fails_skill id 'a\u0000b' 1 SingleEnemy Damage 100
 
@@ -166,6 +182,15 @@ fails "--actions: action 1 cannot be used: skill_cleave" --seed 918273 --actions
 fails "--actions: action 2 cannot be used: skill_fireball" --seed 918273 --actions skill_fireball,skill_fireball
 battle "[$(enemy 0 Normal '"stats":{"hp":1,"atk":1,"spd":1}')]"
 fails "--actions: 2 actions left" --seed 1 --battle "$tmp/battle.json" --actions basic,basic,basic
+# 타겟 지정
+for action in basic@ basic@x basic@-1 basic@+1 basic@3@ @1; do
+  fails "--actions: action 1 is unknown: $action" --seed 1 --actions "$action"
+done
+fails "--actions: action 1 cannot target: 0" --seed 1 --actions basic@0
+fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@9
+fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@3@9
+battle "[$(enemy 0 Normal '"stats":{"hp":1,"atk":1,"spd":1}'),$(enemy 1)]"
+fails "--actions: action 2 cannot target: 1" --seed 1 --battle "$tmp/battle.json" --actions basic,basic@1
 fails_names() { # 오류에 있어야 할 id, 플레이어의 스킬 목록
   battle "$one" "$(hero "$energy,\"skills\":[$2]")"
   fails "--actions cannot name the skill: $1" --seed 1 --battle "$tmp/battle.json" --actions basic
@@ -173,5 +198,6 @@ fails_names() { # 오류에 있어야 할 id, 플레이어의 스킬 목록
 fails_names s "$(skill s 1 SingleEnemy Damage 100),$(skill s 2 SingleEnemy Damage 100)"
 fails_names basic "$(skill basic 1 SingleEnemy Damage 100)"
 fails_names a,b "$(skill a,b 1 SingleEnemy Damage 100)"
+fails_names a@b "$(skill a@b 1 SingleEnemy Damage 100)"
 
 "$dotnet" test Tools/Battle.sln --no-build

@@ -31,7 +31,7 @@ try
     if (seed == null) throw new ArgumentException("--seed is required");
 
     var battle = BattleFiles.Load(config, battleFile, seed.Value);
-    var inputs = actions == null ? Array.Empty<(string Name, int? SkillInstanceId)>() : ParseActions(actions, battle.State.Units[0].Skills);
+    var inputs = actions == null ? Array.Empty<(string Name, int[] Taps, int? SkillInstanceId)>() : ParseActions(actions, battle.State.Units[0].Skills);
     if (inputs.Length > 0) battle.SetAutoBattle(false);
 
     var used = 0;
@@ -46,6 +46,11 @@ try
         }
 
         var input = inputs[used++];
+        foreach (var unitId in input.Taps)
+        {
+            if (!battle.SetFocus(unitId)) throw new ArgumentException($"--actions: action {used} cannot target: {unitId}");
+        }
+
         if (!battle.SubmitAction(input.SkillInstanceId == null ? ActionType.BasicAttack : ActionType.Skill, input.SkillInstanceId))
         {
             throw new ArgumentException($"--actions: action {used} cannot be used: {input.Name}");
@@ -63,23 +68,31 @@ catch (ArgumentException e)
     return 1;
 }
 
-// basic 또는 플레이어의 스킬 id 를 쉼표로 이은 글이다. 일반 공격은 SkillInstanceId 가 null 이다.
-static (string Name, int? SkillInstanceId)[] ParseActions(string text, IReadOnlyList<SkillInstance> skills)
+// basic 또는 플레이어의 스킬 id 를 쉼표로 이은 글이다. 행동 뒤의 @unitId 는 행동 전에 차례로 탭할 적이다.
+// 일반 공격은 SkillInstanceId 가 null 이다.
+static (string Name, int[] Taps, int? SkillInstanceId)[] ParseActions(string text, IReadOnlyList<SkillInstance> skills)
 {
     var ids = new Dictionary<string, int>();
     foreach (var skill in skills)
     {
         var id = skill.Def.Id;
-        if (id == "basic" || id.Contains(',') || !ids.TryAdd(id, skill.InstanceId))
+        if (id == "basic" || id.Contains(',') || id.Contains('@') || !ids.TryAdd(id, skill.InstanceId))
         {
             throw new ArgumentException("--actions cannot name the skill: " + id);
         }
     }
 
-    return text.Split(',').Select((name, i) =>
+    return text.Split(',').Select((action, i) =>
     {
-        if (name == "basic") return (name, (int?)null);
-        if (ids.TryGetValue(name, out var id)) return (name, id);
-        throw new ArgumentException($"--actions: action {i + 1} is unknown: {name}");
-    }).ToArray<(string Name, int? SkillInstanceId)>();
+        ArgumentException Unknown() => new ArgumentException($"--actions: action {i + 1} is unknown: {action}");
+
+        var parts = action.Split('@');
+        var name = parts[0];
+        var taps = parts.Skip(1)
+            .Select(part => int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var unitId) ? unitId : throw Unknown())
+            .ToArray();
+        if (name == "basic") return (name, taps, (int?)null);
+        if (ids.TryGetValue(name, out var id)) return (name, taps, id);
+        throw Unknown();
+    }).ToArray<(string Name, int[] Taps, int? SkillInstanceId)>();
 }

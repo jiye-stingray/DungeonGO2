@@ -51,6 +51,16 @@ namespace DungeonGO2.Battle
                         if (action.EnergyBefore.HasValue) Append(text, $" energy={action.EnergyBefore.Value}->{action.EnergyAfter.Value}");
                         if (action.ChosenBy.HasValue) Append(text, $" by={action.ChosenBy.Value}");
                         break;
+                    case TargetsResolvedPayload resolved:
+                        Append(text, $" type={resolved.TargetType}");
+                        if (resolved.Rule.HasValue) Append(text, $" rule={resolved.Rule.Value}");
+                        Append(text, $" requested={Ids(resolved.RequestedIds)} resolved={Ids(resolved.ResolvedIds)}");
+                        if (resolved.FallbackApplied) text.Append(" fallback=True");
+                        if (resolved.FilterApplied) text.Append(" filter=True");
+                        break;
+                    case FocusChangedPayload focus:
+                        Append(text, $" from={Id(focus.FromUnitId)} to={Id(focus.ToUnitId)} reason={focus.Reason}");
+                        break;
                     case DamagedPayload damaged:
                         Append(text, $" amount={damaged.Amount} hp={damaged.Hp}");
                         break;
@@ -70,8 +80,11 @@ namespace DungeonGO2.Battle
 
         private static string Ids(IEnumerable<int> ids)
         {
-            return string.Join(",", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+            var text = string.Join(",", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+            return text.Length == 0 ? "-" : text;
         }
+
+        private static string Id(int? id) => Ids(id.HasValue ? new[] { id.Value } : new int[0]);
 
         private static void Append(StringBuilder text, FormattableString part)
         {

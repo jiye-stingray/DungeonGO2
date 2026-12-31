@@ -15,26 +15,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static BattleTestKit Waiting(int initial, Action<BattleTestKit> subscribe, params SkillDef[] skills)
         {
             var setup = Setup(Player(atk: 100, energy: new EnergyConfig(3, initial, 0, 1), skills: skills), Enemy(0), Enemy(1));
-            setup.AutoBattle = false;
-            var kit = new BattleTestKit(setup);
-            subscribe(kit);
-            Assert.AreEqual(StepResult.WaitingForInput, kit.Step());
-            return kit;
-        }
-
-        private static string Snapshot(BattleTestKit kit)
-        {
-            var state = kit.Battle.State;
-            var units = state.Units.Select(unit => unit.CurrentHp + ":" + unit.Energy);
-            return string.Join(" ", units) + " phase=" + state.Phase + " calls=" + kit.Log.Count +
-                "\n" + BattleLogText.Write(state);
+            return BattleTestKit.Waiting(setup, subscribe);
         }
 
         private static void AssertInputRejected(BattleTestKit kit, ActionType action, int? skillInstanceId)
         {
-            var before = Snapshot(kit);
+            var before = kit.Snapshot();
             Assert.IsFalse(kit.Battle.SubmitAction(action, skillInstanceId));
-            Assert.AreEqual(before, Snapshot(kit));
+            Assert.AreEqual(before, kit.Snapshot());
         }
 
         [Test]
@@ -155,7 +143,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var seen = new List<int?>();
             var kit = Waiting(2, k => k.On(TriggerType.BeforeAction, 0, () => seen.Add(k.Unit(0).Energy)), Skill(2));
-            kit.Rules.OnSelectTargets = (battle, actor) => seen.Add(actor.Energy);
+            kit.Rules.OnFilterTargets = (battle, actor) => seen.Add(actor.Energy);
 
             kit.Battle.SubmitAction(ActionType.Skill, 0);
             kit.Step();
@@ -174,7 +162,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             Assert.AreEqual(0, kit.Unit(0).Energy);
-            Assert.AreEqual(1000, kit.Unit(2).CurrentHp);
+            Assert.AreEqual(900, kit.Unit(2).CurrentHp);
+        }
+
+        [Test]
+        public void Cost_IsNotRefundedWhenNoTargetIsLeft()
+        {
+            var setup = Setup(Player(energy: new EnergyConfig(3, 2, 0, 1), skills: Skill(2)), Enemy(0));
+            var kit = new BattleTestKit(setup);
+            kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
+
+            kit.Step();
+
+            Assert.AreEqual(0, kit.Unit(0).Energy);
+            Assert.AreEqual(1, kit.Count("Resolve 0"));
         }
 
         [Test]
@@ -190,16 +191,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
         }
 
-        private static void AssertSelectTargetsCannot(Action<BattleTestKit> change)
+        private static void AssertFilterTargetsCannot(Action<BattleTestKit> change)
         {
             var kit = Waiting(2, Skill(1));
             var calls = 0;
-            kit.Rules.OnSelectTargets = (battle, actor) =>
+            kit.Rules.OnFilterTargets = (battle, actor) =>
             {
                 calls++;
-                var before = Snapshot(kit);
+                var before = kit.Snapshot();
                 Assert.Throws<InvalidOperationException>(() => change(kit));
-                Assert.AreEqual(before, Snapshot(kit));
+                Assert.AreEqual(before, kit.Snapshot());
             };
 
             kit.Battle.SubmitAction(ActionType.Skill, 0);
@@ -209,22 +210,22 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void DamageInSelectTargets_Throws()
+        public void DamageInFilterTargets_Throws()
         {
-            AssertSelectTargetsCannot(kit => kit.Battle.ApplyDamage(kit.Unit(1), 1, kit.Unit(0)));
+            AssertFilterTargetsCannot(kit => kit.Battle.ApplyDamage(kit.Unit(1), 1, kit.Unit(0)));
         }
 
         [Test]
-        public void EnergyChangeInSelectTargets_Throws()
+        public void EnergyChangeInFilterTargets_Throws()
         {
-            AssertSelectTargetsCannot(kit => kit.Battle.ChangeEnergy(kit.Unit(0), 1, kit.Unit(0)));
+            AssertFilterTargetsCannot(kit => kit.Battle.ChangeEnergy(kit.Unit(0), 1, kit.Unit(0)));
         }
 
         [Test]
-        public void SettingChangeInSelectTargets_Throws()
+        public void SettingChangeInFilterTargets_Throws()
         {
-            AssertSelectTargetsCannot(kit => kit.Battle.SetAutoBattle(true));
-            AssertSelectTargetsCannot(kit => kit.Battle.SetSpeed(2));
+            AssertFilterTargetsCannot(kit => kit.Battle.SetAutoBattle(true));
+            AssertFilterTargetsCannot(kit => kit.Battle.SetSpeed(2));
         }
 
         [Test]
@@ -291,20 +292,25 @@ namespace DungeonGO2.Tests.EditMode.Battle
                     "battle seed=1 maxRounds=50",
                     "unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1 skills=0:skill_a",
                     "unit 1 Enemy Normal mon_slime_01 slot=0 hp=250 atk=10 spd=5",
-                    "1 RoundStarted round=1 queue=0,1",
-                    "2 TurnStarted actor=0",
-                    "3 ActionChosen actor=0 action=Skill skill=0:skill_a targets=1 energy=2->0 by=Manual",
-                    "4 Damaged actor=0 target=1 amount=150 hp=100",
-                    "5 TurnStarted actor=1",
-                    "6 ActionChosen actor=1 action=BasicAttack targets=0",
-                    "7 Damaged actor=1 target=0 amount=10 hp=990",
-                    "8 RoundStarted round=2 queue=0,1",
-                    "9 TurnStarted actor=0",
-                    "10 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=Manual",
-                    "11 Damaged actor=0 target=1 amount=100 hp=0",
-                    "12 UnitDied actor=0 target=1",
-                    "13 EnergyChanged actor=0 target=0 amount=1 energy=1",
-                    "14 BattleEnded result=Win reason=EnemiesDefeated round=2",
+                    "1 FocusChanged from=- to=1 reason=Default",
+                    "2 RoundStarted round=1 queue=0,1",
+                    "3 TurnStarted actor=0",
+                    "4 ActionChosen actor=0 action=Skill skill=0:skill_a targets=1 energy=2->0 by=Manual",
+                    "5 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1",
+                    "6 Damaged actor=0 target=1 amount=150 hp=100",
+                    "7 TurnStarted actor=1",
+                    "8 ActionChosen actor=1 action=BasicAttack targets=0",
+                    "9 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0",
+                    "10 Damaged actor=1 target=0 amount=10 hp=990",
+                    "11 RoundStarted round=2 queue=0,1",
+                    "12 TurnStarted actor=0",
+                    "13 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=Manual",
+                    "14 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1",
+                    "15 Damaged actor=0 target=1 amount=100 hp=0",
+                    "16 UnitDied actor=0 target=1",
+                    "17 FocusChanged from=1 to=- reason=Default",
+                    "18 EnergyChanged actor=0 target=0 amount=1 energy=1",
+                    "19 BattleEnded result=Win reason=EnemiesDefeated round=2",
                     ""
                 },
                 BattleLogText.Write(kit.Battle.State).Split('\n'));
@@ -357,6 +363,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase("s", 1, TargetType.Self, EffectType.Damage, 100, "targetType")]
         [TestCase("s", 1, TargetType.SingleEnemy, EffectType.Heal, 100, "targetType")]
         [TestCase("s", 1, TargetType.AllEnemies, EffectType.Heal, 100, "targetType")]
+        [TestCase("s", 1, TargetType.Attacker, EffectType.Damage, 100, "targetType")]
+        [TestCase("s", 1, TargetType.Attacker, EffectType.Heal, 100, "targetType")]
+        [TestCase("s", 1, TargetType.RandomEnemy, EffectType.Heal, 100, "targetType")]
+        [TestCase("s", 1, TargetType.LowestHpEnemy, EffectType.Heal, 100, "targetType")]
         public void InvalidSkill_Throws(string id, int cost, TargetType targetType, EffectType effect, int coefPercent, string name)
         {
             AssertSkillRejected(() => new SkillDef(id, cost, targetType, effect, coefPercent), name);

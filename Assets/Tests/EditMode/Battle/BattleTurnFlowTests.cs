@@ -8,7 +8,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
     public class BattleTurnFlowTests
     {
         [Test]
-        public void BattleStart_SeesFreshUnitsAndNoEvents()
+        public void BattleStart_SeesFreshUnitsAndOnlyTheFocus()
         {
             var kit = new BattleTestKit(Setup(Player(hp: 100, energy: new EnergyConfig(3, 2, 0, 1)), Enemy(0, hp: 30)));
             var seen = 0;
@@ -21,7 +21,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Assert.AreEqual(0, kit.Unit(1).Shield);
                 Assert.AreEqual(2, kit.Unit(0).Energy);
                 Assert.IsNull(kit.Unit(1).Energy);
-                Assert.IsEmpty(kit.Battle.State.Events);
+                CollectionAssert.AreEqual(new[] { EventType.FocusChanged }, kit.EventTypes());
             });
 
             kit.Step();
@@ -64,7 +64,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "TurnEnd 1"),
                 kit.Log);
-            CollectionAssert.AreEqual(new[] { EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
+            CollectionAssert.AreEqual(new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
         }
 
         [Test]
@@ -106,7 +106,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step(2);
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "SelectTargets 1",
+                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "FilterTargets 1",
                     "BeforeAction 1", "Resolve 1", "UnitDied 1", "AfterAction 1", Turn(0)),
                 kit.Log);
         }
@@ -120,7 +120,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step(2);
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "SelectTargets 1",
+                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "FilterTargets 1",
                     "BeforeAction 1", "UnitDied 1", "AfterAction 1", Turn(0)),
                 kit.Log);
         }
@@ -135,13 +135,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(Result.Lose, kit.Battle.State.Result);
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "SelectTargets 0",
+                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "FilterTargets 0",
                     "BeforeAction 0", "UnitDied 0", "BattleEnd"),
                 kit.Log);
         }
 
         [Test]
-        public void TargetDiesAtBeforeAction_ResolvesWithoutDamage()
+        public void TargetDiesAtBeforeAction_HitsTheNextEnemy()
         {
             var kit = new BattleTestKit(Setup(Player(), Enemy(0), Enemy(1)));
             kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
@@ -149,16 +149,17 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "SelectTargets 0",
-                    "BeforeAction 0", "UnitDied 1", "Resolve 0", "AfterAction 0", "TurnEnd 0"),
+                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "FilterTargets 0",
+                    "BeforeAction 0", "UnitDied 1", "FilterTargets 0", "Resolve 0", "AfterAction 0", "TurnEnd 0"),
                 kit.Log);
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen,
-                    EventType.Damaged, EventType.UnitDied
+                    EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen,
+                    EventType.Damaged, EventType.UnitDied, EventType.FocusChanged, EventType.TargetsResolved, EventType.Damaged
                 },
                 kit.EventTypes());
+            Assert.AreEqual(999, kit.Unit(2).CurrentHp);
         }
 
         [Test]
