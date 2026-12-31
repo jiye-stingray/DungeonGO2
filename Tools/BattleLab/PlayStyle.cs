@@ -5,64 +5,63 @@ using DungeonGO2.Battle;
 
 namespace DungeonGO2.BattleLab
 {
-    /// <summary>플레이어 턴 하나의 행동. Skill 이 null 이면 일반 공격이다.</summary>
+    internal enum DecisionKind { Basic, Skill, LeaveToAutoBattle }
+
+    /// <summary>플레이어 턴 하나의 행동. Skill 은 Kind 가 Skill 일 때만 있다.</summary>
     internal readonly struct Decision
     {
-        private Decision(bool auto, SkillInstance skill)
+        private Decision(DecisionKind kind, SkillInstance skill)
         {
-            Auto = auto;
+            Kind = kind;
             Skill = skill;
         }
 
-        /// <summary>이 턴만 전투의 자동전투 정책에 맡긴다.</summary>
-        public bool Auto { get; }
+        public DecisionKind Kind { get; }
         public SkillInstance Skill { get; }
 
-        public static Decision Basic => new Decision(false, null);
-        public static Decision LeaveToAutoBattle => new Decision(true, null);
-        public static Decision Use(SkillInstance skill) => new Decision(false, skill ?? throw new ArgumentNullException(nameof(skill)));
+        public static Decision Basic => new Decision(DecisionKind.Basic, null);
+        /// <summary>이 턴만 전투의 자동전투 정책이 고른다.</summary>
+        public static Decision LeaveToAutoBattle => new Decision(DecisionKind.LeaveToAutoBattle, null);
+        public static Decision Use(SkillInstance skill) => new Decision(DecisionKind.Skill, skill ?? throw new ArgumentNullException(nameof(skill)));
     }
 
     /// <summary>
-    /// 플레이 방식. 전투가 공개한 상태만 읽고 행동을 고른다. 전투의 난수는 읽지도 뽑지도 않는다.
+    /// 플레이 방식. 전투가 공개한 플레이어 상태만 읽고 행동을 고른다. 전투의 난수는 읽지도 뽑지도 않는다.
     /// 스킬은 id 가 아니라 코스트와 사용 가능 여부로만 본다.
     /// </summary>
     internal abstract class PlayStyle
     {
-        public abstract string Name { get; }
-
         /// <summary>false 면 전투를 자동전투로 두고 묻지 않는다.</summary>
         public virtual bool Manual => true;
 
         /// <summary>판 하나를 시작할 때 부른다. 방식이 쓰는 난수는 전투 시드에서 따로 만든다.</summary>
         public virtual void Begin(int battleSeed) { }
 
-        public abstract Decision Decide(BattleUnit player, BattleState state);
+        public abstract Decision Decide(BattleUnit player);
+    }
 
-        public static readonly IReadOnlyList<string> Names = new[] { "auto", "save", "random" };
-
-        /// <summary>플레이 방식 이름 하나를 새 방식으로 만든다. 방식은 판마다 상태를 가지므로 스레드마다 새로 만든다.</summary>
-        public static PlayStyle Create(string name)
+    /// <summary>터미널에서 부르는 이름과 방식. 방식은 판마다 상태를 가지므로 스레드마다 새로 만든다.</summary>
+    internal static class PlayStyles
+    {
+        private static readonly Dictionary<string, Func<PlayStyle>> Registry = new Dictionary<string, Func<PlayStyle>>
         {
-            switch (name)
-            {
-                case "auto": return new AutoStyle();
-                case "save": return new SaveStyle();
-                case "random": return new RandomStyle();
-                case "search":
-                    throw new ArgumentException("--policy search is not available: the battle has no public way to copy its state with a new random seed, " +
-                        "so a search could only look ahead with the real future rolls");
-                default: throw new ArgumentException("--policy is unknown: " + name + " (use " + string.Join(", ", Names) + ")");
-            }
-        }
+            ["auto"] = () => new AutoStyle(),
+            ["save"] = () => new SaveStyle(),
+            ["random"] = () => new RandomStyle()
+        };
+
+        public static IReadOnlyList<string> Names { get; } = Registry.Keys.ToList();
+
+        public static bool Exists(string name) => Registry.ContainsKey(name);
+
+        public static PlayStyle Create(string name) => Registry[name]();
     }
 
     /// <summary>지금 자동전투 그대로. 전투가 행동을 고른다.</summary>
     internal sealed class AutoStyle : PlayStyle
     {
-        public override string Name => "auto";
         public override bool Manual => false;
-        public override Decision Decide(BattleUnit player, BattleState state) => Decision.LeaveToAutoBattle;
+        public override Decision Decide(BattleUnit player) => Decision.LeaveToAutoBattle;
     }
 
     /// <summary>
@@ -71,9 +70,7 @@ namespace DungeonGO2.BattleLab
     /// </summary>
     internal sealed class SaveStyle : PlayStyle
     {
-        public override string Name => "save";
-
-        public override Decision Decide(BattleUnit player, BattleState state)
+        public override Decision Decide(BattleUnit player)
         {
             var reachable = player.Skills.Where(skill => skill.Def.Cost <= player.MaxEnergy).ToList();
             if (reachable.Count == 0) return Decision.Basic;
@@ -90,11 +87,9 @@ namespace DungeonGO2.BattleLab
         private const int Salt = 0x2545F491;
         private BattleRandom _random;
 
-        public override string Name => "random";
-
         public override void Begin(int battleSeed) => _random = new BattleRandom(battleSeed ^ Salt);
 
-        public override Decision Decide(BattleUnit player, BattleState state)
+        public override Decision Decide(BattleUnit player)
         {
             var usable = player.Skills.Where(player.CanUse).ToList();
             var pick = _random.Range(0, usable.Count);

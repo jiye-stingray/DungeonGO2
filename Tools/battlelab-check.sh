@@ -31,5 +31,6 @@ done
 # 탐색은 공개된 창구로는 미래 난수를 보지 않고 만들 수 없어 거절한다.
 status=0
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --policy search >/dev/null 2>"$tmp/err" || status=$?
-[[ $status == 1 ]] && grep -qF "new random seed" "$tmp/err"
+if [[ $status != 1 ]]; then echo "FAIL: --policy search exit=$status"; exit 1; fi
+grep -qF "new random seed" "$tmp/err"
 echo "battlelab-check: ok"

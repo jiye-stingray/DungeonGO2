@@ -9,11 +9,13 @@ namespace DungeonGO2.BattleLab
     {
         public int Seed { get; set; }
         public Outcome Outcome { get; set; }
+        public bool Finished => Outcome == Outcome.Win || Outcome == Outcome.Lose;
         public EndReason Reason { get; set; }
         public int Rounds { get; set; }
         public int PlayerHp { get; set; }
         public int PlayerMaxHp { get; set; }
-        public int EnemyHpLeft { get; set; }
+        /// <summary>살아 있는 적의 HP 합. 적마다 32비트 끝까지 갈 수 있어 64비트로 더한다.</summary>
+        public long EnemyHpLeft { get; set; }
         /// <summary>플레이 방식이 고른 플레이어 턴 수. auto 는 0 이다.</summary>
         public int Decisions { get; set; }
         public string Error { get; set; }
@@ -24,6 +26,7 @@ namespace DungeonGO2.BattleLab
     /// <summary>시드 하나로 전투를 만들고 플레이 방식대로 끝까지 돌린다.</summary>
     internal static class GameRunner
     {
+        /// <summary>Step 을 stepLimit 번 부르고도 끝나지 않으면 더 부르지 않고 Unfinished 로 멈춘다.</summary>
         public static GameResult Play(Func<int, BattleSimulation> create, PlayStyle style, int seed, int stepLimit)
         {
             var battle = create(seed);
@@ -33,16 +36,40 @@ namespace DungeonGO2.BattleLab
                 style.Begin(seed);
                 battle.SetAutoBattle(!style.Manual);
                 var steps = 0;
-                StepResult step;
-                while ((step = battle.Step()) != StepResult.Ended)
+                while (true)
                 {
-                    if (++steps > stepLimit)
+                    if (steps++ == stepLimit)
                     {
                         result.Outcome = Outcome.Unfinished;
                         return Fill(result, battle);
                     }
 
-                    if (step == StepResult.WaitingForInput) Submit(battle, style.Decide(battle.State.Units[0], battle.State), result);
+                    var step = battle.Step();
+                    if (step == StepResult.Ended) break;
+                    if (step != StepResult.WaitingForInput) continue;
+
+                    result.Decisions++;
+                    var decision = style.Decide(battle.State.Units[0]);
+                    if (decision.Kind == DecisionKind.LeaveToAutoBattle)
+                    {
+                        // 다음 Step 한 번이 그 턴의 행동이다. 그 턴만 자동전투로 두고 다시 수동으로 돌아온다.
+                        battle.SetAutoBattle(true);
+                        if (steps++ == stepLimit)
+                        {
+                            result.Outcome = Outcome.Unfinished;
+                            return Fill(result, battle);
+                        }
+
+                        var acted = battle.Step();
+                        battle.SetAutoBattle(false);
+                        if (acted == StepResult.Ended) break;
+                        continue;
+                    }
+
+                    var accepted = decision.Kind == DecisionKind.Basic
+                        ? battle.SubmitAction(ActionType.BasicAttack)
+                        : battle.SubmitAction(ActionType.Skill, decision.Skill.InstanceId);
+                    if (!accepted) throw new InvalidOperationException("the battle did not accept the action of the play style");
                 }
 
                 result.Outcome = battle.State.Result == Result.Win ? Outcome.Win : Outcome.Lose;
@@ -56,24 +83,6 @@ namespace DungeonGO2.BattleLab
             return Fill(result, battle);
         }
 
-        private static void Submit(BattleSimulation battle, Decision decision, GameResult result)
-        {
-            result.Decisions++;
-            if (decision.Auto)
-            {
-                // 그 턴만 자동전투로 행동하고 다시 수동으로 돌아온다.
-                battle.SetAutoBattle(true);
-                battle.Step();
-                battle.SetAutoBattle(false);
-                return;
-            }
-
-            var accepted = decision.Skill == null
-                ? battle.SubmitAction(ActionType.BasicAttack)
-                : battle.SubmitAction(ActionType.Skill, decision.Skill.InstanceId);
-            if (!accepted) throw new InvalidOperationException("the battle did not accept the action of the play style");
-        }
-
         private static GameResult Fill(GameResult result, BattleSimulation battle)
         {
             var state = battle.State;
@@ -82,7 +91,7 @@ namespace DungeonGO2.BattleLab
             result.Rounds = state.Round;
             result.PlayerHp = player.CurrentHp;
             result.PlayerMaxHp = player.MaxHp;
-            result.EnemyHpLeft = state.Units.Where(unit => unit.Side == Side.Enemy && unit.IsAlive).Sum(unit => unit.CurrentHp);
+            result.EnemyHpLeft = state.Units.Where(unit => unit.Side == Side.Enemy && unit.IsAlive).Sum(unit => (long)unit.CurrentHp);
             return result;
         }
     }

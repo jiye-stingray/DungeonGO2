@@ -81,6 +81,12 @@ namespace DungeonGO2.BattleLabTests
                 Assert.That(one.Code, Is.Zero, one.Err);
                 Assert.That(many.Out, Is.EqualTo(one.Out), format);
                 Assert.That(one.Err, Does.StartWith("speed: 4500 games in "));
+                if (format == "csv")
+                {
+                    var seeds = one.Out.Split('\n').Skip(1).Where(line => line.Length > 0).Select(line => int.Parse(line.Split(',')[2])).ToList();
+                    var expected = Enumerable.Range(0, 15).SelectMany(_ => Enumerable.Range(-40, 300)).ToList();
+                    Assert.That(seeds, Is.EqualTo(expected));
+                }
             }
         }
 
@@ -134,6 +140,30 @@ namespace DungeonGO2.BattleLabTests
         }
 
         [Test]
+        public void Random_DrawsDependOnTheSeed()
+        {
+            var battle = JsonNode.Parse(File.ReadAllText(BattleFile("target")));
+            battle["player"]["initialEnergy"] = (int)battle["player"]["stats"]["energyMax"];
+            var full = Path.Combine(_tmp, "full-energy.json");
+            File.WriteAllText(full, battle.ToJsonString());
+
+            var simulation = BattleFiles.Load(Config, full, 1);
+            var player = simulation.State.Units[0];
+            Assert.That(player.Skills.Count(player.CanUse), Is.EqualTo(3));
+
+            string Draws(int seed)
+            {
+                var style = new RandomStyle();
+                style.Begin(seed);
+                return string.Concat(Enumerable.Range(0, 40).Select(_ => style.Decide(player).Skill?.InstanceId.ToString() ?? "b"));
+            }
+
+            Assert.That(Draws(5), Is.EqualTo(Draws(5)));
+            Assert.That(Draws(6), Is.Not.EqualTo(Draws(5)));
+            Assert.That(Draws(7), Is.Not.EqualTo(Draws(5)));
+        }
+
+        [Test]
         public void Policies_DoNotDependOnSkillIds()
         {
             var battle = JsonNode.Parse(File.ReadAllText(BattleFile("boss")));
@@ -172,22 +202,67 @@ namespace DungeonGO2.BattleLabTests
             var short2 = Path.Combine(_tmp, "two-rounds.json");
             File.WriteAllText(short2, config.ToJsonString());
 
-            var died = LabCli.Simulate(Options(five, 100));
-            Assert.That(died[0].PlayerDied, Is.EqualTo(100 - died[0].Wins - died[0].RoundLimit));
-            Assert.That(died[0].PlayerDied, Is.GreaterThan(90));
+            var died = Experiment.Run(Options(five, 100));
+            Assert.That(died.Summaries[0].PlayerDied, Is.EqualTo(100 - died.Summaries[0].Wins - died.Summaries[0].RoundLimit));
+            Assert.That(died.Summaries[0].PlayerDied, Is.GreaterThan(90));
 
-            var limited = LabCli.Simulate(Options(BattleFile("boss"), 100, short2));
-            Assert.That(limited[0].RoundLimit, Is.EqualTo(100));
-            Assert.That(limited[0].Games.All(game => game.Rounds == 2 && game.Reason == EndReason.RoundLimit));
-            Assert.That(limited[0].WinHpMean, Is.Null);
+            var limited = Experiment.Run(Options(BattleFile("boss"), 100, short2));
+            Assert.That(limited.Summaries[0].RoundLimit, Is.EqualTo(100));
+            Assert.That(limited.Summaries[0].Games.All(game => game.Rounds == 2 && game.Reason == EndReason.RoundLimit));
+            Assert.That(limited.Summaries[0].WinHpMean, Is.Null);
         }
 
-        private static LabCli.Options Options(string battle, int games, string config = null)
+        private static Options Options(string battle, int games, string config = null)
         {
-            var options = new LabCli.Options { Games = games, Config = config ?? Config, Threads = 4 };
+            var options = new Options { Games = games, Config = config ?? Config, Threads = 4 };
             options.Battles.Add(battle);
             options.Policies.Add("auto");
             return options;
+        }
+
+        [Test]
+        public void StepLimit_AllowsExactlyThatManySteps()
+        {
+            var battle = BattleFiles.Load(Config, BattleFile("boss"), 1);
+            battle.SetAutoBattle(true);
+            var steps = 0;
+            do steps++;
+            while (battle.Step() != StepResult.Ended);
+
+            GameResult Limited(PlayStyle style, int limit) => GameRunner.Play(seed => BattleFiles.Load(Config, BattleFile("boss"), seed), style, 1, limit);
+            Assert.That(Limited(new AutoStyle(), steps).Outcome, Is.EqualTo(Outcome.Win));
+            Assert.That(Limited(new AutoStyle(), steps - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
+
+            // 수동 방식은 유닛 턴마다 Step 하나에, 플레이어 턴마다 행동을 넣은 뒤의 Step 하나가 더 든다.
+            // 자동전투에 맡긴 턴의 Step 도 그 하나로 센다.
+            var full = Play(new SaveStyle(), BattleFile("boss"), 1, out var played);
+            var turns = played.State.Events.Count(e => e.Type == EventType.TurnStarted);
+            var leftToAuto = PlayerActions(played).Count(action => action.ChosenBy == Chooser.AutoBattle);
+            Assert.That(leftToAuto, Is.GreaterThan(0));
+            Assert.That(full.Decisions, Is.EqualTo(played.State.Events.Count(e => e.Type == EventType.TurnStarted && e.ActorId == 0)));
+            Assert.That(Limited(new SaveStyle(), turns + full.Decisions).Outcome, Is.EqualTo(Outcome.Win));
+            Assert.That(Limited(new SaveStyle(), turns + full.Decisions - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
+        }
+
+        [Test]
+        public void EnemyHpLeft_DoesNotOverflow()
+        {
+            var battle = JsonNode.Parse(File.ReadAllText(BattleFile("sample")));
+            foreach (var enemy in battle["enemies"].AsArray()) enemy["stats"]["hp"] = int.MaxValue;
+            var huge = Path.Combine(_tmp, "huge.json");
+            File.WriteAllText(huge, battle.ToJsonString());
+
+            var result = GameRunner.Play(seed => BattleFiles.Load(Config, huge, seed), new AutoStyle(), 1, 1);
+            Assert.That(result.Outcome, Is.EqualTo(Outcome.Unfinished));
+            Assert.That(result.EnemyHpLeft, Is.GreaterThan(2L * int.MaxValue));
+        }
+
+        [Test]
+        public void BattlesWithTheSameName_AreRefused()
+        {
+            var copy = Path.Combine(_tmp, "boss-battle.json");
+            File.Copy(BattleFile("boss"), copy);
+            AssertFails(Run("--battle", BattleFile("boss"), "--battle", copy, "--policy", "auto,save"), "--battle has two files named boss-battle");
         }
 
         [Test]
@@ -199,12 +274,18 @@ namespace DungeonGO2.BattleLabTests
             Assert.That((int)json["unfinished"], Is.EqualTo(20));
             Assert.That((int)json["wins"], Is.Zero);
             Assert.That(json["roundsMean"], Is.Null);
+            Assert.That(json["winRate"], Is.Null);
+            Assert.That((int)json["finished"], Is.Zero);
+
+            var pair = Run("--battle", BattleFile("boss"), "--games", "5", "--step-limit", "3", "--policy", "auto,save", "--format", "json");
+            var comparison = JsonNode.Parse(pair.Out)["comparisons"][0];
+            Assert.That((int)comparison["pairs"], Is.Zero);
+            Assert.That(comparison["winRateDiff"], Is.Null);
         }
 
         private sealed class IllegalStyle : PlayStyle
         {
-            public override string Name => "illegal";
-            public override Decision Decide(BattleUnit player, BattleState state) => Decision.Use(player.Skills.Last());
+            public override Decision Decide(BattleUnit player) => Decision.Use(player.Skills.Last());
         }
 
         [Test]
@@ -256,6 +337,12 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(c.WinDiffHigh, Is.EqualTo(Summary.Z95 * Math.Sqrt(2.0 / 3 / 4)).Within(1e-12));
             Assert.That(c.HpDiffWhenBothWin, Is.EqualTo(30));
             Assert.That(c.RoundDiffWhenBothWin, Is.EqualTo(-1));
+
+            var better = new Comparison(a, new Summary("b", "d", new[] { Game(1, true), Game(2, true), Game(3, true), Game(4, false) }));
+            Assert.That((better.OnlyA, better.OnlyB), Is.EqualTo((0, 1)));
+            Assert.That(better.WinDiff, Is.EqualTo(0.25));
+            Assert.That(better.WinDiffLow, Is.LessThan(0.25));
+            Assert.That(better.WinDiffHigh, Is.GreaterThan(0.25));
 
             var other = new Summary("b", "c", new[] { Game(1, true), Game(2, true), Game(4, true), Game(3, true) });
             Assert.Throws<ArgumentException>(() => new Comparison(a, other));

@@ -6,30 +6,38 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
-using DungeonGO2.Battle;
 
 namespace DungeonGO2.BattleLab
 {
     /// <summary>
-    /// 터미널 입력을 읽어 판을 돌리고 결과를 쓴다. 결과는 표준 출력에, 속도는 표준 오류에 쓴다.
+    /// 터미널 입력을 읽어 실험을 돌리고 결과를 쓴다. 결과는 표준 출력에, 속도는 표준 오류에 쓴다.
     /// 결과에는 시간과 스레드 수가 들지 않아 같은 입력이면 글자까지 같다.
     /// </summary>
     internal static class LabCli
     {
-        private static readonly string[] Formats = { "table", "csv", "json" };
-
-        internal sealed class Options
+        /// <summary>인자 이름과 그 값을 옵션에 넣는 일. 여러 번 줄 수 있는 것은 --battle 뿐이다.</summary>
+        private static readonly Dictionary<string, Action<Options, string>> Arguments = new Dictionary<string, Action<Options, string>>
         {
-            public List<string> Battles { get; } = new List<string>();
-            public string Config { get; set; } = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
-            public int Games { get; set; } = 1000;
-            public int Seed { get; set; } = 1;
-            public List<string> Policies { get; } = new List<string>();
-            public int Threads { get; set; } = Environment.ProcessorCount;
-            public string Format { get; set; } = "table";
-            public int StepLimit { get; set; } = 100000;
-        }
+            ["--battle"] = (options, value) => options.Battles.Add(value),
+            ["--config"] = (options, value) => options.Config = value,
+            ["--games"] = (options, value) => options.Games = Int("--games", value, 1),
+            ["--seed"] = (options, value) => options.Seed = Int("--seed", value, int.MinValue),
+            ["--policy"] = AddPolicies,
+            ["--threads"] = (options, value) => options.Threads = Int("--threads", value, 1),
+            ["--format"] = (options, value) =>
+            {
+                if (!Formats.ContainsKey(value)) throw new ArgumentException("--format is unknown: " + value + " (use " + string.Join(", ", Formats.Keys) + ")");
+                options.Format = value;
+            },
+            ["--step-limit"] = (options, value) => options.StepLimit = Int("--step-limit", value, 1)
+        };
+
+        private static readonly Dictionary<string, Func<LabReport, string>> Formats = new Dictionary<string, Func<LabReport, string>>
+        {
+            ["table"] = WriteTable,
+            ["csv"] = WriteCsv,
+            ["json"] = WriteJson
+        };
 
         public static int Run(string[] args, TextWriter output, TextWriter error)
         {
@@ -37,22 +45,13 @@ namespace DungeonGO2.BattleLab
             {
                 var options = Parse(args);
                 var watch = Stopwatch.StartNew();
-                var summaries = Simulate(options);
+                var report = Experiment.Run(options);
                 watch.Stop();
 
-                var comparisons = summaries
-                    .GroupBy(summary => summary.Battle)
-                    .SelectMany(group => group.Skip(1).Select(other => new Comparison(group.First(), other)))
-                    .ToList();
-
-                if (options.Format == "csv") output.Write(WriteCsv(summaries));
-                else if (options.Format == "json") output.Write(WriteJson(options, summaries, comparisons));
-                else output.Write(WriteTable(options, summaries, comparisons));
-
-                var total = summaries.Sum(summary => summary.Count);
+                output.Write(Formats[options.Format](report));
                 var seconds = Math.Max(watch.Elapsed.TotalSeconds, 1e-9);
                 error.WriteLine(string.Format(CultureInfo.InvariantCulture, "speed: {0} games in {1:F2} s, {2:F0} games/s, threads={3}",
-                    total, seconds, total / seconds, options.Threads));
+                    report.TotalGames, seconds, report.TotalGames / seconds, options.Threads));
                 return 0;
             }
             catch (ArgumentException e)
@@ -66,44 +65,38 @@ namespace DungeonGO2.BattleLab
         {
             var options = new Options();
             var given = new HashSet<string>();
-            var names = new[] { "--battle", "--config", "--games", "--seed", "--policy", "--threads", "--format", "--step-limit" };
             for (var i = 0; i < args.Length; i += 2)
             {
                 var name = args[i];
-                if (!names.Contains(name)) throw new ArgumentException("unknown argument: " + name);
+                if (!Arguments.TryGetValue(name, out var apply)) throw new ArgumentException("unknown argument: " + name);
                 if (i + 1 == args.Length) throw new ArgumentException(name + " needs a value");
                 if (name != "--battle" && !given.Add(name)) throw new ArgumentException(name + " is given twice");
 
-                var value = args[i + 1];
-                switch (name)
-                {
-                    case "--battle": options.Battles.Add(value); break;
-                    case "--config": options.Config = value; break;
-                    case "--policy":
-                        foreach (var policy in value.Split(','))
-                        {
-                            PlayStyle.Create(policy);
-                            if (options.Policies.Contains(policy)) throw new ArgumentException("--policy has " + policy + " twice");
-                            options.Policies.Add(policy);
-                        }
-
-                        break;
-                    case "--format":
-                        if (!Formats.Contains(value)) throw new ArgumentException("--format is unknown: " + value + " (use " + string.Join(", ", Formats) + ")");
-                        options.Format = value;
-                        break;
-                    case "--seed": options.Seed = Int(name, value, int.MinValue); break;
-                    case "--games": options.Games = Int(name, value, 1); break;
-                    case "--threads": options.Threads = Int(name, value, 1); break;
-                    default: options.StepLimit = Int(name, value, 1); break;
-                }
+                apply(options, args[i + 1]);
             }
 
             if (options.Battles.Count == 0) throw new ArgumentException("--battle is required");
-            if (options.Battles.Distinct().Count() != options.Battles.Count) throw new ArgumentException("--battle has the same file twice");
+            var repeated = options.Battles.GroupBy(Experiment.DisplayName).FirstOrDefault(group => group.Count() > 1);
+            if (repeated != null) throw new ArgumentException("--battle has two files named " + repeated.Key);
             if (options.Policies.Count == 0) options.Policies.Add("auto");
             if ((long)options.Seed + options.Games - 1 > int.MaxValue) throw new ArgumentException("--seed plus --games goes past the largest seed");
             return options;
+        }
+
+        private static void AddPolicies(Options options, string value)
+        {
+            foreach (var policy in value.Split(','))
+            {
+                if (policy == "search")
+                {
+                    throw new ArgumentException("--policy search is not available: the battle has no public way to copy its state with a new random seed, " +
+                        "so a search could only look ahead with the real future rolls");
+                }
+
+                if (!PlayStyles.Exists(policy)) throw new ArgumentException("--policy is unknown: " + policy + " (use " + string.Join(", ", PlayStyles.Names) + ")");
+                if (options.Policies.Contains(policy)) throw new ArgumentException("--policy has " + policy + " twice");
+                options.Policies.Add(policy);
+            }
         }
 
         private static int Int(string name, string value, int min)
@@ -113,36 +106,11 @@ namespace DungeonGO2.BattleLab
             return number;
         }
 
-        /// <summary>전투마다, 방식마다 같은 시드 묶음을 돌린다. 판의 결과는 시드 순서의 자리에 넣는다.</summary>
-        internal static List<Summary> Simulate(Options options)
-        {
-            var summaries = new List<Summary>();
-            foreach (var battlePath in options.Battles)
-            {
-                Func<int, BattleSimulation> create = seed => BattleFiles.Load(options.Config, battlePath, seed);
-                create(options.Seed);
-
-                foreach (var policy in options.Policies)
-                {
-                    var games = new GameResult[options.Games];
-                    Parallel.For(0, options.Games, new ParallelOptions { MaxDegreeOfParallelism = options.Threads },
-                        () => PlayStyle.Create(policy),
-                        (i, _, style) =>
-                        {
-                            games[i] = GameRunner.Play(create, style, options.Seed + i, options.StepLimit);
-                            return style;
-                        },
-                        _ => { });
-                    summaries.Add(new Summary(BattleName(battlePath), policy, games));
-                }
-            }
-
-            return summaries;
-        }
-
-        private static string BattleName(string path) => Path.GetFileNameWithoutExtension(path);
+        private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
 
         private static string F(double? value, int digits) => value == null ? "-" : value.Value.ToString("F" + digits, CultureInfo.InvariantCulture);
+
+        private static string Percent(double? value, int digits) => F(value * 100, digits);
 
         /// <summary>보이는 자리에서 0 이 되는 값은 +0 으로 쓴다.</summary>
         private static string Signed(double? value, int digits)
@@ -153,8 +121,9 @@ namespace DungeonGO2.BattleLab
             return (shown >= 0 ? "+" : "") + F(shown == 0 ? 0 : shown, digits);
         }
 
-        internal static string WriteTable(Options options, IReadOnlyList<Summary> summaries, IReadOnlyList<Comparison> comparisons)
+        internal static string WriteTable(LabReport report)
         {
+            var options = report.Options;
             var text = new StringBuilder();
             text.Append(string.Format(CultureInfo.InvariantCulture, "games={0} seeds={1}..{2} config={3}\n",
                 options.Games, options.Seed, options.Seed + options.Games - 1, Path.GetFileName(options.Config)));
@@ -165,73 +134,69 @@ namespace DungeonGO2.BattleLab
                 new[] { "battle", "policy", "games", "win%", "95% range", "died", "roundLimit", "unfinished", "errors",
                     "rounds mean", "median", "p10-p90", "win rounds", "win hp mean", "median", "hp%" }
             };
-            foreach (var s in summaries)
+            foreach (var s in report.Summaries)
             {
                 rows.Add(new[]
                 {
-                    s.Battle, s.Style, s.Count.ToString(CultureInfo.InvariantCulture), F(100 * s.WinRate, 1),
-                    F(100 * s.WinLow, 1) + "-" + F(100 * s.WinHigh, 1),
-                    s.PlayerDied.ToString(CultureInfo.InvariantCulture), s.RoundLimit.ToString(CultureInfo.InvariantCulture),
-                    s.Unfinished.ToString(CultureInfo.InvariantCulture), s.Errors.ToString(CultureInfo.InvariantCulture),
+                    s.Battle, s.Style, Whole(s.Count), Percent(s.WinRate, 1), Percent(s.WinLow, 1) + "-" + Percent(s.WinHigh, 1),
+                    Whole(s.PlayerDied), Whole(s.RoundLimit), Whole(s.Unfinished), Whole(s.Errors),
                     F(s.RoundsMean, 2), F(s.RoundsMedian, 0), F(s.RoundsP10, 0) + "-" + F(s.RoundsP90, 0),
                     F(s.WinRoundsMean, 2), F(s.WinHpMean, 1), F(s.WinHpMedian, 0), F(s.WinHpPercentMean, 1)
                 });
             }
 
-            AppendColumns(text, rows);
+            AppendColumns(text, rows, 2);
+            text.Append("win% and rounds count only the games that ended in a win or a loss\n");
 
-            foreach (var s in summaries.Where(s => s.FirstError != null))
+            foreach (var s in report.Summaries.Where(s => s.FirstError != null))
             {
-                text.Append("\nfirst error ").Append(s.Battle).Append(' ').Append(s.Style).Append(": ").Append(s.FirstError).Append('\n');
+                text.Append("first error ").Append(s.Battle).Append(' ').Append(s.Style).Append(": ").Append(s.FirstError).Append('\n');
             }
 
-            if (comparisons.Count > 0)
+            if (report.Comparisons.Count > 0)
             {
                 text.Append("\nsame seeds, B minus A\n");
                 var pairs = new List<string[]>
                 {
-                    new[] { "battle", "A", "B", "both win", "only A", "only B", "neither", "win% diff", "95% range", "hp diff", "round diff" }
+                    new[] { "battle", "A", "B", "pairs", "both win", "only A", "only B", "neither", "win% diff", "95% range", "hp diff", "round diff" }
                 };
-                foreach (var c in comparisons)
+                foreach (var c in report.Comparisons)
                 {
                     pairs.Add(new[]
                     {
-                        c.A.Battle, c.A.Style, c.B.Style,
-                        c.BothWin.ToString(CultureInfo.InvariantCulture), c.OnlyA.ToString(CultureInfo.InvariantCulture),
-                        c.OnlyB.ToString(CultureInfo.InvariantCulture), c.Neither.ToString(CultureInfo.InvariantCulture),
+                        c.A.Battle, c.A.Style, c.B.Style, Whole(c.Pairs), Whole(c.BothWin), Whole(c.OnlyA), Whole(c.OnlyB), Whole(c.Neither),
                         Signed(100 * c.WinDiff, 1), Signed(100 * c.WinDiffLow, 1) + ".." + Signed(100 * c.WinDiffHigh, 1),
                         Signed(c.HpDiffWhenBothWin, 1), Signed(c.RoundDiffWhenBothWin, 2)
                     });
                 }
 
-                AppendColumns(text, pairs);
-                text.Append("hp diff and round diff count only the seeds both won\n");
+                AppendColumns(text, pairs, 3);
+                text.Append("pairs are the seeds both policies finished; hp diff and round diff count only the seeds both won\n");
             }
 
             return text.ToString();
         }
 
-        private static void AppendColumns(StringBuilder text, IReadOnlyList<string[]> rows)
+        /// <summary>앞의 textColumns 칸은 왼쪽에, 나머지 숫자 칸은 오른쪽에 붙인다.</summary>
+        private static void AppendColumns(StringBuilder text, IReadOnlyList<string[]> rows, int textColumns)
         {
             var widths = Enumerable.Range(0, rows[0].Length).Select(column => rows.Max(row => row[column].Length)).ToArray();
             foreach (var row in rows)
             {
-                text.Append(string.Join("  ", row.Select((cell, column) => column < 2 ? cell.PadRight(widths[column]) : cell.PadLeft(widths[column]))).TrimEnd());
+                text.Append(string.Join("  ", row.Select((cell, column) => column < textColumns ? cell.PadRight(widths[column]) : cell.PadLeft(widths[column]))).TrimEnd());
                 text.Append('\n');
             }
         }
 
-        internal static string WriteCsv(IReadOnlyList<Summary> summaries)
+        internal static string WriteCsv(LabReport report)
         {
             var text = new StringBuilder("battle,policy,seed,outcome,reason,rounds,playerHp,playerMaxHp,enemyHpLeft,decisions,error\n");
-            foreach (var s in summaries)
+            foreach (var s in report.Summaries)
             {
                 foreach (var g in s.Games)
                 {
-                    text.Append(string.Join(",", Csv(s.Battle), s.Style, g.Seed.ToString(CultureInfo.InvariantCulture), g.Outcome, g.Reason,
-                        g.Rounds.ToString(CultureInfo.InvariantCulture), g.PlayerHp.ToString(CultureInfo.InvariantCulture),
-                        g.PlayerMaxHp.ToString(CultureInfo.InvariantCulture), g.EnemyHpLeft.ToString(CultureInfo.InvariantCulture),
-                        g.Decisions.ToString(CultureInfo.InvariantCulture), Csv(g.Error ?? "")));
+                    text.Append(string.Join(",", Csv(s.Battle), s.Style, Whole(g.Seed), g.Outcome, g.Reason, Whole(g.Rounds),
+                        Whole(g.PlayerHp), Whole(g.PlayerMaxHp), Whole(g.EnemyHpLeft), Whole(g.Decisions), Csv(g.Error ?? "")));
                     text.Append('\n');
                 }
             }
@@ -242,8 +207,9 @@ namespace DungeonGO2.BattleLab
         private static string Csv(string value) =>
             value.IndexOfAny(new[] { ',', '"', '\n', '\r' }) < 0 ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
 
-        internal static string WriteJson(Options options, IReadOnlyList<Summary> summaries, IReadOnlyList<Comparison> comparisons)
+        internal static string WriteJson(LabReport report)
         {
+            var options = report.Options;
             using var stream = new MemoryStream();
             using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
             {
@@ -258,12 +224,13 @@ namespace DungeonGO2.BattleLab
                 json.WriteNumber("firstSeed", options.Seed);
                 json.WriteString("config", Path.GetFileName(options.Config));
                 json.WriteStartArray("summaries");
-                foreach (var s in summaries)
+                foreach (var s in report.Summaries)
                 {
                     json.WriteStartObject();
                     json.WriteString("battle", s.Battle);
                     json.WriteString("policy", s.Style);
                     json.WriteNumber("games", s.Count);
+                    json.WriteNumber("finished", s.Finished);
                     json.WriteNumber("wins", s.Wins);
                     Number("winRate", s.WinRate);
                     Number("winRateLow95", s.WinLow);
@@ -287,12 +254,13 @@ namespace DungeonGO2.BattleLab
 
                 json.WriteEndArray();
                 json.WriteStartArray("comparisons");
-                foreach (var c in comparisons)
+                foreach (var c in report.Comparisons)
                 {
                     json.WriteStartObject();
                     json.WriteString("battle", c.A.Battle);
                     json.WriteString("a", c.A.Style);
                     json.WriteString("b", c.B.Style);
+                    json.WriteNumber("pairs", c.Pairs);
                     json.WriteNumber("bothWin", c.BothWin);
                     json.WriteNumber("onlyA", c.OnlyA);
                     json.WriteNumber("onlyB", c.OnlyB);

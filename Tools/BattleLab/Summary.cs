@@ -23,9 +23,16 @@ namespace DungeonGO2.BattleLab
             Unfinished = games.Count(game => game.Outcome == Outcome.Unfinished);
             Errors = games.Count(game => game.Outcome == Outcome.Error);
             FirstError = games.FirstOrDefault(game => game.Error != null)?.Error;
-            (WinLow, WinHigh) = Wilson(Wins, Count);
+            var finished = games.Where(game => game.Finished).ToList();
+            Finished = finished.Count;
+            if (Finished > 0)
+            {
+                var (low, high) = Wilson(Wins, Finished);
+                WinLow = low;
+                WinHigh = high;
+            }
 
-            var rounds = games.Where(game => game.Outcome == Outcome.Win || game.Outcome == Outcome.Lose).Select(game => game.Rounds).ToList();
+            var rounds = finished.Select(game => game.Rounds).ToList();
             RoundsMean = Mean(rounds);
             RoundsMedian = Percentile(rounds, 50);
             RoundsP10 = Percentile(rounds, 10);
@@ -48,10 +55,13 @@ namespace DungeonGO2.BattleLab
         public int Unfinished { get; }
         public int Errors { get; }
         public string FirstError { get; }
-        public double WinRate => Count == 0 ? 0 : (double)Wins / Count;
-        public double WinLow { get; }
-        public double WinHigh { get; }
-        /// <summary>끝난 판(승·패)의 라운드. 끝난 판이 없으면 null 이다.</summary>
+        /// <summary>승패가 난 판. 승률과 라운드는 이 판들만 본다. 멈춘 판과 예외 난 판은 따로 센다.</summary>
+        public int Finished { get; }
+        /// <summary>끝난 판이 없으면 null 이다.</summary>
+        public double? WinRate => Finished == 0 ? (double?)null : (double)Wins / Finished;
+        public double? WinLow { get; }
+        public double? WinHigh { get; }
+        /// <summary>끝난 판이 없으면 null 이다.</summary>
         public double? RoundsMean { get; }
         public int? RoundsMedian { get; }
         public int? RoundsP10 { get; }
@@ -65,7 +75,7 @@ namespace DungeonGO2.BattleLab
         /// <summary>승률의 95% 윌슨 구간. 판 수가 적거나 승률이 0·100% 에 가까워도 구간이 0~1 을 넘지 않는다.</summary>
         public static (double Low, double High) Wilson(int wins, int count)
         {
-            if (count == 0) return (0, 1);
+            if (count <= 0) throw new ArgumentException("count must be 1 or more");
 
             var p = (double)wins / count;
             var z2 = Z95 * Z95;
@@ -89,7 +99,10 @@ namespace DungeonGO2.BattleLab
         }
     }
 
-    /// <summary>같은 시드 묶음을 두 방식으로 돌린 것의 짝 비교. B 에서 A 를 뺀다.</summary>
+    /// <summary>
+    /// 같은 시드 묶음을 두 방식으로 돌린 것의 짝 비교. B 에서 A 를 뺀다. 두 방식 모두 승패가 난 시드만 짝으로 본다.
+    /// 같은 시드에서 시작해도 행동이 갈리면 그 뒤로 뽑는 난수의 쓰임이 달라지므로, 운이 같아지는 것은 갈리기 전까지다.
+    /// </summary>
     internal sealed class Comparison
     {
         public Comparison(Summary a, Summary b)
@@ -101,26 +114,28 @@ namespace DungeonGO2.BattleLab
 
             A = a;
             B = b;
-            var pairs = a.Games.Zip(b.Games, (x, y) => (A: x, B: y)).ToList();
+            var pairs = a.Games.Zip(b.Games, (x, y) => (A: x, B: y)).Where(pair => pair.A.Finished && pair.B.Finished).ToList();
+            Pairs = pairs.Count;
             BothWin = pairs.Count(pair => pair.A.Outcome == Outcome.Win && pair.B.Outcome == Outcome.Win);
             OnlyA = pairs.Count(pair => pair.A.Outcome == Outcome.Win && pair.B.Outcome != Outcome.Win);
             OnlyB = pairs.Count(pair => pair.A.Outcome != Outcome.Win && pair.B.Outcome == Outcome.Win);
             Neither = pairs.Count - BothWin - OnlyA - OnlyB;
 
-            // 판마다의 차이(-1, 0, 1)의 평균과 그 95% 구간. 같은 시드라 판의 운이 빠진다.
+            // 시드마다의 차이(-1, 0, 1)의 평균과 그 95% 구간.
             var n = pairs.Count;
-            WinDiff = n == 0 ? 0 : (double)(OnlyB - OnlyA) / n;
-            if (n > 1)
+            if (n > 0)
             {
-                var sumSquares = OnlyA * Math.Pow(-1 - WinDiff, 2) + OnlyB * Math.Pow(1 - WinDiff, 2) + (BothWin + Neither) * Math.Pow(WinDiff, 2);
-                var half = Summary.Z95 * Math.Sqrt(sumSquares / (n - 1) / n);
-                WinDiffLow = WinDiff - half;
-                WinDiffHigh = WinDiff + half;
-            }
-            else
-            {
+                var diff = (double)(OnlyB - OnlyA) / n;
+                WinDiff = diff;
                 WinDiffLow = -1;
                 WinDiffHigh = 1;
+                if (n > 1)
+                {
+                    var sumSquares = OnlyA * Math.Pow(-1 - diff, 2) + OnlyB * Math.Pow(1 - diff, 2) + (BothWin + Neither) * Math.Pow(diff, 2);
+                    var half = Summary.Z95 * Math.Sqrt(sumSquares / (n - 1) / n);
+                    WinDiffLow = diff - half;
+                    WinDiffHigh = diff + half;
+                }
             }
 
             var bothWon = pairs.Where(pair => pair.A.Outcome == Outcome.Win && pair.B.Outcome == Outcome.Win).ToList();
@@ -130,13 +145,16 @@ namespace DungeonGO2.BattleLab
 
         public Summary A { get; }
         public Summary B { get; }
+        /// <summary>두 방식 모두 승패가 난 시드 수.</summary>
+        public int Pairs { get; }
         public int BothWin { get; }
         public int OnlyA { get; }
         public int OnlyB { get; }
         public int Neither { get; }
-        public double WinDiff { get; }
-        public double WinDiffLow { get; }
-        public double WinDiffHigh { get; }
+        /// <summary>짝이 없으면 null 이다. 짝이 하나면 구간은 -1~1 이다.</summary>
+        public double? WinDiff { get; }
+        public double? WinDiffLow { get; }
+        public double? WinDiffHigh { get; }
         public double? HpDiffWhenBothWin { get; }
         public double? RoundDiffWhenBothWin { get; }
     }
