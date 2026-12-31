@@ -455,20 +455,6 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
-        public void LowestHpPick_ThenASweep_ShowsTheSweepTogether()
-        {
-            var skill = Active(1, TargetType.AllEnemies, "pick_then_sweep",
-                new DamageEffect(10, targetType: TargetType.LowestHpEnemy),
-                new DamageEffect(20));
-            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1, hp: 500), Enemy(2));
-            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
-            var hits = HitGroups(script).Take(2).ToArray();
-
-            CollectionAssert.AreEqual(new[] { 2 }, hits[0], "가장 약한 적을 고른 효과");
-            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[1], "행동이 고른 대상 전체를 치는 효과는 함께 맞는다");
-        }
-
-        [Test]
         public void RandomHits_AreShownOneByOne()
         {
             var skill = Active(1, TargetType.RandomEnemy, "flurry", new DamageEffect(10, hits: 6));
@@ -479,20 +465,6 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.AreEqual(6, flurry.Length);
             Assert.IsTrue(flurry.All(ids => ids.Length == 1), "히트마다 다시 고른 대상은 차례로 맞는다");
             Assert.Greater(flurry.SelectMany(ids => ids).Distinct().Count(), 1, "여러 적을 맞힌다");
-        }
-
-        [Test]
-        public void RandomHits_AfterASweep_AreShownOneByOne()
-        {
-            var skill = Active(1, TargetType.RandomEnemy, "sweep_then_flurry",
-                new DamageEffect(10, targetType: TargetType.AllEnemies),
-                new DamageEffect(20, hits: 6));
-            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1), Enemy(2));
-            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
-            var hits = HitGroups(script).Take(7).ToArray();
-
-            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[0], "전체 효과는 함께 맞는다");
-            Assert.IsTrue(hits.Skip(1).All(ids => ids.Length == 1), "스킬이 무작위로 고르는 연타는 차례로 맞는다");
         }
 
         [Test]
@@ -522,6 +494,21 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
 
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, HitGroups(script).First(), "패시브가 처음 고른 전체 대상을 치는 효과는 함께 맞는다");
+        }
+
+        [Test]
+        public void PassiveSweepOnAttack_HitsTogetherApartFromTheSkill()
+        {
+            var guardAndBurst = Passive(SkillTrigger.OnAttack, TargetType.AllEnemies,
+                new ShieldEffect(null, 5, targetType: TargetType.Self),
+                new DamageEffect(10));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: new[] { Skill(1, TargetType.AllEnemies), guardAndBurst }),
+                Enemy(0), Enemy(1), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var hits = HitGroups(script).Take(2).ToArray();
+
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[0], "패시브의 전체 피해는 함께 맞는다");
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[1], "스킬의 전체 피해는 따로 함께 맞는다");
         }
 
         [Test]

@@ -77,9 +77,10 @@ namespace DungeonGO2.Battle.Playback
             /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             private int? _strikeActor;
-            private readonly HitSelections _selections = new HitSelections();
-            /// <summary>모으는 피격이 맞히는 대상과 마지막으로 맞힌 슬롯.</summary>
-            private Selection _strikeSelection;
+            /// <summary>유닛마다 마지막으로 상대를 고른 것이 히트마다 다시 고르는 대상(무작위, 최저 HP)인가.</summary>
+            private readonly Dictionary<int, bool> _repicks = new Dictionary<int, bool>();
+            private int? _strikeSkill;
+            /// <summary>모으는 피격의 스킬과 마지막으로 맞힌 슬롯.</summary>
             private int _lastSlot;
             /// <summary>피격을 모으는 도중 다른 유닛이 상대를 대상으로 잡은 것. 그 유닛이 실제로 때릴 때 돌진으로 낸다.</summary>
             private PlaybackCue _pendingLunge;
@@ -100,7 +101,6 @@ namespace DungeonGO2.Battle.Playback
                         Single(PlaybackCue.RoundStart(e.Seq, ((RoundStartedPayload)e.Payload).Round));
                         break;
                     case EventType.TurnStarted:
-                        _selections.TurnStarted();
                         Single(PlaybackCue.TurnStart(e.Seq, e.ActorId.Value));
                         break;
                     case EventType.TargetsResolved:
@@ -148,16 +148,10 @@ namespace DungeonGO2.Battle.Playback
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
                         break;
                     case EventType.ActionChosen:
-                        var chosen = (ActionChosenPayload)e.Payload;
-                        _selections.ActionChosen(e.ActorId.Value, chosen.SkillInstanceId, chosen.TargetIds);
-                        break;
-                    case EventType.PassiveTriggered:
-                        // 보이는 동작은 없고 그 효과의 이벤트가 보인다. 패시브가 고른 대상을 따로 센다.
-                        if (e.ActorId.HasValue) _selections.PassiveTriggered(e.ActorId.Value, ((PassiveTriggeredPayload)e.Payload).SkillInstanceId);
-                        break;
                     case EventType.EnergyChanged:
                     case EventType.FocusChanged:
-                        // 화면이 보여 줄 동작이 없다. 에너지와 포커스는 HUD 의 일이다.
+                    case EventType.PassiveTriggered:
+                        // 화면이 보여 줄 동작이 없다. 에너지와 포커스는 HUD 가, 패시브는 그 효과의 이벤트가 보인다.
                         break;
                     default:
                         Skipped.Add(new SkippedEvent(e.Seq, e.Type.ToString()));
@@ -175,7 +169,7 @@ namespace DungeonGO2.Battle.Playback
                 _deaths.Clear();
                 _later.Clear();
                 _strikeActor = null;
-                _strikeSelection = null;
+                _strikeSkill = null;
                 _pendingLunge = null;
             }
 
@@ -226,8 +220,9 @@ namespace DungeonGO2.Battle.Playback
 
                 var payload = (TargetsResolvedPayload)e.Payload;
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
-                _selections.TargetsResolved(actor.UnitId, payload.RequestedIds, payload.TargetType, opponents);
                 if (opponents.Length == 0) return;
+
+                _repicks[actor.UnitId] = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
 
                 var lunge = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
                 if (_strike.Count > 0 && _strikeActor != actor.UnitId) _pendingLunge = lunge;
@@ -235,43 +230,25 @@ namespace DungeonGO2.Battle.Playback
             }
 
             /// <summary>
-            /// 한 번에 여럿을 치는 대상(전체 공격)을 슬롯 순서대로 맞히는 동안만 한 묶음으로 모은다.
-            /// 때린 유닛이 바뀌거나, 대상이 바뀌거나(스킬의 다음 효과, 무작위로 다시 고른 대상),
-            /// 앞 슬롯으로 돌아가면(여러 번 때리는 공격의 다음 히트) 다음 묶음으로 넘긴다. 미뤄 둔 돌진이 그 유닛의 것이면 먼저 낸다.
+            /// 같은 유닛이 같은 스킬로 슬롯 순서대로 잇달아 맞히는 피격을 한 묶음으로 모은다(전체 공격은 함께 맞는다).
+            /// 때린 유닛이나 스킬이 바뀌거나, 같은 적이나 앞 슬롯을 맞히거나(여러 번 때리기, 스킬의 다음 효과),
+            /// 그 유닛이 마지막으로 고른 상대가 히트마다 다시 고르는 대상이면 다음 묶음으로 넘긴다. 미뤄 둔 돌진이 그 유닛의 것이면 먼저 낸다.
             /// </summary>
             private void StartHit(BattleEvent e, int targetId)
             {
                 var actorId = e.ActorId;
+                var skillId = ((DamageResult)e.Payload).SkillInstanceId;
                 if (_pendingLunge != null && _pendingLunge.UnitId == actorId) Single(_pendingLunge);
                 KeepOrder(targetId);
 
-                var selection = _selections.Of(actorId, ((DamageResult)e.Payload).SkillInstanceId, targetId);
                 var slot = _units[targetId].SlotIndex;
-                var gathering = _strike.Count > 0 && _strikeActor == actorId && slot > _lastSlot && selection.HitsTogether;
-                var joins = gathering && _strikeSelection == selection;
-                if (gathering && !joins && Widens(selection))
-                {
-                    foreach (var cue in _strike) selection.Hit.Add(cue.UnitId.Value);
-                    joins = true;
-                }
-
+                var repicks = actorId.HasValue && _repicks.TryGetValue(actorId.Value, out var picked) && picked;
+                var joins = _strike.Count > 0 && _strikeActor == actorId && _strikeSkill == skillId && slot > _lastSlot && !repicks;
                 if (!joins) Flush();
 
                 _strikeActor = actorId;
-                _strikeSelection = selection;
+                _strikeSkill = skillId;
                 _lastSlot = slot;
-                selection.Hit.Add(targetId);
-            }
-
-            /// <summary>
-            /// 한 적만 고른 대상(다시 고르지 않음)의 피격 뒤에 다른 적을 맞히면 같은 효과일 수 없다.
-            /// 그 적도 행동이 고른 대상에 있으면, 앞의 고름은 피해 없는 효과(스탯 등)의 것이고 둘은 한 전체 공격이다.
-            /// 이벤트에 효과의 경계가 없어서, 한 적을 고른 피해가 그 적을 쓰러뜨린 바로 뒤에 전체 효과가 와도 함께 보인다.
-            /// </summary>
-            private bool Widens(Selection selection)
-            {
-                return _strikeSelection != null && !_strikeSelection.HitsTogether && !_strikeSelection.Repicks
-                    && _strike.All(cue => selection.Ids.Contains(cue.UnitId.Value));
             }
         }
     }
