@@ -60,6 +60,8 @@ namespace DungeonGO2.Battle.Playback
         public int Applied { get; private set; }
         /// <summary>Hit, HpSet, Heal 뒤의 HP.</summary>
         public int HpAfter { get; private set; }
+        /// <summary>HpSet 뒤의 최대 HP.</summary>
+        public int MaxHpAfter { get; private set; }
         /// <summary>Hit 와 ShieldGain 뒤의 쉴드.</summary>
         public int ShieldAfter { get; private set; }
         public Result Result { get; private set; }
@@ -88,7 +90,8 @@ namespace DungeonGO2.Battle.Playback
 
         internal static PlaybackCue Death(int seq, int unitId) => new PlaybackCue(CueKind.Death, seq, unitId);
 
-        internal static PlaybackCue HpSet(int seq, int unitId, int hp) => new PlaybackCue(CueKind.HpSet, seq, unitId) { HpAfter = hp };
+        internal static PlaybackCue HpSet(int seq, int unitId, StatChangedPayload stat) =>
+            new PlaybackCue(CueKind.HpSet, seq, unitId) { HpAfter = stat.Hp.Value, MaxHpAfter = stat.After.Whole };
 
         internal static PlaybackCue Heal(int seq, int unitId, HealedPayload healed) =>
             new PlaybackCue(CueKind.Heal, seq, unitId) { Applied = healed.Applied, HpAfter = healed.Hp };

@@ -147,10 +147,11 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             AssertEachUnitInEventOrder(script);
         }
 
-        /// <summary>재생이 한 유닛에 넣는 동작은 이벤트 순서와 같다. 묶음 사이에서도, 미뤄 둔 동작이 있어도 그렇다.</summary>
+        /// <summary>재생이 한 유닛의 값을 바꾸는 동작은 이벤트 순서와 같다. 묶음 사이에서도, 미뤄 둔 동작이 있어도 그렇다.</summary>
         private static void AssertEachUnitInEventOrder(PlaybackScript script)
         {
-            foreach (var unit in script.Groups.SelectMany(group => group.Cues).Where(cue => cue.UnitId.HasValue).GroupBy(cue => cue.UnitId.Value))
+            var changesValues = new[] { CueKind.Hit, CueKind.ShieldBreak, CueKind.Death, CueKind.HpSet, CueKind.Heal, CueKind.ShieldGain };
+            foreach (var unit in script.Groups.SelectMany(group => group.Cues).Where(cue => cue.UnitId.HasValue && changesValues.Contains(cue.Kind)).GroupBy(cue => cue.UnitId.Value))
             {
                 CollectionAssert.IsOrdered(unit.Select(cue => cue.Seq).ToArray(), "유닛 " + unit.Key + " 의 동작 순서");
             }
@@ -378,6 +379,41 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.IsTrue(script.Groups.Any(group => group.Cues.Count(cue => cue.Kind == CueKind.Hit && (cue.UnitId == 2 || cue.UnitId == 3)) == 2),
                 "전체 피해는 남은 두 적을 함께 맞힌다");
             AssertEachUnitInEventOrder(script);
+            var model = new PlaybackModel(script);
+            foreach (var group in script.Groups)
+            {
+                foreach (var cue in group.Cues) model.Apply(cue);
+                if (group.Cues[0].Kind == CueKind.BattleEnd) break;
+            }
+
+            AssertSame(script.Final, model.Units);
+        }
+
+        [Test]
+        public void PassiveOnTheAttacker_DuringAnAllEnemiesSkill_KeepsTheHitsTogether()
+        {
+            var sap = Passive(SkillTrigger.OnHitTaken, TargetType.Attacker, new StatModEffect(StatType.Hp, ModifierKind.Flat, -10));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
+                Enemy(0, skills: sap), Enemy(1, skills: sap), Enemy(2, skills: sap));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var lunge = script.Groups.Select((group, i) => (group, i))
+                .First(item => item.group.Cues[0].Kind == CueKind.Lunge && item.group.Cues[0].TargetIds.Count == 3).i;
+
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, script.Groups[lunge + 1].Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId.Value),
+                "때린 쪽을 대상으로 잡은 패시브는 돌진하지 않고 같은 공격의 피격을 나누지 않는다");
+            Assert.IsTrue(script.Groups.Skip(lunge + 2).Any(group => group.Cues[0].Kind == CueKind.HpSet && group.Cues[0].UnitId == 0), "줄어든 최대 HP 는 공격 뒤에 보인다");
+            AssertEachUnitInEventOrder(script);
+        }
+
+        [Test]
+        public void MaxHpRise_IsCarriedIntoThePlayback()
+        {
+            var grow = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(StatType.Hp, ModifierKind.Flat, 200), new HealEffect(null, 100));
+            var setup = Setup(Player(atk: 100), Enemy(0, skills: grow));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var rise = script.Groups.SelectMany(group => group.Cues).First(cue => cue.Kind == CueKind.HpSet);
+
+            Assert.AreEqual(1200, rise.MaxHpAfter, "HP 는 그대로여도 최대 HP 가 오르면 재생에 들어간다");
             var model = new PlaybackModel(script);
             foreach (var group in script.Groups)
             {

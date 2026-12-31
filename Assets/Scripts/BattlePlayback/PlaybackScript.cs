@@ -77,6 +77,8 @@ namespace DungeonGO2.Battle.Playback
             /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             private int? _strikeActor;
+            /// <summary>피격을 모으는 도중 다른 유닛이 상대를 대상으로 잡은 것. 그 유닛이 실제로 때릴 때 돌진으로 낸다.</summary>
+            private PlaybackCue _pendingLunge;
 
             public Builder(IReadOnlyList<UnitSnapshot> start)
             {
@@ -124,9 +126,10 @@ namespace DungeonGO2.Battle.Playback
                         break;
                     case EventType.StatChanged:
                         var stat = (StatChangedPayload)e.Payload;
-                        if (stat.Hp.HasValue && e.TargetId.HasValue && _units[e.TargetId.Value].Hp != stat.Hp.Value)
+                        if (stat.Stat == StatType.Hp && stat.Hp.HasValue && e.TargetId.HasValue)
                         {
-                            LaterOrSingle(PlaybackCue.HpSet(e.Seq, e.TargetId.Value, stat.Hp.Value));
+                            var unit = _units[e.TargetId.Value];
+                            if (unit.Hp != stat.Hp.Value || unit.MaxHp != stat.After.Whole) LaterOrSingle(PlaybackCue.HpSet(e.Seq, e.TargetId.Value, stat));
                         }
 
                         break;
@@ -161,6 +164,7 @@ namespace DungeonGO2.Battle.Playback
                 _deaths.Clear();
                 _later.Clear();
                 _strikeActor = null;
+                _pendingLunge = null;
             }
 
             /// <summary>
@@ -201,7 +205,8 @@ namespace DungeonGO2.Battle.Playback
 
             /// <summary>
             /// 상대 진영을 칠 때만 돌진하고 앞의 피격을 닫는다. 자기와 아군에게 거는 것은 제자리에서 하며 묶음을 나누지 않는다.
-            /// 전체 공격 도중 맞은 적의 보이지 않는 패시브가 같은 공격의 피격을 갈라놓지 않는다.
+            /// 다른 유닛의 피격을 모으는 중이면(맞은 적의 패시브가 때린 쪽을 대상으로 잡음) 그 유닛이 실제로 때릴 때까지 미루고,
+            /// 때리지 않고 끝나면 돌진하지 않는다. 같은 공격의 피격은 갈라지지 않는다.
             /// </summary>
             private void AddLunge(BattleEvent e)
             {
@@ -209,15 +214,21 @@ namespace DungeonGO2.Battle.Playback
 
                 var resolved = ((TargetsResolvedPayload)e.Payload).ResolvedIds;
                 var opponents = resolved.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
-                if (opponents.Length > 0) Single(PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents));
+                if (opponents.Length == 0) return;
+
+                var lunge = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
+                if (_strike.Count > 0 && _strikeActor != actor.UnitId) _pendingLunge = lunge;
+                else Single(lunge);
             }
 
             /// <summary>
             /// 때린 유닛이 바뀌거나, 같은 유닛을 한 묶음 안에서 두 번 맞히면 다음 묶음으로 넘긴다.
-            /// 반격과 여러 번 때리는 스킬이 한 번에 겹치지 않는다.
+            /// 반격과 여러 번 때리는 스킬이 한 번에 겹치지 않는다. 미뤄 둔 돌진이 그 유닛의 것이면 먼저 낸다.
             /// </summary>
             private void StartHit(int? actorId, int targetId)
             {
+                if (_pendingLunge != null && _pendingLunge.UnitId == actorId) Single(_pendingLunge);
+
                 KeepOrder(targetId);
                 var again = _strike.Any(cue => cue.UnitId == targetId && (cue.Kind == CueKind.Hit || cue.Kind == CueKind.Miss));
                 if (again || (_strike.Count > 0 && _strikeActor != actorId)) Flush();

@@ -39,15 +39,15 @@ flowchart LR
 |---|---|---|
 | `RoundStarted` | `RoundStart` (잠깐 멈춤) | 혼자 |
 | `TurnStarted` | `TurnStart` (그 유닛이 2px 뛴다) | 혼자 |
-| `TargetsResolved` | 상대 진영이 대상에 있으면 `Lunge`. 자기·아군에게 거는 것은 돌진하지 않는다 | 혼자 |
+| `TargetsResolved` | 상대 진영이 대상에 있으면 `Lunge`. 자기·아군에게 거는 것은 돌진하지 않는다 | 혼자. 다른 유닛의 피격을 모으는 중이면(맞은 적의 패시브) 그 유닛이 실제로 때릴 때 내고, 때리지 않으면 돌진하지 않는다 |
 | `ShieldBroken` + `Damaged` | `ShieldBreak` + `Hit`. 각 동작은 자기 이벤트의 번호를 지닌다 | 같은 공격의 피격은 한 묶음(전체 공격은 함께 맞는다). 같은 유닛을 또 맞히거나 때린 유닛이 바뀌면(반격, 지속 피해) 다음 묶음 |
 | `Miss` | `Miss` | 피격과 같다 |
 | `UnitDied` | `Death` | 바로 앞 피격 묶음 다음의 묶음 |
-| `StatChanged` 중 HP 가 바뀐 것 | `HpSet` (보이는 동작 없음) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
+| `StatChanged` 중 HP 나 최대 HP 가 바뀐 것 | `HpSet` (보이는 동작 없음. 바뀐 HP 와 최대 HP 를 지닌다) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
 | `Healed` | `Heal` (실제로 회복한 양을 초록 숫자로) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
 | `ShieldChanged` | `ShieldGain` (쉴드 깨짐 조각이 거꾸로 모이는 이펙트와 얻은 양의 청록 숫자) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
 | `BattleEnded` | `BattleEnd` | 혼자 |
-| `ActionChosen`, `EnergyChanged`, `FocusChanged`, `PassiveTriggered`, HP 가 그대로인 `StatChanged` | 없음. 에너지와 포커스는 HUD 의 일이고, 패시브는 그 효과의 이벤트가 보인다 | |
+| `ActionChosen`, `EnergyChanged`, `FocusChanged`, `PassiveTriggered`, HP 와 최대 HP 가 그대로인 `StatChanged` | 없음. 에너지와 포커스는 HUD 의 일이고, 패시브는 그 효과의 이벤트가 보인다 | |
 | 그 밖의 모든 이벤트 | 건너뛰고 `PlaybackScript.Skipped` 에 번호와 이름을 남긴다. 화면은 경고 로그를 한 번 쓴다 | |
 
 묶음의 길이는 안에서 가장 긴 동작의 시간이다. 돌진만 예외로, 상대에 닿는 때(`lungeImpactMs`)에 다음 묶음(피격)이 시작하고 돌진은 돌아오는 동안 이어진다. 시간은 `BattlePlaybackSettings` 에셋 하나에 1배속 밀리초로 두고, 재생을 시작할 때 한 번 읽어 그 판 동안 쓴다.
