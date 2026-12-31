@@ -122,8 +122,8 @@ flowchart LR
 - `Step()` → `Advanced` / `WaitingForInput` / `Ended`. 유닛 턴 하나까지 나아간다. 첫 호출은 BattleStart 와 1라운드 시작을, 라운드가 넘어갈 때는 RoundEnd 와 RoundStart 를 앞에 붙여 처리한다. 대기 중이었으면 그 턴의 행동 선택부터 잇고 TurnStart 를 다시 부르지 않는다.
 - `SubmitAction(ActionType)`, `SetAutoBattle(bool)`, `SetSpeed(int)` 는 값만 바꾸고 진행은 다음 `Step()` 이 한다.
 - `Subscribe(TriggerType, 콜백)` 은 첫 `Step()` 전에만 되고, 같은 시점은 등록한 순서대로 부른다. 콜백은 시점, 유닛, 원인 유닛을 받는다.
-- `ApplyDamage(대상, 양, 행위자, 발동 주체)` 가 HP 를 바꾸는 단 하나의 창구다. Damaged 기록 → HP 0 이면 `isAlive=false`, UnitDied 기록과 트리거 → 승패 체크(G2) 순서다. 죽은 대상과 결과가 정해진 뒤의 호출은 무시하고, 음수는 예외다.
-- 콜백이나 규칙 안에서 `Step()` 을 부르면 예외다.
+- `ApplyDamage(대상, 양, 행위자, 발동 주체)` 가 HP 를 바꾸는 단 하나의 창구다. 트리거와 규칙 안에서만 부를 수 있다. 밖에서 HP 를 바꿀 수 있으면 시드와 입력만으로 결과가 정해지지 않는다(8-1). Damaged 기록 → HP 0 이면 `isAlive=false`, UnitDied 기록과 트리거 → 승패 체크(G2) 순서다. 죽은 대상과 결과가 정해진 뒤의 호출은 무시하고, 음수는 예외다.
+- 콜백이나 규칙 안에서 `Step()` 을 부르면 예외다. 콜백이나 규칙이 예외를 던진 전투는 중간 상태라 더 나아가지 않는다(그 뒤 `Step()` 은 언제나 예외).
 
 `GainEnergy` 는 `Energy` 가 null 이 아닌 유닛에게만 부른다(4-2).
 
@@ -229,10 +229,10 @@ flowchart LR
 |---|---|---|
 | a (C2) | 적 0마리, 적 6마리, 적 슬롯 중복, 음수 슬롯 | `ArgumentException`, 메시지에 `enemies` 또는 `slotIndex`. 적 1마리와 5마리는 된다 |
 | a | Hp·Atk·Spd 가 0 이하, 적의 종류가 Player, 비어 있는(null) 플레이어·적 목록·적 | `ArgumentException`, 메시지에 `hp`·`atk`·`spd`·`unitType`·`player`·`enemies` 중 틀린 필드 이름 |
-| a | `speedOptions` 에 없는 시작 배속, 빈 `speedOptions`, `maxRounds`·`maxEnemies` 0 이하, 음수 피해 폭 | `ArgumentException`, 메시지에 `speed`·`speedOptions`·`maxRounds`·`maxEnemies`·`temporaryDamageSpreadPercent` 중 틀린 이름 |
-| a | 음수 피해, 콜백이나 규칙 안의 `Step()`, 첫 `Step()` 뒤의 `Subscribe` | 각각 `ArgumentOutOfRangeException`, `InvalidOperationException`, `InvalidOperationException` |
+| a | `speedOptions` 에 없는 시작 배속, 빈 `speedOptions`, `maxRounds`·`maxEnemies` 0 이하, 0~100 을 벗어난 피해 폭 | `ArgumentException`, 메시지에 `speed`·`speedOptions`·`maxRounds`·`maxEnemies`·`temporaryDamageSpreadPercent` 중 틀린 이름 |
+| a | 음수 피해 / 다른 전투의 유닛에 피해 / `Step()` 밖의 피해, 콜백이나 규칙 안의 `Step()`, 첫 `Step()` 뒤의 `Subscribe`, 콜백이 예외를 던진 뒤의 `Step()` | `ArgumentOutOfRangeException` / `ArgumentException` / 모두 `InvalidOperationException`. 상태와 이벤트는 그대로다 |
 | a | 이미 죽은 대상에게 또 피해, 끝난 뒤의 피해 | HP·이벤트·난수 상태가 그대로이고 UnitDied 가 다시 나지 않는다. 죽은 대상만 있는 판정은 난수를 뽑지 않는다 |
-| b (C3) | 대기 중이 아닐 때 행동 입력, `Step()` 전에 연달아 두 번 입력(연타) | `false`. 연타는 첫 입력만 쓴다. 이벤트가 늘지 않는다 |
+| b (C3) | 대기 중이 아닐 때 행동 입력, 없는 행동 종류, `Step()` 전에 연달아 두 번 입력(연타) | `false`. 연타는 첫 입력만 쓴다. 이벤트가 늘지 않는다 |
 | b | 끝난 전투에 행동·자동·배속 입력, `Step()` | 입력은 `false`, `Step()` 은 `Ended`. 상태와 로그가 그대로다 |
 | b | 전투 중 `SetSpeed(4)` | `false`, 배속 그대로 |
 | c (C4) | CLI: `--seed` 없음, `--seed abc`, 모르는 인자, 없는 파일, 깨진 JSON, a 의 잘못된 값이 든 JSON | 표준 오류에 이유 한 줄(인자·파일·필드 이름 포함), 표준 출력은 비어 있음, 종료 코드 1 |

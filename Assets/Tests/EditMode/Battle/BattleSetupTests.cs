@@ -124,28 +124,48 @@ namespace DungeonGO2.Tests.EditMode.Battle
             AssertRejected(setup, "maxEnemies");
         }
 
-        [Test]
-        public void NegativeDamageSpread_Throws()
+        [TestCase(-1)]
+        [TestCase(101)]
+        public void DamageSpreadOutOfRange_Throws(int value)
         {
-            var exception = Assert.Throws<ArgumentException>(() => new TemporaryBattleRules(-1));
+            var exception = Assert.Throws<ArgumentException>(() => new TemporaryBattleRules(value));
             StringAssert.Contains("temporaryDamageSpreadPercent", exception.Message);
+        }
+
+        /// <summary>첫 플레이어 턴이 시작될 때 할 일을 넣고 그 턴까지 나아간다.</summary>
+        private static BattleTestKit AtFirstTurn(BattleSetup setup, Action<BattleTestKit> action)
+        {
+            var kit = new BattleTestKit(setup);
+            kit.On(TriggerType.TurnStart, 0, () => action(kit));
+            kit.Step();
+            return kit;
         }
 
         [Test]
         public void NegativeDamage_Throws()
         {
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                AtFirstTurn(Valid(), kit => kit.Battle.ApplyDamage(kit.Unit(1), -1, kit.Unit(0))));
+        }
+
+        [Test]
+        public void DamageOutsideStep_Throws()
+        {
             var kit = new BattleTestKit(Valid());
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => kit.Battle.ApplyDamage(kit.Unit(1), -1, kit.Unit(0)));
+            Assert.Throws<InvalidOperationException>(() => kit.Kill(1));
+            kit.Step();
+            var events = kit.Battle.State.Events.Count;
+            Assert.Throws<InvalidOperationException>(() => kit.Kill(1));
+
+            Assert.IsTrue(kit.Unit(1).IsAlive);
+            Assert.AreEqual(events, kit.Battle.State.Events.Count);
         }
 
         [Test]
         public void StepInsideTrigger_Throws()
         {
-            var kit = new BattleTestKit(Valid());
-            kit.On(TriggerType.TurnStart, 0, () => kit.Battle.Step());
-
-            Assert.Throws<InvalidOperationException>(() => kit.Step());
+            Assert.Throws<InvalidOperationException>(() => AtFirstTurn(Valid(), kit => kit.Battle.Step()));
         }
 
         [Test]
@@ -167,37 +187,38 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void SubscribeAfterBattleEndsBeforeFirstStep_Throws()
+        public void SubscribeInsideTrigger_Throws()
         {
-            var kit = new BattleTestKit(Valid());
-            kit.Kill(0);
-
-            Assert.Throws<InvalidOperationException>(() => kit.Battle.Subscribe(TriggerType.TurnStart, (t, u, s) => { }));
+            Assert.Throws<InvalidOperationException>(() =>
+                AtFirstTurn(Valid(), kit => kit.Battle.Subscribe(TriggerType.TurnStart, (t, u, s) => { })));
         }
 
         [Test]
         public void DamageWithUnitOfOtherBattle_Throws()
         {
-            var kit = new BattleTestKit(Valid());
             var other = new BattleTestKit(Valid());
 
-            Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(other.Unit(1), 1, kit.Unit(0)));
-            Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(kit.Unit(1), 1, other.Unit(0)));
+            AtFirstTurn(Valid(), kit =>
+            {
+                Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(other.Unit(1), 1, kit.Unit(0)));
+                Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(kit.Unit(1), 1, other.Unit(0)));
 
-            Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
-            Assert.AreEqual(1000, other.Unit(1).CurrentHp);
-            Assert.AreEqual(0, kit.Battle.State.Events.Count);
-            Assert.AreEqual(0, other.Battle.State.Events.Count);
+                Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
+                Assert.AreEqual(1000, other.Unit(1).CurrentHp);
+                CollectionAssert.AreEqual(new[] { EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
+            });
         }
 
         [Test]
         public void DamageWithoutActor_IsAccepted()
         {
-            var kit = new BattleTestKit(Valid());
+            AtFirstTurn(Valid(), kit =>
+            {
+                kit.Battle.ApplyDamage(kit.Unit(1), 1, null);
 
-            kit.Battle.ApplyDamage(kit.Unit(1), 1, null);
-
-            Assert.AreEqual(999, kit.Unit(1).CurrentHp);
+                Assert.AreEqual(999, kit.Unit(1).CurrentHp);
+                Assert.IsNull(kit.Battle.State.Events.Last().SourceRef);
+            });
         }
 
         [Test]
@@ -212,19 +233,23 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void StepAfterTriggerException_Throws()
+        public void TriggerException_StopsTheBattle()
         {
             var kit = new BattleTestKit(Valid());
             kit.On(TriggerType.BeforeAction, 0, () => throw new NotSupportedException());
 
             Assert.Throws<NotSupportedException>(() => kit.Step());
+            var events = kit.Battle.State.Events.Count;
 
             Assert.Throws<InvalidOperationException>(() => kit.Step());
+            Assert.Throws<InvalidOperationException>(() => kit.Kill(0));
             Assert.Throws<InvalidOperationException>(() => kit.Step());
+            Assert.IsTrue(kit.Unit(0).IsAlive);
+            Assert.AreEqual(events, kit.Battle.State.Events.Count);
         }
 
         [Test]
-        public void StepAfterRuleException_Throws()
+        public void RuleException_StopsTheBattle()
         {
             var kit = new BattleTestKit(Valid());
             kit.Rules.AfterResolve = (battle, actor) => throw new NotSupportedException();
@@ -235,46 +260,41 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void StepAfterExceptionInDamageBeforeFirstStep_Throws()
-        {
-            var kit = new BattleTestKit(Valid());
-            kit.On(TriggerType.UnitDied, 1, () => throw new NotSupportedException());
-
-            Assert.Throws<NotSupportedException>(() => kit.Kill(1));
-
-            Assert.Throws<InvalidOperationException>(() => kit.Step());
-        }
-
-        [Test]
         public void DamageToDeadUnit_ChangesNothing()
         {
-            var kit = new BattleTestKit(Valid());
-            kit.Kill(1);
-            var events = kit.EventTypes();
+            AtFirstTurn(Valid(), kit =>
+            {
+                kit.Kill(1);
+                var events = kit.EventTypes();
+                var log = kit.Log.ToArray();
 
-            kit.Kill(1);
-            kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), ActionType.BasicAttack, new[] { kit.Unit(1) });
+                kit.Kill(1);
+                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), ActionType.BasicAttack, new[] { kit.Unit(1) });
 
-            Assert.AreEqual(0, kit.Unit(1).CurrentHp);
-            CollectionAssert.AreEqual(events, kit.EventTypes());
-            CollectionAssert.AreEqual(new[] { "UnitDied 1", "Resolve 0" }, kit.Log);
-            Assert.AreEqual(new BattleRandom(1).Next(), kit.Battle.Random.Next());
+                Assert.AreEqual(0, kit.Unit(1).CurrentHp);
+                CollectionAssert.AreEqual(events, kit.EventTypes());
+                CollectionAssert.AreEqual(Sequence(log, "Resolve 0"), kit.Log);
+                Assert.AreEqual(new BattleRandom(1).Next(), kit.Battle.Random.Next());
+            });
         }
 
         [Test]
         public void DamageAfterEnd_ChangesNothing()
         {
-            var kit = new BattleTestKit(Valid());
-            kit.Kill(0);
-            var events = kit.EventTypes();
+            AtFirstTurn(Valid(), kit =>
+            {
+                kit.Kill(0);
+                var events = kit.EventTypes();
+                var log = kit.Log.ToArray();
 
-            kit.Kill(1);
-            kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), ActionType.BasicAttack, new[] { kit.Unit(1) });
+                kit.Kill(1);
+                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), ActionType.BasicAttack, new[] { kit.Unit(1) });
 
-            Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
-            CollectionAssert.AreEqual(events, kit.EventTypes());
-            CollectionAssert.AreEqual(new[] { "UnitDied 0", "BattleEnd", "Resolve 0" }, kit.Log);
-            Assert.AreEqual(new BattleRandom(1).Next(), kit.Battle.Random.Next());
+                Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
+                CollectionAssert.AreEqual(events, kit.EventTypes());
+                CollectionAssert.AreEqual(Sequence(log, "Resolve 0"), kit.Log);
+                Assert.AreEqual(new BattleRandom(1).Next(), kit.Battle.Random.Next());
+            });
         }
 
         [Test]
@@ -295,26 +315,28 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(SourceKind.Equipment, 3)]
         public void Damage_KeepsOwnerAndSource(SourceKind kind, int id)
         {
-            var kit = new BattleTestKit(Valid());
+            AtFirstTurn(Valid(), kit =>
+            {
+                kit.Battle.ApplyDamage(kit.Unit(1), 1, kit.Unit(0), new SourceRef(kind, id));
 
-            kit.Battle.ApplyDamage(kit.Unit(1), 1, kit.Unit(0), new SourceRef(kind, id));
-
-            var damaged = kit.Battle.State.Events.Single();
-            Assert.AreEqual(0, damaged.ActorId);
-            Assert.AreEqual(kind, damaged.SourceRef.Value.Kind);
-            Assert.AreEqual(id, damaged.SourceRef.Value.Id);
+                var damaged = kit.Battle.State.Events.Last();
+                Assert.AreEqual(0, damaged.ActorId);
+                Assert.AreEqual(kind, damaged.SourceRef.Value.Kind);
+                Assert.AreEqual(id, damaged.SourceRef.Value.Id);
+            });
         }
 
         [Test]
         public void Damage_WithoutSource_ReadsAsActorUnit()
         {
-            var kit = new BattleTestKit(Valid());
+            AtFirstTurn(Valid(), kit =>
+            {
+                kit.Battle.ApplyDamage(kit.Unit(0), 1, kit.Unit(2));
 
-            kit.Battle.ApplyDamage(kit.Unit(0), 1, kit.Unit(2));
-
-            var damaged = kit.Battle.State.Events.Single();
-            Assert.AreEqual(SourceKind.Unit, damaged.SourceRef.Value.Kind);
-            Assert.AreEqual(2, damaged.SourceRef.Value.Id);
+                var damaged = kit.Battle.State.Events.Last();
+                Assert.AreEqual(SourceKind.Unit, damaged.SourceRef.Value.Kind);
+                Assert.AreEqual(2, damaged.SourceRef.Value.Id);
+            });
         }
     }
 }

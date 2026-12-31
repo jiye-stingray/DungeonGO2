@@ -11,9 +11,9 @@ namespace DungeonGO2.Battle
 
         public TemporaryBattleRules(int temporaryDamageSpreadPercent)
         {
-            if (temporaryDamageSpreadPercent < 0)
+            if (temporaryDamageSpreadPercent < 0 || temporaryDamageSpreadPercent > 100)
             {
-                throw new ArgumentException("temporaryDamageSpreadPercent is negative");
+                throw new ArgumentException("temporaryDamageSpreadPercent must be between 0 and 100");
             }
 
             _spread = temporaryDamageSpreadPercent;

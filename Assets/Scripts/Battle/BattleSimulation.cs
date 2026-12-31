@@ -16,7 +16,8 @@ namespace DungeonGO2.Battle
         private ActionType? _submitted;
         private bool _inAction;
         private int _nextIndex;
-        private int _busyDepth;
+        private bool _inStep;
+        private bool _broken;
         private int _damageDepth;
 
         public BattleSimulation(BattleSetup setup, IBattleRules rules)
@@ -56,10 +57,10 @@ namespace DungeonGO2.Battle
 
         private bool IsOver => State.Result != Result.None;
 
-        /// <summary>첫 Step 전, 끝나지 않은 전투에만 등록한다. 콜백은 시점, 유닛, 원인 유닛을 받는다.</summary>
+        /// <summary>첫 Step 전에만 등록한다. 콜백은 시점, 유닛, 원인 유닛을 받는다.</summary>
         public void Subscribe(TriggerType trigger, Action<TriggerType, BattleUnit, BattleUnit> callback)
         {
-            if (_started || IsOver) throw new InvalidOperationException("Subscribe is allowed only before the battle starts or ends");
+            if (_started) throw new InvalidOperationException("Subscribe is allowed only before the first Step");
             if (callback == null) throw new ArgumentNullException(nameof(callback));
 
             if (!_subscribers.TryGetValue(trigger, out var list))
@@ -74,14 +75,22 @@ namespace DungeonGO2.Battle
         /// <summary>유닛 턴 하나까지 나아간다. 트리거나 규칙에서 예외가 난 전투는 더 나아가지 않는다.</summary>
         public StepResult Step()
         {
-            if (_busyDepth > 0) throw new InvalidOperationException("Step cannot be called from a trigger or a rule, or after one of them threw");
+            if (_inStep) throw new InvalidOperationException("Step cannot be called from a trigger or a rule");
+            if (_broken) throw new InvalidOperationException("a trigger or a rule threw, the battle cannot go on");
             if (IsOver) return StepResult.Ended;
             if (_waiting && _submitted == null && !State.AutoBattle) return StepResult.WaitingForInput;
 
-            // 예외가 나면 줄이지 않아, 중간 상태의 전투는 다시 나아가지 않는다.
-            _busyDepth++;
-            Advance();
-            _busyDepth--;
+            _inStep = true;
+            _broken = true;
+            try
+            {
+                Advance();
+                _broken = false;
+            }
+            finally
+            {
+                _inStep = false;
+            }
 
             if (IsOver) return StepResult.Ended;
             return _waiting ? StepResult.WaitingForInput : StepResult.Advanced;
@@ -90,7 +99,7 @@ namespace DungeonGO2.Battle
         /// <summary>입력 대기 중인 턴의 행동을 넣는다. 한 턴에 처음 하나만 받는다.</summary>
         public bool SubmitAction(ActionType action)
         {
-            if (IsOver || !_waiting || _submitted != null) return false;
+            if (IsOver || !_waiting || _submitted != null || !Enum.IsDefined(typeof(ActionType), action)) return false;
 
             _submitted = action;
             return true;
@@ -112,9 +121,10 @@ namespace DungeonGO2.Battle
             return true;
         }
 
-        /// <summary>HP 를 바꾸는 단 하나의 창구. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
+        /// <summary>HP 를 바꾸는 단 하나의 창구. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
         public void ApplyDamage(BattleUnit target, int amount, BattleUnit actor, SourceRef? sourceRef = null)
         {
+            if (!_inStep) throw new InvalidOperationException("ApplyDamage is allowed only from a trigger or a rule");
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
             if (!State.UnitList.Contains(target)) throw new ArgumentException("target is not a unit of this battle");
             if (actor != null && !State.UnitList.Contains(actor)) throw new ArgumentException("actor is not a unit of this battle");
@@ -293,13 +303,11 @@ namespace DungeonGO2.Battle
         {
             if (!_subscribers.TryGetValue(trigger, out var list)) return;
 
-            _busyDepth++;
             foreach (var callback in list)
             {
                 if (IsOver && trigger != TriggerType.BattleEnd) break;
                 callback(trigger, unit, source);
             }
-            _busyDepth--;
         }
 
         private void Record(EventType type, int? actorId = null, int? targetId = null, SourceRef? sourceRef = null, object payload = null)

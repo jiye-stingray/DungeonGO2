@@ -145,6 +145,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
             var events = kit.Battle.State.Events.Count;
 
+            Assert.IsFalse(kit.Battle.SubmitAction((ActionType)999));
             Assert.IsTrue(kit.Battle.SubmitAction(ActionType.BasicAttack));
             Assert.IsFalse(kit.Battle.SubmitAction(ActionType.BasicAttack));
             Assert.AreEqual(events, kit.Battle.State.Events.Count);
