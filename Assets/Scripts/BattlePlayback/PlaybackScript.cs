@@ -234,10 +234,13 @@ namespace DungeonGO2.Battle.Playback
                 _strike.AddRange(waiting);
             }
 
-            /// <summary>상대 진영을 고른 것을 그 고름을 쓰는 첫 피격까지 들고 있다. 자기와 아군만 고른 것은 제자리에서 한다.</summary>
+            /// <summary>
+            /// 상대 진영을 고른 것을 그 고름을 쓰는 첫 피격까지 들고 있다. 자기와 아군만 고른 것은 제자리에서 한다.
+            /// 구독 콜백의 고름은 들지 않는다. 콜백의 피해에는 어느 고름의 것인지가 없어, 콜백의 피격은 돌진 없이 제자리에서 보인다.
+            /// </summary>
             private void AddAim(BattleEvent e)
             {
-                if (e.Origin == null || !e.ActorId.HasValue || !_units.TryGetValue(e.ActorId.Value, out var actor)) return;
+                if (e.Origin == null || e.Origin.Kind == ActivationKind.Trigger || !e.ActorId.HasValue || !_units.TryGetValue(e.ActorId.Value, out var actor)) return;
 
                 var payload = (TargetsResolvedPayload)e.Payload;
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();

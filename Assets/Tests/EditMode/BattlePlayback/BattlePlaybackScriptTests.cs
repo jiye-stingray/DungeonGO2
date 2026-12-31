@@ -246,6 +246,31 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                 state.Events.First(e => e.Type == EventType.TargetsResolved && e.Origin?.Kind == ActivationKind.Trigger).Seq);
         }
 
+        /// <summary>
+        /// 구독 콜백이 상대를 고르고 때려도 돌진하지 않는다. 콜백의 피해에는 어느 고름의 것인지가 없어, 고름을 여럿 하면 어느 쪽으로 돌진할지 알 수 없다.
+        /// </summary>
+        [Test]
+        public void CallbackHits_StayInPlace()
+        {
+            var once = false;
+            var (script, state) = Run(Setup(Player(1000, 100), Enemy(0, hp: 5000), Enemy(1, hp: 5000)), battle => battle.Subscribe(TriggerType.BeforeAction, (type, unit, source) =>
+            {
+                if (once || unit.UnitId != 0) return;
+                once = true;
+                foreach (var pick in new[] { TargetType.SingleEnemy, TargetType.LowestHpEnemy })
+                {
+                    var target = battle.SelectTargets(unit, pick).NextHit().First();
+                    battle.DealDamage(new DamageRequest(unit, target, DamageKind.True) { FlatDamage = 7 });
+                }
+            }));
+
+            var picks = state.Events.Where(e => e.Type == EventType.TargetsResolved && e.Origin?.Kind == ActivationKind.Trigger).Select(e => e.Seq).ToArray();
+            Assert.AreEqual(2, picks.Length);
+            var lunges = script.Groups.SelectMany(g => g.Cues).Where(cue => cue.Kind == CueKind.Lunge).Select(cue => cue.Seq);
+            CollectionAssert.IsEmpty(lunges.Intersect(picks), "콜백의 고름으로는 돌진하지 않는다");
+            Assert.AreEqual(2, script.Groups.Count(g => g.Cues.Any(cue => cue.Kind == CueKind.Hit && state.Events.First(e => e.Seq == cue.Seq).Origin?.Kind == ActivationKind.Trigger)));
+        }
+
         /// <summary>지속 피해는 상태의 발동이라 그 틱 하나가 혼자인 피격 묶음이다.</summary>
         [Test]
         public void StatusTick_IsAHitOfItsOwn()
