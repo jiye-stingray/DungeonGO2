@@ -18,15 +18,20 @@ namespace DungeonGO2.Tests.EditMode
         /// <summary>이 프로젝트의 그림이 아닌, 패키지가 만들어 넣는 폴더.</summary>
         private static readonly string[] ExcludedFolders = { "Assets/TextMesh Pro/" };
 
+        /// <summary>플랫폼별 덮어쓰기를 검사할 대상. 새 플랫폼으로 내보내게 되면 여기에 더한다.</summary>
         private static readonly string[] Platforms = { "Standalone", "Android", "iPhone", "WebGL" };
 
-        private static readonly TextureImporterFormat[] UncompressedFormats =
+        /// <summary>
+        /// 색상표의 색이 그대로 남는 8비트 형식. RGB16, RGBA16 은 압축은 아니지만 색을 줄이므로 넣지 않는다.
+        /// </summary>
+        private static readonly TextureImporterFormat[] ColorPreservingFormats =
         {
             TextureImporterFormat.RGBA32,
             TextureImporterFormat.ARGB32,
             TextureImporterFormat.RGB24,
         };
 
+        /// <summary>애니메이션 프레임 파일의 이름 규칙(이름_f번호).</summary>
         private static readonly Regex AnimationFrameName = new Regex(@"_f\d+$");
 
         [Test]
@@ -82,8 +87,8 @@ namespace DungeonGO2.Tests.EditMode
                 TextureImporterPlatformSettings settings = importer.GetPlatformTextureSettings(platform);
                 if (!settings.overridden)
                     continue;
-                if (!IsUncompressed(settings))
-                    yield return $"{platform} 덮어쓰기가 압축({settings.format})";
+                if (!PreservesColors(settings))
+                    yield return $"{platform} 덮어쓰기가 원본 색을 지키지 않음(형식 {settings.format}, 압축 {settings.textureCompression})";
                 if (settings.maxTextureSize < longestSide)
                     yield return $"{platform} Max Size {settings.maxTextureSize} 가 원본 {longestSide}px 보다 작음";
             }
@@ -93,14 +98,14 @@ namespace DungeonGO2.Tests.EditMode
                 yield return $"애니메이션 프레임의 Sprite Mode 가 {importer.spriteImportMode} (캔버스 전체를 쓰려면 Single)";
         }
 
-        private static bool IsUncompressed(TextureImporterPlatformSettings settings)
+        private static bool PreservesColors(TextureImporterPlatformSettings settings)
         {
             return settings.format == TextureImporterFormat.Automatic
                 ? settings.textureCompression == TextureImporterCompression.Uncompressed
-                : UncompressedFormats.Contains(settings.format);
+                : ColorPreservingFormats.Contains(settings.format);
         }
 
-        /// <summary>Aseprite, PSD 처럼 전용 임포터를 쓰는 파일은 만들어진 스프라이트로 확인한다.</summary>
+        /// <summary>Aseprite, PSD 처럼 전용 임포터를 쓰는 파일은 만들어진 스프라이트로 확인한다. 플랫폼별 덮어쓰기는 보지 않는다.</summary>
         private static IEnumerable<string> FindImportedSpriteProblems(string path)
         {
             foreach (Sprite sprite in AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>())
