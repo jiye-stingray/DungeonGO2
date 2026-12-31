@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace DungeonGO2.Battle
 {
     public sealed class StatBlock
@@ -9,7 +12,7 @@ namespace DungeonGO2.Battle
 
     public sealed class BattleUnit
     {
-        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup)
+        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup, int firstSkillId)
         {
             UnitId = unitId;
             Side = side;
@@ -18,7 +21,9 @@ namespace DungeonGO2.Battle
             SlotIndex = setup.SlotIndex;
             Stats = new StatBlock { Hp = setup.Stats.Hp, Atk = setup.Stats.Atk, Spd = setup.Stats.Spd };
             CurrentHp = Stats.Hp;
-            Energy = setup.Energy;
+            EnergyConfig = setup.Energy;
+            Energy = EnergyConfig?.InitialEnergy;
+            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillId + i, unitId, def)).ToList().AsReadOnly();
             IsAlive = true;
         }
 
@@ -30,7 +35,12 @@ namespace DungeonGO2.Battle
         public StatBlock Stats { get; }
         public int CurrentHp { get; internal set; }
         public int Shield { get; internal set; }
-        public int? Energy { get; set; }
+        public int? Energy { get; internal set; }
+        public EnergyConfig EnergyConfig { get; }
+        public IReadOnlyList<SkillInstance> Skills { get; }
         public bool IsAlive { get; internal set; }
+
+        /// <summary>자기 스킬이고 코스트를 낼 수 있는가.</summary>
+        public bool CanUse(SkillInstance skill) => Skills.Contains(skill) && Energy >= skill.Def.Cost;
     }
 }

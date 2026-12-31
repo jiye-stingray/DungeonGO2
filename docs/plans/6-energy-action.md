@@ -220,7 +220,7 @@ flowchart LR
 - **AC-11 잘못된 값은 전투를 만들 때 이름을 대고 거절한다.** 모두 `ArgumentException` 이고 메시지에 이름이 있다.
   - `maxEnergy`·`initialEnergy`·`gainPerTurn`·`gainPerBasicAttack` 음수, 시작이 상한보다 큼(`initialEnergy`).
   - 플레이어·보스·스킬 있는 엘리트에 에너지 설정 없음, 일반 몬스터·스킬 없는 엘리트에 에너지 설정 있음(`energy`), 일반 몬스터에 스킬 있음, 스킬 목록이나 항목이 null(`skills`).
-  - 스킬 id 가 비었음(`id`), 코스트 0 이하(`cost`), `coefPercent` 가 1~10000 밖, 없는 `targetType`·`effect` 값, 피해인데 Self 이거나 회복인데 Self 가 아님(`targetType`).
+  - 스킬 id 가 비었거나 공백 문자가 있음(`id`. 로그 한 줄을 지킨다), 코스트 0 이하(`cost`), `coefPercent` 가 1~10000 밖, 없는 `targetType`·`effect`·`unitType` 이름(쉼표로 이은 것 포함), 피해인데 Self 이거나 회복인데 Self 가 아님(`targetType`).
   - 정책 없음(`autoBattlePolicy`), 없는 `skillPriority`, `healThresholdPercent` 가 0~100 밖, `preferAoeWhenEnemies` 0 이하.
   - CLI 에 위의 값이 든 JSON → 종료 코드 1, 표준 출력 없음, 표준 오류 한 줄에 위의 이름.
   - `--actions` 에 모르는 행동, 빈 칸, 비용이 모자란 스킬 → 위와 같고 오류에 `--actions` 와 몇 번째 행동인지. 전투가 끝나고 행동이 남음 → `--actions` 와 남은 수. 플레이어의 스킬 id 가 겹치거나 `basic` 이거나 쉼표가 있어 글로 가리킬 수 없음 → `--actions` 와 그 id.

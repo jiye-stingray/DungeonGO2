@@ -10,7 +10,9 @@ namespace DungeonGO2.Battle
         public UnitType UnitType { get; set; }
         public int SlotIndex { get; set; }
         public StatBlock Stats { get; set; }
-        public int? Energy { get; set; }
+        /// <summary>에너지가 없는 유닛은 null 이다.</summary>
+        public EnergyConfig Energy { get; set; }
+        public List<SkillDef> Skills { get; set; } = new List<SkillDef>();
     }
 
     public sealed class CompanionSetup
@@ -37,7 +39,7 @@ namespace DungeonGO2.Battle
 
             if (Array.IndexOf(Config.SpeedOptions, Speed) < 0) throw new ArgumentException("speed is not in speedOptions");
             if (Player == null) throw new ArgumentException("player is null");
-            ValidateUnit(Player);
+            ValidateUnit(Player, UnitType.Player);
 
             if (Enemies == null || Enemies.Count == 0 || Enemies.Count > Config.MaxEnemies)
             {
@@ -48,21 +50,33 @@ namespace DungeonGO2.Battle
             foreach (var enemy in Enemies)
             {
                 if (enemy == null) throw new ArgumentException("enemies has a null entry");
-                ValidateUnit(enemy);
-                if (enemy.UnitType == UnitType.Player) throw new ArgumentException("unitType of an enemy is Player");
+                if (enemy.UnitType == UnitType.Player || !Enum.IsDefined(typeof(UnitType), enemy.UnitType))
+                {
+                    throw new ArgumentException("unitType of an enemy cannot be " + enemy.UnitType);
+                }
+
+                ValidateUnit(enemy, enemy.UnitType);
                 if (!slots.Add(enemy.SlotIndex)) throw new ArgumentException("slotIndex is duplicated");
             }
 
             if (Companions == null || Companions.Contains(null)) throw new ArgumentException("companions has a null value");
         }
 
-        private static void ValidateUnit(UnitSetup unit)
+        private static void ValidateUnit(UnitSetup unit, UnitType unitType)
         {
             if (unit.Stats == null) throw new ArgumentException("stats is null");
             if (unit.Stats.Hp <= 0) throw new ArgumentException("hp must be 1 or more");
             if (unit.Stats.Atk <= 0) throw new ArgumentException("atk must be 1 or more");
             if (unit.Stats.Spd <= 0) throw new ArgumentException("spd must be 1 or more");
             if (unit.SlotIndex < 0) throw new ArgumentException("slotIndex is negative");
+
+            if (unit.Skills == null || unit.Skills.Contains(null)) throw new ArgumentException("skills has a null value");
+            var hasSkills = unit.Skills.Count > 0;
+            if (unitType == UnitType.Normal && hasSkills) throw new ArgumentException("skills is not allowed for a Normal unit");
+
+            var needsEnergy = unitType == UnitType.Player || unitType == UnitType.Boss || (unitType == UnitType.Elite && hasSkills);
+            if (needsEnergy && unit.Energy == null) throw new ArgumentException("energy is required for " + unitType);
+            if (!needsEnergy && unit.Energy != null) throw new ArgumentException("energy is not allowed for " + unitType + " without skills");
         }
     }
 }

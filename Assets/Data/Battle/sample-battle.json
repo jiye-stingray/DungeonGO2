@@ -1,7 +1,16 @@
 {
     "battleId": "b_sample_001",
     "speed": 1,
-    "player": { "sourceId": "player", "stats": { "hp": 1000, "atk": 100, "spd": 10 } },
+    "player": {
+        "sourceId": "player",
+        "stats": { "hp": 1000, "atk": 100, "spd": 10 },
+        "energy": { "maxEnergy": 3, "initialEnergy": 2, "gainPerTurn": 0, "gainPerBasicAttack": 1 },
+        "skills": [
+            { "id": "skill_smash", "cost": 1, "targetType": "SingleEnemy", "effect": "Damage", "coefPercent": 130 },
+            { "id": "skill_fireball", "cost": 2, "targetType": "SingleEnemy", "effect": "Damage", "coefPercent": 150 },
+            { "id": "skill_cleave", "cost": 3, "targetType": "AllEnemies", "effect": "Damage", "coefPercent": 100 }
+        ]
+    },
     "enemies": [
         { "sourceId": "mon_slime_01", "unitType": "Normal", "slotIndex": 0, "stats": { "hp": 300, "atk": 40, "spd": 8 } },
         { "sourceId": "mon_slime_01", "unitType": "Normal", "slotIndex": 1, "stats": { "hp": 300, "atk": 40, "spd": 8 } },

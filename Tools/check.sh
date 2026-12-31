@@ -19,9 +19,13 @@ trap 'rm -rf "$tmp"' EXIT
 (cd /tmp && "$dotnet" "$cli" --seed 918273) | diff "$golden" -
 
 stats='"stats":{"hp":300,"atk":40,"spd":8}'
-player='{"sourceId":"player","stats":{"hp":1000,"atk":100,"spd":10}}'
+energy='"energy":{"maxEnergy":3,"initialEnergy":2,"gainPerTurn":0,"gainPerBasicAttack":1}'
+hero() { # player 의 나머지 필드
+  echo "{\"sourceId\":\"player\",\"stats\":{\"hp\":1000,\"atk\":100,\"spd\":10}${1:+,$1}}"
+}
+player=$(hero "$energy")
 enemy() { # slot [unitType] [stats]
-  echo "{\"sourceId\":\"mon_slime_01\",\"unitType\":\"${2:-Normal}\",\"slotIndex\":$1,${3:-$stats}}"
+  echo "{\"sourceId\":\"mon_slime_01\",\"unitType\":\"${2:-Normal}\",\"slotIndex\":$1,${3:-$stats}${4:+,$4}}"
 }
 battle() { # enemies [player] [speed]
   echo "{\"battleId\":\"t\",\"speed\":${3:-1},\"player\":${2:-$player},\"enemies\":$1}" >"$tmp/battle.json"
@@ -83,5 +87,41 @@ fails_json maxRounds --config '{}'
 fails_json battleId --battle '{}'
 fails_json player --battle "{\"battleId\":\"t\",\"speed\":1,\"enemies\":$one}"
 fails_json extraKey --battle "{\"battleId\":\"t\",\"speed\":1,\"player\":$player,\"enemies\":$one,\"extraKey\":1}"
+
+# 에너지와 스킬 값
+energies() { # maxEnergy initialEnergy gainPerTurn gainPerBasicAttack
+  echo "\"energy\":{\"maxEnergy\":$1,\"initialEnergy\":$2,\"gainPerTurn\":$3,\"gainPerBasicAttack\":$4}"
+}
+skill() { # id cost targetType effect coefPercent
+  echo "{\"id\":\"$1\",\"cost\":$2,\"targetType\":\"$3\",\"effect\":\"$4\",\"coefPercent\":$5}"
+}
+skills="\"skills\":[$(skill s 1 SingleEnemy Damage 100)]"
+fails_skill() { local word=$1; shift; fails_battle "$word" "$one" "$(hero "$energy,\"skills\":[$(skill "$@")]")"; }
+
+fails_battle maxEnergy "$one" "$(hero "$(energies -1 0 0 0)")"
+fails_battle initialEnergy "$one" "$(hero "$(energies 3 -1 0 0)")"
+fails_battle gainPerTurn "$one" "$(hero "$(energies 3 0 -1 0)")"
+fails_battle gainPerBasicAttack "$one" "$(hero "$(energies 3 0 0 -1)")"
+fails_battle initialEnergy "$one" "$(hero "$(energies 3 4 0 0)")"
+fails_battle energy "$one" "$(hero)"
+fails_battle energy "[$(enemy 0 Boss)]"
+fails_battle energy "[$(enemy 0 Elite "$stats" "$skills")]"
+fails_battle energy "[$(enemy 0 Normal "$stats" "$energy")]"
+fails_battle energy "[$(enemy 0 Elite "$stats" "$energy")]"
+fails_battle skills "[$(enemy 0 Normal "$stats" "$skills")]"
+fails_battle skills "$one" "$(hero "$energy,\"skills\":null")"
+fails_battle skills "$one" "$(hero "$energy,\"skills\":[null]")"
+fails_skill id "" 1 SingleEnemy Damage 100
+fails_skill cost s 0 SingleEnemy Damage 100
+fails_skill coefPercent s 1 SingleEnemy Damage 0
+fails_skill coefPercent s 1 SingleEnemy Damage 10001
+fails_skill targetType s 1 Nobody Damage 100
+fails_skill effect s 1 SingleEnemy Stun 100
+fails_skill targetType s 1 SingleEnemy,AllEnemies Damage 100
+fails_skill effect s 1 SingleEnemy Damage,Heal 100
+fails_battle unitType "[$(enemy 0 Normal,Elite)]"
+fails_skill id 'a b' 1 SingleEnemy Damage 100
+fails_skill targetType s 1 Self Damage 100
+fails_skill targetType s 1 SingleEnemy Heal 100
 
 "$dotnet" test Tools/Battle.sln --no-build

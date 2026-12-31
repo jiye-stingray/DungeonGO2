@@ -12,7 +12,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void SampleBattle_MatchesGoldenLog()
         {
-            var kit = new BattleTestKit(Sample(918273), 5);
+            var setup = Sample(918273);
+            setup.Player = Player(atk: 100, energy: new EnergyConfig(3, 2, 0, 1), skills: new[]
+            {
+                Skill(1, coefPercent: 130, id: "skill_smash"),
+                Skill(2, coefPercent: 150, id: "skill_fireball"),
+                Skill(3, TargetType.AllEnemies, id: "skill_cleave")
+            });
+            var kit = new BattleTestKit(setup, 5);
             while (kit.Step() != StepResult.Ended) { }
 
             Assert.AreEqual(File.ReadAllText(FindGoldenLog()), BattleLogText.Write(kit.Battle.State));

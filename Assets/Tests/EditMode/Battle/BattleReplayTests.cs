@@ -74,7 +74,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 result = live.Step();
                 step++;
 
-                if (turnedOn && !turnedOff && live.Log.Count(line => line == "ChooseAction 0") == 2)
+                if (turnedOn && !turnedOff && live.PlayerChoices(Chooser.AutoBattle) == 2)
                 {
                     Input(battle => battle.SetAutoBattle(false));
                     turnedOff = true;
@@ -96,7 +96,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             } while (result != StepResult.Ended);
 
             Assert.IsTrue(waitedAfterOff);
-            Assert.AreEqual(2, live.Log.Count(line => line == "ChooseAction 0"));
+            Assert.AreEqual(2, live.PlayerChoices(Chooser.AutoBattle));
             Assert.AreEqual(submitted + 2,
                 live.Battle.State.Events.Count(e => e.Type == EventType.ActionChosen && e.ActorId == 0));
 

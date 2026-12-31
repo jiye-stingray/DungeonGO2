@@ -219,7 +219,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 var log = kit.Log.ToArray();
 
                 kit.Kill(1);
-                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), ActionType.BasicAttack, new[] { kit.Unit(1) });
+                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), null, new[] { kit.Unit(1) });
 
                 Assert.AreEqual(0, kit.Unit(1).CurrentHp);
                 CollectionAssert.AreEqual(events, kit.EventTypes());
@@ -238,7 +238,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 var log = kit.Log.ToArray();
 
                 kit.Kill(1);
-                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), ActionType.BasicAttack, new[] { kit.Unit(1) });
+                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), null, new[] { kit.Unit(1) });
 
                 Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
                 CollectionAssert.AreEqual(events, kit.EventTypes());

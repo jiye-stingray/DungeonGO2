@@ -15,6 +15,8 @@ namespace DungeonGO2.Battle
         private bool _started;
         private bool _waiting;
         private ActionType? _submitted;
+        private SkillInstance _submittedSkill;
+        private bool _selecting;
         private bool _inAction;
         private int _nextIndex;
         private bool _inStep;
@@ -38,10 +40,13 @@ namespace DungeonGO2.Battle
                 AutoBattle = setup.AutoBattle
             };
 
-            State.UnitList.Add(new BattleUnit(0, Side.Ally, UnitType.Player, setup.Player));
+            State.UnitList.Add(new BattleUnit(0, Side.Ally, UnitType.Player, setup.Player, 0));
+            var skillCount = State.UnitList[0].Skills.Count;
             foreach (var enemy in setup.Enemies.OrderBy(unit => unit.SlotIndex))
             {
-                State.UnitList.Add(new BattleUnit(State.UnitList.Count, Side.Enemy, enemy.UnitType, enemy));
+                var unit = new BattleUnit(State.UnitList.Count, Side.Enemy, enemy.UnitType, enemy, skillCount);
+                skillCount += unit.Skills.Count;
+                State.UnitList.Add(unit);
             }
 
             foreach (var companion in setup.Companions)
@@ -101,12 +106,21 @@ namespace DungeonGO2.Battle
             return _waiting ? StepResult.WaitingForInput : StepResult.Advanced;
         }
 
-        /// <summary>입력 대기 중인 턴의 행동을 넣는다. 한 턴에 처음 하나만 받는다.</summary>
-        public bool SubmitAction(ActionType action)
+        /// <summary>입력 대기 중인 턴의 행동을 넣는다. 한 턴에 처음 하나만 받는다. 코스트가 모자란 스킬은 받지 않는다.</summary>
+        public bool SubmitAction(ActionType action, int? skillInstanceId = null)
         {
             if (IsOver || !_waiting || _submitted != null || !Enum.IsDefined(typeof(ActionType), action)) return false;
 
+            SkillInstance skill = null;
+            if (action == ActionType.Skill)
+            {
+                skill = Player.Skills.FirstOrDefault(owned => owned.InstanceId == skillInstanceId);
+                if (skill == null || !Player.CanUse(skill)) return false;
+            }
+            else if (skillInstanceId != null) return false;
+
             _submitted = action;
+            _submittedSkill = skill;
             return true;
         }
 
@@ -139,9 +153,9 @@ namespace DungeonGO2.Battle
         {
             if (!_inStep) throw new InvalidOperationException("ApplyDamage is allowed only from a trigger or a rule");
             ThrowIfBroken();
+            ThrowIfSelecting();
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
-            if (!State.UnitList.Contains(target)) throw new ArgumentException("target is not a unit of this battle");
-            if (actor != null && !State.UnitList.Contains(actor)) throw new ArgumentException("actor is not a unit of this battle");
+            ThrowIfForeign(target, actor);
             if (IsOver || !target.IsAlive) return;
 
             _damageDepth++;
@@ -162,6 +176,37 @@ namespace DungeonGO2.Battle
             // 패배는 HP 가 바뀔 때마다, 승리는 가장 바깥 변경이 끝나고 행동 밖일 때 본다.
             if (!Player.IsAlive) End(Result.Lose, EndReason.PlayerDied);
             else if (_damageDepth == 0 && !_inAction) CheckVictory();
+        }
+
+        /// <summary>
+        /// 에너지를 획득하거나 소모한다. 0 과 상한 사이로 자른다. 트리거와 규칙 안에서만 부른다.
+        /// 에너지가 없는 유닛, 죽은 유닛, 끝난 전투에는 아무 일도 하지 않는다.
+        /// </summary>
+        public void ChangeEnergy(BattleUnit target, int amount, BattleUnit actor, SourceRef? sourceRef = null)
+        {
+            if (!_inStep) throw new InvalidOperationException("ChangeEnergy is allowed only from a trigger or a rule");
+            ThrowIfBroken();
+            ThrowIfSelecting();
+            ThrowIfForeign(target, actor);
+            if (IsOver || !target.IsAlive || target.Energy == null) return;
+
+            var before = target.Energy.Value;
+            var after = (int)Math.Max(0L, Math.Min(target.EnergyConfig.MaxEnergy, (long)before + amount));
+            if (after == before) return;
+
+            target.Energy = after;
+            Record(EventType.EnergyChanged, actor?.UnitId, target.UnitId, sourceRef, new EnergyChangedPayload(after - before, after));
+        }
+
+        private void ThrowIfSelecting()
+        {
+            if (_selecting) throw new InvalidOperationException("SelectTargets cannot change the battle");
+        }
+
+        private void ThrowIfForeign(BattleUnit target, BattleUnit actor)
+        {
+            if (!State.UnitList.Contains(target)) throw new ArgumentException("target is not a unit of this battle");
+            if (actor != null && !State.UnitList.Contains(actor)) throw new ArgumentException("actor is not a unit of this battle");
         }
 
         private void Advance()
@@ -234,8 +279,7 @@ namespace DungeonGO2.Battle
             if (IsOver || !unit.IsAlive) return;
 
             State.Phase = Phase.EnergyGain;
-            if (unit.Energy != null) _rules.GainEnergy(this, unit);
-            if (IsOver || !unit.IsAlive) return;
+            if (unit.EnergyConfig != null) ChangeEnergy(unit, unit.EnergyConfig.GainPerTurn, unit);
 
             var canAct = _rules.CanAct(this, unit);
             if (IsOver || !unit.IsAlive) return;
@@ -270,24 +314,33 @@ namespace DungeonGO2.Battle
 
         private void Act(BattleUnit unit)
         {
-            var action = _submitted ?? _rules.ChooseAction(this, unit);
+            var action = _submitted ?? ActionType.BasicAttack;
+            var skill = _submittedSkill;
+            var chosenBy = _submitted != null ? Chooser.Manual : unit.Energy != null ? Chooser.AutoBattle : (Chooser?)null;
             _submitted = null;
-            if (IsOver || !unit.IsAlive) return;
+            _submittedSkill = null;
+
+            var energyBefore = unit.Energy;
+            if (skill != null) unit.Energy -= skill.Def.Cost;
 
             State.Phase = Phase.Targeting;
-            var targets = _rules.SelectTargets(this, unit, action);
-            if (IsOver || !unit.IsAlive) return;
+            _selecting = true;
+            var targets = _rules.SelectTargets(this, unit, skill);
+            _selecting = false;
 
             var targetIds = targets.Select(target => target.UnitId).ToList().AsReadOnly();
-            Record(EventType.ActionChosen, unit.UnitId, null, null, new ActionChosenPayload(action, targetIds));
+            Record(EventType.ActionChosen, unit.UnitId, null, null,
+                new ActionChosenPayload(action, skill?.InstanceId, targetIds, energyBefore, unit.Energy, chosenBy));
 
             _inAction = true;
             Fire(TriggerType.BeforeAction, unit);
             if (!IsOver && unit.IsAlive)
             {
                 State.Phase = Phase.Resolve;
-                _rules.ResolveAction(this, unit, action, targets);
+                _rules.ResolveAction(this, unit, skill, targets);
             }
+
+            if (skill == null && unit.EnergyConfig != null) ChangeEnergy(unit, unit.EnergyConfig.GainPerBasicAttack, unit);
 
             Fire(TriggerType.AfterAction, unit);
             _inAction = false;

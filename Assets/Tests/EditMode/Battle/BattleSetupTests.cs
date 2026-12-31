@@ -10,12 +10,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
     {
         private static BattleSetup Valid() => Setup(Player(), Enemy(0), Enemy(1));
 
-        private static void AssertRejected(BattleSetup setup, string field)
-        {
-            var exception = Assert.Throws<ArgumentException>(() => new BattleSimulation(setup, new TemporaryBattleRules(5)));
-            StringAssert.Contains(field, exception.Message);
-        }
-
         [TestCase(0)]
         [TestCase(6)]
         public void EnemyCount_OutOfRange_Throws(int count)
@@ -50,11 +44,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
             AssertRejected(Setup(Player(), Enemy(0, hp, atk, spd)), field);
         }
 
-        [Test]
-        public void EnemyOfTypePlayer_Throws()
+        [TestCase(UnitType.Player)]
+        [TestCase((UnitType)99)]
+        public void EnemyOfOtherType_Throws(UnitType unitType)
         {
             var setup = Valid();
-            setup.Enemies[0].UnitType = UnitType.Player;
+            setup.Enemies[0].UnitType = unitType;
 
             AssertRejected(setup, "unitType");
         }
