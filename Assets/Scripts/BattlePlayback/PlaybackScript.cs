@@ -82,8 +82,8 @@ namespace DungeonGO2.Battle.Playback
             private int? _strikeSkill;
             /// <summary>모으는 피격의 스킬과 마지막으로 맞힌 슬롯.</summary>
             private int _lastSlot;
-            /// <summary>피격을 모으는 도중 다른 유닛이 상대를 대상으로 잡은 것. 그 유닛이 실제로 때릴 때 돌진으로 낸다.</summary>
-            private PlaybackCue _pendingLunge;
+            /// <summary>피격을 모으는 도중 다른 유닛들이 상대를 대상으로 잡은 것. 그 유닛이 실제로 때릴 때 돌진으로 낸다. 다음 차례가 오면 버린다.</summary>
+            private readonly Dictionary<int, PlaybackCue> _pendingLunges = new Dictionary<int, PlaybackCue>();
 
             public Builder(IReadOnlyList<UnitSnapshot> start)
             {
@@ -98,9 +98,11 @@ namespace DungeonGO2.Battle.Playback
                 switch (e.Type)
                 {
                     case EventType.RoundStarted:
+                        _pendingLunges.Clear();
                         Single(PlaybackCue.RoundStart(e.Seq, ((RoundStartedPayload)e.Payload).Round));
                         break;
                     case EventType.TurnStarted:
+                        _pendingLunges.Clear();
                         Single(PlaybackCue.TurnStart(e.Seq, e.ActorId.Value));
                         break;
                     case EventType.TargetsResolved:
@@ -170,7 +172,6 @@ namespace DungeonGO2.Battle.Playback
                 _later.Clear();
                 _strikeActor = null;
                 _strikeSkill = null;
-                _pendingLunge = null;
             }
 
             /// <summary>
@@ -225,7 +226,7 @@ namespace DungeonGO2.Battle.Playback
                 _repicks[actor.UnitId] = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
 
                 var lunge = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
-                if (_strike.Count > 0 && _strikeActor != actor.UnitId) _pendingLunge = lunge;
+                if (_strike.Count > 0 && _strikeActor != actor.UnitId) _pendingLunges[actor.UnitId] = lunge;
                 else Single(lunge);
             }
 
@@ -238,7 +239,12 @@ namespace DungeonGO2.Battle.Playback
             {
                 var actorId = e.ActorId;
                 var skillId = ((DamageResult)e.Payload).SkillInstanceId;
-                if (_pendingLunge != null && _pendingLunge.UnitId == actorId) Single(_pendingLunge);
+                if (actorId.HasValue && _pendingLunges.TryGetValue(actorId.Value, out var lunge))
+                {
+                    _pendingLunges.Remove(actorId.Value);
+                    Single(lunge);
+                }
+
                 KeepOrder(targetId);
 
                 var slot = _units[targetId].SlotIndex;

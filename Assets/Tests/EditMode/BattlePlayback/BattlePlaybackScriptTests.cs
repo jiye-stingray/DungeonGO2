@@ -642,6 +642,31 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void TwoEnemiesAimingDuringAnAttack_EachLungeWhenTheyStrike()
+        {
+            var (script, state) = RecordWithState("damage");
+            var byPlayer = state.Events.First(e => e.Type == EventType.Damaged && e.ActorId == 0);
+            var byEnemy = state.Events.First(e => e.Type == EventType.Damaged && e.ActorId != 0);
+            var aim = state.Events.First(e => e.Type == EventType.TargetsResolved && e.ActorId == byEnemy.ActorId
+                && ((TargetsResolvedPayload)e.Payload).ResolvedIds.SequenceEqual(new[] { 0 })).Payload;
+            var events = new[]
+            {
+                byPlayer,
+                NewEvent(9001, EventType.TargetsResolved, 1, null, aim),
+                NewEvent(9002, EventType.TargetsResolved, 2, null, aim),
+                NewEvent(9003, EventType.Damaged, 1, 0, byEnemy.Payload),
+                NewEvent(9004, EventType.Damaged, 2, 0, byEnemy.Payload),
+                state.Events.Last()
+            };
+
+            var mixed = PlaybackScript.Build(script.Start, events, script.Final, script.Result, script.SpeedOptions, script.Speed);
+            var kinds = mixed.Groups.Select(group => group.Cues[0].Kind + ":" + group.Cues[0].UnitId).ToArray();
+
+            CollectionAssert.AreEqual(new[] { "Hit:" + byPlayer.TargetId, "Lunge:1", "Hit:0", "Lunge:2", "Hit:0", "BattleEnd:" }, kinds,
+                "공격 도중 대상을 잡은 적들은 각자 때릴 때 돌진한다");
+        }
+
+        [Test]
         public void Lists_CannotBeChangedFromOutside()
         {
             var script = Record("damage");
