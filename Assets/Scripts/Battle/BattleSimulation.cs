@@ -7,11 +7,13 @@ namespace DungeonGO2.Battle
     public sealed class BattleSimulation
     {
         private readonly IBattleRules _rules;
+        private readonly int[] _speedOptions;
         private readonly Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>> _subscribers =
             new Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>>();
 
         private bool _started;
         private bool _waiting;
+        private ActionType? _submitted;
         private bool _inAction;
         private int _nextIndex;
         private int _busyDepth;
@@ -23,6 +25,7 @@ namespace DungeonGO2.Battle
             setup.Validate();
             _rules = rules ?? throw new ArgumentNullException(nameof(rules));
 
+            _speedOptions = (int[])setup.Config.SpeedOptions.Clone();
             Random = new BattleRandom(setup.Seed);
             State = new BattleState
             {
@@ -53,10 +56,10 @@ namespace DungeonGO2.Battle
 
         private bool IsOver => State.Result != Result.None;
 
-        /// <summary>첫 Step 전에만 등록한다. 콜백은 시점, 유닛, 원인 유닛을 받는다.</summary>
+        /// <summary>첫 Step 전, 끝나지 않은 전투에만 등록한다. 콜백은 시점, 유닛, 원인 유닛을 받는다.</summary>
         public void Subscribe(TriggerType trigger, Action<TriggerType, BattleUnit, BattleUnit> callback)
         {
-            if (_started) throw new InvalidOperationException("Subscribe is allowed only before the first Step");
+            if (_started || IsOver) throw new InvalidOperationException("Subscribe is allowed only before the battle starts or ends");
             if (callback == null) throw new ArgumentNullException(nameof(callback));
 
             if (!_subscribers.TryGetValue(trigger, out var list))
@@ -68,31 +71,53 @@ namespace DungeonGO2.Battle
             list.Add(callback);
         }
 
-        /// <summary>유닛 턴 하나까지 나아간다.</summary>
+        /// <summary>유닛 턴 하나까지 나아간다. 트리거나 규칙에서 예외가 난 전투는 더 나아가지 않는다.</summary>
         public StepResult Step()
         {
-            if (_busyDepth > 0) throw new InvalidOperationException("Step cannot be called from a trigger or a rule");
+            if (_busyDepth > 0) throw new InvalidOperationException("Step cannot be called from a trigger or a rule, or after one of them threw");
             if (IsOver) return StepResult.Ended;
-            if (_waiting) return StepResult.WaitingForInput;
+            if (_waiting && _submitted == null && !State.AutoBattle) return StepResult.WaitingForInput;
 
+            // 예외가 나면 줄이지 않아, 중간 상태의 전투는 다시 나아가지 않는다.
             _busyDepth++;
-            try
-            {
-                Advance();
-            }
-            finally
-            {
-                _busyDepth--;
-            }
+            Advance();
+            _busyDepth--;
 
             if (IsOver) return StepResult.Ended;
             return _waiting ? StepResult.WaitingForInput : StepResult.Advanced;
+        }
+
+        /// <summary>입력 대기 중인 턴의 행동을 넣는다. 한 턴에 처음 하나만 받는다.</summary>
+        public bool SubmitAction(ActionType action)
+        {
+            if (IsOver || !_waiting || _submitted != null) return false;
+
+            _submitted = action;
+            return true;
+        }
+
+        public bool SetAutoBattle(bool autoBattle)
+        {
+            if (IsOver) return false;
+
+            State.AutoBattle = autoBattle;
+            return true;
+        }
+
+        public bool SetSpeed(int speed)
+        {
+            if (IsOver || Array.IndexOf(_speedOptions, speed) < 0) return false;
+
+            State.Speed = speed;
+            return true;
         }
 
         /// <summary>HP 를 바꾸는 단 하나의 창구. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
         public void ApplyDamage(BattleUnit target, int amount, BattleUnit actor, SourceRef? sourceRef = null)
         {
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            if (!State.UnitList.Contains(target)) throw new ArgumentException("target is not a unit of this battle");
+            if (actor != null && !State.UnitList.Contains(actor)) throw new ArgumentException("actor is not a unit of this battle");
             if (IsOver || !target.IsAlive) return;
 
             _damageDepth++;
@@ -123,6 +148,13 @@ namespace DungeonGO2.Battle
                 Fire(TriggerType.BattleStart);
                 if (IsOver) return;
                 StartRound();
+            }
+
+            if (_waiting)
+            {
+                _waiting = false;
+                ActAndEndTurn(Player);
+                return;
             }
 
             while (!IsOver)
@@ -194,17 +226,29 @@ namespace DungeonGO2.Battle
                     return;
                 }
 
-                Act(unit);
-                if (IsOver || !unit.IsAlive) return;
+                ActAndEndTurn(unit);
+                return;
             }
 
+            EndTurn(unit);
+        }
+
+        private void ActAndEndTurn(BattleUnit unit)
+        {
+            Act(unit);
+            if (!IsOver && unit.IsAlive) EndTurn(unit);
+        }
+
+        private void EndTurn(BattleUnit unit)
+        {
             State.Phase = Phase.TurnEnd;
             Fire(TriggerType.TurnEnd, unit);
         }
 
         private void Act(BattleUnit unit)
         {
-            var action = _rules.ChooseAction(this, unit);
+            var action = _submitted ?? _rules.ChooseAction(this, unit);
+            _submitted = null;
             if (IsOver || !unit.IsAlive) return;
 
             State.Phase = Phase.Targeting;
@@ -250,18 +294,12 @@ namespace DungeonGO2.Battle
             if (!_subscribers.TryGetValue(trigger, out var list)) return;
 
             _busyDepth++;
-            try
+            foreach (var callback in list)
             {
-                foreach (var callback in list)
-                {
-                    if (IsOver && trigger != TriggerType.BattleEnd) break;
-                    callback(trigger, unit, source);
-                }
+                if (IsOver && trigger != TriggerType.BattleEnd) break;
+                callback(trigger, unit, source);
             }
-            finally
-            {
-                _busyDepth--;
-            }
+            _busyDepth--;
         }
 
         private void Record(EventType type, int? actorId = null, int? targetId = null, SourceRef? sourceRef = null, object payload = null)

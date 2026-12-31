@@ -4,9 +4,9 @@ namespace DungeonGO2.Battle
 {
     public sealed class BattleConfig
     {
-        public int MaxEnemies { get; set; } = 5;
-        public int MaxRounds { get; set; } = 50;
-        public int[] SpeedOptions { get; set; } = { 1, 2, 3 };
+        public int MaxEnemies { get; set; }
+        public int MaxRounds { get; set; }
+        public int[] SpeedOptions { get; set; }
         public TieBreak TieBreak { get; set; } = TieBreak.AllyFirstThenSlot;
 
         internal void Validate()

@@ -167,6 +167,85 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void SubscribeAfterBattleEndsBeforeFirstStep_Throws()
+        {
+            var kit = new BattleTestKit(Valid());
+            kit.Kill(0);
+
+            Assert.Throws<InvalidOperationException>(() => kit.Battle.Subscribe(TriggerType.TurnStart, (t, u, s) => { }));
+        }
+
+        [Test]
+        public void DamageWithUnitOfOtherBattle_Throws()
+        {
+            var kit = new BattleTestKit(Valid());
+            var other = new BattleTestKit(Valid());
+
+            Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(other.Unit(1), 1, kit.Unit(0)));
+            Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(kit.Unit(1), 1, other.Unit(0)));
+
+            Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
+            Assert.AreEqual(1000, other.Unit(1).CurrentHp);
+            Assert.AreEqual(0, kit.Battle.State.Events.Count);
+            Assert.AreEqual(0, other.Battle.State.Events.Count);
+        }
+
+        [Test]
+        public void DamageWithoutActor_IsAccepted()
+        {
+            var kit = new BattleTestKit(Valid());
+
+            kit.Battle.ApplyDamage(kit.Unit(1), 1, null);
+
+            Assert.AreEqual(999, kit.Unit(1).CurrentHp);
+        }
+
+        [Test]
+        public void HugeDamage_IsClampedToInt()
+        {
+            var kit = new BattleTestKit(Setup(Player(atk: int.MaxValue), Enemy(0)), 5);
+
+            kit.Step();
+
+            var damaged = (DamagedPayload)kit.Battle.State.Events.Single(e => e.Type == EventType.Damaged).Payload;
+            Assert.AreEqual(int.MaxValue, damaged.Amount);
+        }
+
+        [Test]
+        public void StepAfterTriggerException_Throws()
+        {
+            var kit = new BattleTestKit(Valid());
+            kit.On(TriggerType.BeforeAction, 0, () => throw new NotSupportedException());
+
+            Assert.Throws<NotSupportedException>(() => kit.Step());
+
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
+        }
+
+        [Test]
+        public void StepAfterRuleException_Throws()
+        {
+            var kit = new BattleTestKit(Valid());
+            kit.Rules.AfterResolve = (battle, actor) => throw new NotSupportedException();
+
+            Assert.Throws<NotSupportedException>(() => kit.Step());
+
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
+        }
+
+        [Test]
+        public void StepAfterExceptionInDamageBeforeFirstStep_Throws()
+        {
+            var kit = new BattleTestKit(Valid());
+            kit.On(TriggerType.UnitDied, 1, () => throw new NotSupportedException());
+
+            Assert.Throws<NotSupportedException>(() => kit.Kill(1));
+
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
+        }
+
+        [Test]
         public void DamageToDeadUnit_ChangesNothing()
         {
             var kit = new BattleTestKit(Valid());

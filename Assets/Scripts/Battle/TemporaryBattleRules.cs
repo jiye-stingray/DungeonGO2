@@ -39,7 +39,7 @@ namespace DungeonGO2.Battle
 
                 var roll = battle.Random.Range(-_spread, _spread);
                 var damage = Math.Max(1L, (long)actor.Stats.Atk * (100 + roll) / 100);
-                battle.ApplyDamage(target, (int)damage, actor);
+                battle.ApplyDamage(target, (int)Math.Min(int.MaxValue, damage), actor);
             }
         }
     }

@@ -5,12 +5,12 @@ using DungeonGO2.Battle;
 
 namespace DungeonGO2.Tests.EditMode.Battle
 {
-    /// <summary>피해 폭 0 의 임시 규칙에 호출 기록과 바꿔 넣을 자리를 더한다.</summary>
+    /// <summary>임시 규칙에 호출 기록과 바꿔 넣을 자리를 더한다.</summary>
     internal sealed class ScriptedRules : TemporaryBattleRules
     {
         private readonly List<string> _log;
 
-        public ScriptedRules(List<string> log) : base(0)
+        public ScriptedRules(List<string> log, int spread) : base(spread)
         {
             _log = log;
         }
@@ -56,9 +56,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public readonly ScriptedRules Rules;
         public readonly BattleSimulation Battle;
 
-        public BattleTestKit(BattleSetup setup)
+        public BattleTestKit(BattleSetup setup, int spread = 0)
         {
-            Rules = new ScriptedRules(Log);
+            Rules = new ScriptedRules(Log, spread);
             Battle = new BattleSimulation(setup, Rules);
             foreach (TriggerType trigger in Enum.GetValues(typeof(TriggerType)))
             {
@@ -107,7 +107,30 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         public static BattleSetup Setup(UnitSetup player, params UnitSetup[] enemies)
         {
-            return new BattleSetup { Seed = 1, Player = player, Enemies = enemies.ToList(), AutoBattle = true };
+            return new BattleSetup
+            {
+                Seed = 1,
+                Player = player,
+                Enemies = enemies.ToList(),
+                Config = Config(),
+                AutoBattle = true
+            };
+        }
+
+        public static BattleConfig Config()
+        {
+            return new BattleConfig { MaxEnemies = 5, MaxRounds = 50, SpeedOptions = new[] { 1, 2, 3 } };
+        }
+
+        /// <summary>플레이어 1명과 슬라임 3마리. 피해 폭 5 로 돌린다.</summary>
+        public static BattleSetup Sample(int seed)
+        {
+            var setup = Setup(Player(atk: 100),
+                Enemy(0, hp: 300, atk: 40, spd: 8),
+                Enemy(1, hp: 300, atk: 40, spd: 8),
+                Enemy(2, hp: 300, atk: 40, spd: 8));
+            setup.Seed = seed;
+            return setup;
         }
 
         /// <summary>끝까지 마친 행동 턴 하나의 기록.</summary>
