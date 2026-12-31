@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DungeonGO2.Battle;
+using DungeonGO2.Battle.Data;
 using DungeonGO2.Battle.Playback;
 using DungeonGO2.Battle.View;
 using NUnit.Framework;
@@ -69,7 +70,59 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             }
         }
 
-        private int GroupWith(Func<PlaybackCue, bool> match) => _script.Groups.Select((group, i) => (group, i)).First(item => item.group.Cues.Any(match)).i;
+        private int GroupWith(Func<PlaybackCue, bool> match) => GroupWith(_script, match);
+
+        private static int GroupWith(PlaybackScript script, Func<PlaybackCue, bool> match) =>
+            script.Groups.Select((group, i) => (group, i)).First(item => item.group.Cues.Any(match)).i;
+
+        private static string Cues(PlaybackScript script) =>
+            string.Join("\n", script.Groups.Select(group => string.Join(" | ", group.Cues.Select(cue => cue.Kind + " " + cue.Seq + " u" + cue.UnitId))));
+
+        [Test]
+        public void Demo_PlaysTheBattleJsonOfTheTests()
+        {
+            var demo = UnityEngine.Object.FindAnyObjectByType<BattleDemo>();
+            Assert.IsNotNull(demo, "데모 씬에 판을 읽는 곳이 있다");
+            Assert.AreSame(_director, demo.director);
+            Assert.AreEqual("damage-battle", demo.battle.name);
+
+            var reader = new BattleDataReader(demo.skills.bytes, demo.battleConfig.bytes);
+            var script = BattleRecorder.Record(reader.Battle(demo.battle.bytes, demo.seed), new TemporaryBattleRules());
+
+            Assert.AreEqual(Cues(_script), Cues(script), "데모의 판은 테스트가 파일에서 읽은 판과 같다");
+            CollectionAssert.AreEqual(_script.Final.Select(unit => unit.ToString()), script.Final.Select(unit => unit.ToString()));
+        }
+
+        [Test]
+        public void ShieldGain_GathersTheShieldAndShowsTheAmount()
+        {
+            var group = GroupWith(cue => cue.Kind == CueKind.ShieldGain && cue.Amount > 0);
+            var gain = _script.Groups[group].Cues.First(cue => cue.Kind == CueKind.ShieldGain);
+            TickTo(_director.Cursor.StartMs(group) + 10);
+
+            var number = _director.transform.Find("Stage/Number " + gain.Amount);
+            Assert.IsNotNull(number, "얻은 쉴드가 뜬다");
+            CollectionAssert.Contains(_director.art.smallTeal, number.GetComponentsInChildren<SpriteRenderer>()[0].sprite);
+            var effect = _director.transform.Find("Stage/Shield Gain").GetComponentInChildren<SpriteRenderer>();
+            Assert.AreSame(_director.art.shieldBreakEffect.Last(), effect.sprite, "깨질 때의 마지막 조각부터 모인다");
+            Assert.IsFalse(_director.Views[gain.UnitId.Value].Flashing, "쉴드를 얻을 때는 번쩍이지 않는다");
+        }
+
+        [Test]
+        public void Heal_ShowsAGreenNumber()
+        {
+            var (script, _) = BattlePlaybackScriptTests.SkillBattleWithActions();
+            _script = script;
+            _director.Play(script);
+            var group = GroupWith(cue => cue.Kind == CueKind.Heal && cue.Amount > 0);
+            var heal = script.Groups[group].Cues.First(cue => cue.Kind == CueKind.Heal);
+            TickTo(_director.Cursor.StartMs(group) + 10);
+
+            var number = _director.transform.Find("Stage/Number " + heal.Amount);
+            Assert.IsNotNull(number, "회복한 양이 뜬다");
+            CollectionAssert.Contains(_director.art.smallGreen, number.GetComponentsInChildren<SpriteRenderer>()[0].sprite);
+            Assert.AreEqual(heal.HpAfter, _director.Cursor.Model[heal.UnitId.Value].Hp);
+        }
 
         [Test]
         public void PlayToTheEnd_ShowsTheBattleResult()
@@ -267,7 +320,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                     ("2-crit", GroupWith(cue => cue.Kind == CueKind.Hit && cue.IsCrit && cue.HpDamage > 0), 0.3),
                     ("3-shield-break", GroupWith(cue => cue.Kind == CueKind.ShieldBreak), 0.25),
                     ("4-miss", GroupWith(cue => cue.Kind == CueKind.Miss), 0.3),
-                    ("5-death", GroupWith(cue => cue.Kind == CueKind.Death), 0.05)
+                    ("5-death", GroupWith(cue => cue.Kind == CueKind.Death), 0.05),
+                    ("7-shield-gain", GroupWith(cue => cue.Kind == CueKind.ShieldGain), 0.3)
                 };
 
                 var palette = PackPalette();
@@ -288,6 +342,14 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
                 _director.Skip();
                 Check("6-end", Shot("6-end"));
+
+                var (healing, _) = BattlePlaybackScriptTests.SkillBattleWithActions();
+                _script = healing;
+                _director.Play(healing);
+                var heal = GroupWith(cue => cue.Kind == CueKind.Heal && cue.Amount > 0);
+                TickTo(_director.Cursor.StartMs(heal) + _director.Cursor.DurationMs(heal) * 0.3);
+                Check("8-heal", Shot("8-heal"));
+                _script = BattleRecorder.Record(DamageBattle(), new TemporaryBattleRules());
 
                 if (dir == null || Environment.GetEnvironmentVariable("DUNGEONGO2_CAPTURE_FRAMES") == null) return;
                 _director.Play(_script);

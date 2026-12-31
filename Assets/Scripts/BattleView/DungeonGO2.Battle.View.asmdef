@@ -4,6 +4,7 @@
     "references": [
         "DungeonGO2.Battle",
         "DungeonGO2.Battle.Playback",
+        "DungeonGO2.Battle.Data",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

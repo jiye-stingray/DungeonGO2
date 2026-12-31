@@ -283,6 +283,7 @@ GameObject:
   - component: {fileID: 1649455519}
   - component: {fileID: 1649455518}
   - component: {fileID: 1649455517}
+  - component: {fileID: 1649455520}
   m_Layer: 0
   m_Name: Battle Playback
   m_TagString: Untagged
@@ -326,6 +327,23 @@ MonoBehaviour:
   - {x: 72, y: -8}
   - {x: 24, y: 24}
   floorTiles: {x: 12, y: 20}
+--- !u!114 &1649455520
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1649455516}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1572e8eaa8ef45b1a8b0d119fd7bc962, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DungeonGO2.Battle.View::DungeonGO2.Battle.View.BattleDemo
+  director: {fileID: 1649455517}
+  battle: {fileID: 4900000, guid: 0e5fc48bc054491ab65dc95769470d1f, type: 3}
+  skills: {fileID: 4900000, guid: 8fe43a8a8e19486cafc73147b29eab5d, type: 3}
+  battleConfig: {fileID: 4900000, guid: 99353a0d52e74e0690baf77478da131d, type: 3}
+  seed: 918273
 --- !u!4 &1649455519
 Transform:
   m_ObjectHideFlags: 0
