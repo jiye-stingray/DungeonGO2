@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle;
+using NUnit.Framework;
 
 namespace DungeonGO2.Tests.EditMode.Battle
 {
@@ -58,6 +59,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public readonly List<string> Log = new List<string>();
         public readonly ScriptedRules Rules;
         public readonly BattleSimulation Battle;
+        private int _steps;
 
         public BattleTestKit(BattleSetup setup, int spread = 0)
         {
@@ -82,10 +84,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             });
         }
 
+        /// <summary>끝나지 않는 전투가 테스트를 멈춰 세우지 않게 부른 횟수를 막는다.</summary>
         public StepResult Step(int count = 1)
         {
             var result = StepResult.Advanced;
-            for (var i = 0; i < count; i++) result = Battle.Step();
+            for (var i = 0; i < count; i++)
+            {
+                Assert.Less(_steps++, 10000, "the battle does not end");
+                result = Battle.Step();
+            }
+
             return result;
         }
 

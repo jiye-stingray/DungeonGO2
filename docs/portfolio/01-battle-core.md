@@ -64,7 +64,7 @@
 | 엔진을 참조하지 않는다 | `BattleAssemblyTests`. `using UnityEngine;` 을 일부러 넣어 빌드와 테스트가 실패하는 것도 봤다 |
 | CLI 가 규칙을 복사하지 않는다 | 피해 식을 잠깐 바꾸면 CLI 의 기준 로그 비교가 실패하는 것을 봤다 |
 | 잘못된 입력 | `BattleSetupTests`, `BattleContractTests`, `BattleInputTests`, `Tools/check.sh` 의 CLI 오류 검사 |
-| .NET 과 유니티에서 같은 테스트가 돈다 | .NET 91개 통과. 유니티 쪽 수와 결과는 [PR #5](https://github.com/jiye-stingray/DungeonGO2/pull/5) 의 완료조건 표와 체크에 있다 |
+| .NET 과 유니티에서 같은 테스트가 돈다 | .NET 92개 통과. 유니티 쪽 수와 결과는 [PR #5](https://github.com/jiye-stingray/DungeonGO2/pull/5) 의 완료조건 표와 체크에 있다 |
 
 확인하지 않은 것: 실제 기기(IL2CPP)에서 같은 로그가 나오는지, 화면과 이은 뒤의 동작.
 

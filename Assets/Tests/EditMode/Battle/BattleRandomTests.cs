@@ -1,3 +1,4 @@
+using System;
 using DungeonGO2.Battle;
 using NUnit.Framework;
 
@@ -23,6 +24,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(-4, random.Range(-5, 5));
             Assert.AreEqual(5, random.Range(-5, 5));
             Assert.AreEqual(-4, random.Range(-5, 5));
+        }
+
+        [Test]
+        public void Range_MinLargerThanMax_ThrowsAndKeepsState()
+        {
+            var random = new BattleRandom(0);
+
+            Assert.Throws<ArgumentException>(() => random.Range(1, 0));
+
+            Assert.AreEqual(0xE220A8397B1DCDAFUL, random.Next());
         }
     }
 }
