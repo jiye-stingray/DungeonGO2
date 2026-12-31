@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>DungeonGO2.BattleLab</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 전투 JSON 을 읽는 코드는 BattleCli 와 같은 파일을 쓴다. 읽는 규칙이 두 벌이 되지 않는다. -->
+    <Compile Include="../BattleCli/BattleFiles.cs" Link="BattleFiles.cs" />
+    <None Include="../../Assets/Data/Battle/*.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BattleLabTests" />
+  </ItemGroup>
+
+</Project>
