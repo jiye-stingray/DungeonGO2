@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.Serialization.Json;
@@ -15,7 +16,7 @@ namespace DungeonGO2.Battle.Data
     public sealed class BattleDataReader
     {
         private readonly XElement _config;
-        private readonly Dictionary<string, StatusDef> _statuses;
+        private readonly IReadOnlyDictionary<string, StatusDef> _statuses;
         private readonly Dictionary<string, SkillDef> _skills;
         private readonly SkillDef[] _skillsInOrder;
 
@@ -25,7 +26,7 @@ namespace DungeonGO2.Battle.Data
         public BattleDataReader(byte[] skillsJson, byte[] statusesJson, byte[] configJson)
         {
             _config = Parse(configJson);
-            _statuses = Parse(statusesJson).Elements().Select(ToStatus).ToDictionary(status => status.Id);
+            _statuses = new ReadOnlyDictionary<string, StatusDef>(Parse(statusesJson).Elements().Select(ToStatus).ToDictionary(status => status.Id));
             _skillsInOrder = Parse(skillsJson).Elements().Select(ToSkill).ToArray();
             _skills = _skillsInOrder.ToDictionary(skill => skill.Id);
         }

@@ -78,10 +78,10 @@ namespace DungeonGO2.Battle.Playback
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             /// <summary>모으는 피격의 발동, 효과, 히트. 발동 밖의 피격은 null 이라 혼자다.</summary>
             private HitAt? _strikeAt;
-            /// <summary>발동과 효과마다 상대를 고른 것. 효과가 null 이면 스킬 전체의 대상이다.</summary>
-            private readonly Dictionary<(int, int?), PlaybackCue> _aims = new Dictionary<(int, int?), PlaybackCue>();
+            /// <summary>발동, 효과, 고른 유닛마다 상대를 고른 것. 효과가 null 이면 스킬 전체의 대상이다.</summary>
+            private readonly Dictionary<(int, int?, int), PlaybackCue> _aims = new Dictionary<(int, int?, int), PlaybackCue>();
             /// <summary>이미 돌진한 고름. 같은 대상을 쓰는 다음 효과나 히트는 다시 돌진하지 않는다.</summary>
-            private readonly HashSet<(int, int?)> _lunged = new HashSet<(int, int?)>();
+            private readonly HashSet<(int, int?, int)> _lunged = new HashSet<(int, int?, int)>();
 
             public Builder(IReadOnlyList<UnitSnapshot> start)
             {
@@ -213,17 +213,25 @@ namespace DungeonGO2.Battle.Playback
 
             /// <summary>
             /// 같은 발동의 같은 효과, 같은 히트의 피격을 한 묶음으로 모은다(전체 공격은 함께 맞는다). 그 밖이면 다음 묶음으로 넘긴다.
-            /// 이 피격이 쓰는 고름에 아직 돌진하지 않았으면 돌진을 먼저 낸다.
-            /// 미뤄 둔 동작의 유닛을 다시 맞히면 모은 것을 먼저 내보낸다. 재생도 같은 유닛의 값을 이벤트 순서대로 넣는다.
+            /// 피해 효과의 히트가 아닌 피격(지속 피해, 구독 콜백이 준 피해)은 히트 번호가 없어 하나씩 혼자다.
+            /// 이 피격을 준 유닛이 이 피격이 쓰는 고름에 아직 돌진하지 않았으면 돌진을 먼저 낸다.
+            /// 모으는 중에 미뤄 둔 이 대상의 동작은 이 피격 바로 앞에 같은 묶음으로 옮긴다. 재생도 같은 유닛의 값을 이벤트 순서대로 넣는다.
             /// </summary>
             private void StartHit(BattleEvent e)
             {
-                var at = e.Origin == null ? (HitAt?)null : new HitAt(e.Origin);
-                if (at.HasValue) Lunge(at.Value);
-                if (_later.Any(cue => cue.UnitId == e.TargetId)) Flush();
+                var at = e.Origin?.Hit == null ? (HitAt?)null : new HitAt(e.Origin);
+                if (e.Origin != null && e.ActorId.HasValue) Lunge(e.Origin, e.ActorId.Value);
 
-                if (_strike.Count == 0 || !at.HasValue || !_strikeAt.Equals(at)) Flush();
-                _strikeAt = at;
+                if (_strike.Count == 0 || !at.HasValue || !_strikeAt.Equals(at))
+                {
+                    Flush();
+                    _strikeAt = at;
+                    return;
+                }
+
+                var waiting = _later.Where(cue => cue.UnitId == e.TargetId).ToArray();
+                _later.RemoveAll(cue => cue.UnitId == e.TargetId);
+                _strike.AddRange(waiting);
             }
 
             /// <summary>상대 진영을 고른 것을 그 고름을 쓰는 첫 피격까지 들고 있다. 자기와 아군만 고른 것은 제자리에서 한다.</summary>
@@ -233,17 +241,17 @@ namespace DungeonGO2.Battle.Playback
 
                 var payload = (TargetsResolvedPayload)e.Payload;
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
-                var key = (e.Origin.ActivationId, e.Origin.Effect);
+                var key = (e.Origin.ActivationId, e.Origin.Effect, actor.UnitId);
                 _lunged.Remove(key);
                 if (opponents.Length == 0) _aims.Remove(key);
                 else _aims[key] = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
             }
 
-            /// <summary>효과가 따로 고른 대상이 있으면 그것, 없으면 스킬 전체의 대상이 이 피격의 고름이다.</summary>
-            private void Lunge(HitAt at)
+            /// <summary>때린 유닛이 이 발동에서 고른 것 중, 효과가 따로 고른 대상이 있으면 그것, 없으면 스킬 전체의 대상이 이 피격의 고름이다.</summary>
+            private void Lunge(EventOrigin origin, int actorId)
             {
-                var key = (at.ActivationId, at.Effect);
-                if (!_aims.ContainsKey(key)) key = (at.ActivationId, null);
+                var key = (origin.ActivationId, origin.Effect, actorId);
+                if (!_aims.ContainsKey(key)) key = (origin.ActivationId, null, actorId);
                 if (!_aims.TryGetValue(key, out var lunge) || !_lunged.Add(key)) return;
 
                 Single(lunge);
@@ -255,7 +263,7 @@ namespace DungeonGO2.Battle.Playback
                 _lunged.Clear();
             }
 
-            /// <summary>피격이 난 발동, 효과, 히트.</summary>
+            /// <summary>피해 효과의 히트 하나: 발동, 효과, 히트.</summary>
             private readonly struct HitAt : IEquatable<HitAt>
             {
                 public HitAt(EventOrigin origin)

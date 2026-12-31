@@ -124,6 +124,22 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.IsFalse(_director.ViewOf(gain.UnitId.Value).Flashing, "쉴드를 얻을 때는 번쩍이지 않는다");
         }
 
+        /// <summary>상한에 막혀 더해진 쉴드가 없으면 얻는 이펙트도 숫자도 없다.</summary>
+        [Test]
+        public void ShieldGain_ThatAddsNothing_ShowsNothing()
+        {
+            var guard = Active(1, TargetType.Self, "guard", new ShieldEffect(maxHpPercent: 100), new ShieldEffect(maxHpPercent: 10));
+            var script = BattleRecorder.Record(Setup(Player(1000, 100, 10, new DungeonGO2.Tests.EditMode.Battle.EnergySetup(3, 3, 0, 0), guard), Enemy(0)), new TemporaryBattleRules());
+            var group = GroupWith(script, cue => cue.Kind == CueKind.ShieldGain && cue.Applied == 0);
+            _script = script;
+            _director.Play(script);
+            TickTo(_director.Cursor.StartMs(group) + 10);
+
+            Assert.AreEqual(1, script.Groups[group].Cues.Count);
+            Assert.IsNull(_director.transform.Find("Stage/Shield Gain"), "얻는 이펙트가 없다");
+            Assert.AreEqual(0, FloatingCount());
+        }
+
         [Test]
         public void Lunge_ReachesTheTargetWhenTheHitStarts()
         {

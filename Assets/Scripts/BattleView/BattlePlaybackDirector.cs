@@ -131,9 +131,10 @@ namespace DungeonGO2.Battle.View
                     if (cue.Applied > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Applied, art.smallGreen, head, numbers));
                     break;
                 case CueKind.ShieldGain:
-                    // 깨질 때 흩어지는 조각이 거꾸로 모인다.
+                    // 깨질 때 흩어지는 조각이 거꾸로 모인다. 상한에 막혀 더해진 것이 없으면 보이지 않는다.
+                    if (cue.Applied == 0) break;
                     spawned.Add(FloatingSprites.Effect(_stage, "Shield Gain", art.shieldBreakEffect.Reverse().ToArray(), middle, effects));
-                    if (cue.Applied > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Applied, art.smallTeal, head, numbers));
+                    spawned.Add(FloatingSprites.Number(_stage, cue.Applied, art.smallTeal, head, numbers));
                     break;
             }
 

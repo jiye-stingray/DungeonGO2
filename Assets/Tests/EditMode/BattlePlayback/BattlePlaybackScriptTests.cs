@@ -168,6 +168,82 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.AreEqual(runs, groups.Length, "이어진 같은 히트마다 묶음 하나");
         }
 
+        private static (PlaybackScript Script, BattleState State) Run(BattleSetup setup, Action<BattleSimulation> subscribe)
+        {
+            var battle = new BattleSimulation(setup, new TemporaryBattleRules());
+            subscribe(battle);
+            var start = battle.State.Units.Select(UnitSnapshot.Of).ToArray();
+            while (battle.Step() != StepResult.Ended) { }
+            return (PlaybackScript.Build(start, battle.State, setup.Config.SpeedOptions), battle.State);
+        }
+
+        private static BattleSetup Sweeper(params UnitSetup[] enemies) =>
+            Setup(Player(1000, 100, 10, new EnergySetup(3, 3, 0, 0), Active(1, TargetType.AllEnemies, "sweep", new DamageEffect(10))), enemies);
+
+        /// <summary>
+        /// 전체 공격의 첫 피격에 불린 콜백이 아직 맞지 않은 적의 최대 HP 를 바꿔도, 그 히트는 한 묶음이다. 바뀐 값은 그 적의 피격 바로 앞에 같은 묶음으로 든다.
+        /// </summary>
+        [Test]
+        public void ChangeToAnUnhitEnemy_DuringASweep_JoinsTheSweepBeforeItsHit()
+        {
+            var once = false;
+            var (script, state) = Run(Sweeper(Enemy(0, hp: 5000), Enemy(1, hp: 5000)), battle => battle.Subscribe(TriggerType.HitTaken, (type, unit, source) =>
+            {
+                if (once || unit.UnitId != 1) return;
+                once = true;
+                battle.AddModifier(battle.State.Units[2], Flat(StatType.Hp, 100));
+            }));
+
+            var sweep = state.Events.Where(e => e.Type == EventType.Damaged && e.ActorId == 0).Take(2).ToArray();
+            var raised = state.Events.First(e => e.Type == EventType.StatChanged && e.TargetId == 2);
+            Assert.That(raised.Seq, Is.InRange(sweep[0].Seq, sweep[1].Seq), "최대 HP 는 두 피격 사이에 바뀐다");
+
+            var group = script.Groups.Single(g => g.Cues.Any(cue => cue.Seq == sweep[0].Seq));
+            CollectionAssert.AreEqual(new[] { sweep[0].Seq, raised.Seq, sweep[1].Seq }, group.Cues.Select(cue => cue.Seq).ToArray());
+            AssertEachUnitInEventOrder(script);
+        }
+
+        /// <summary>구독 콜백이 준 피해는 히트 번호가 없어, 같은 콜백에서 같은 적을 두 번 때려도 하나씩 보인다.</summary>
+        [Test]
+        public void HitsFromOneCallback_AreShownOneByOne()
+        {
+            var once = false;
+            var (script, state) = Run(Setup(Player(1000, 100), Enemy(0, hp: 5000)), battle => battle.Subscribe(TriggerType.BeforeAction, (type, unit, source) =>
+            {
+                if (once || unit.UnitId != 0) return;
+                once = true;
+                battle.DealDamage(new DamageRequest(unit, battle.State.Units[1], DamageKind.True) { FlatDamage = 7 });
+                battle.DealDamage(new DamageRequest(unit, battle.State.Units[1], DamageKind.True) { FlatDamage = 13 });
+            }));
+
+            var poked = state.Events.Where(e => e.Type == EventType.Damaged && e.Origin?.Kind == ActivationKind.Trigger).ToArray();
+            Assert.AreEqual(2, poked.Length);
+            foreach (var hit in poked)
+            {
+                Assert.AreEqual(1, script.Groups.Single(g => g.Cues.Any(cue => cue.Seq == hit.Seq)).Cues.Count(cue => cue.Kind == CueKind.Hit));
+            }
+        }
+
+        /// <summary>한 콜백에서 한 유닛이 상대를 고르고 다른 유닛이 때리면, 때린 유닛은 남이 고른 것으로 돌진하지 않는다.</summary>
+        [Test]
+        public void AimOfAnotherUnit_InTheSameCallback_DoesNotLunge()
+        {
+            var once = false;
+            var (script, state) = Run(Setup(Player(1000, 100), Enemy(0, hp: 5000)), battle => battle.Subscribe(TriggerType.BeforeAction, (type, unit, source) =>
+            {
+                if (once || unit.UnitId != 0) return;
+                once = true;
+                battle.SelectTargets(unit, TargetType.SingleEnemy);
+                battle.DealDamage(new DamageRequest(battle.State.Units[1], unit, DamageKind.True) { FlatDamage = 7 });
+            }));
+
+            var hit = state.Events.First(e => e.Type == EventType.Damaged && e.Origin?.Kind == ActivationKind.Trigger);
+            var before = script.Groups.TakeWhile(g => g.Cues.All(cue => cue.Seq != hit.Seq)).Last();
+            Assert.AreNotEqual(CueKind.Lunge, before.Cues[0].Kind, "플레이어가 고른 것으로 적이 돌진하지 않는다");
+            CollectionAssert.DoesNotContain(script.Groups.SelectMany(g => g.Cues).Where(cue => cue.Kind == CueKind.Lunge).Select(cue => cue.Seq).ToArray(),
+                state.Events.First(e => e.Type == EventType.TargetsResolved && e.Origin?.Kind == ActivationKind.Trigger).Seq);
+        }
+
         /// <summary>지속 피해는 상태의 발동이라 그 틱 하나가 혼자인 피격 묶음이다.</summary>
         [Test]
         public void StatusTick_IsAHitOfItsOwn()
