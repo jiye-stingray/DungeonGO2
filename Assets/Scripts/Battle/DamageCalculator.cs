@@ -36,7 +36,7 @@ namespace DungeonGO2.Battle
             var layers = new Dictionary<DamageLayer, StatNumber>();
             var damage = request.FlatDamage.HasValue
                 ? new Fraction(request.FlatDamage.Value, 1)
-                : new Fraction(attacker[StatType.Atk].Whole, 1) * Percent(request.CoefPercent.Tenths);
+                : new Fraction(attacker[StatType.Atk].Whole, 1) * Fraction.Percent(request.CoefPercent.Tenths);
             var baseDamage = damage.CutToTenths();
 
             void Apply(DamageLayer layer, Fraction factor)
@@ -51,19 +51,19 @@ namespace DungeonGO2.Battle
             if (isAttack)
             {
                 var kindDamage = attacker[request.Kind == DamageKind.Skill ? StatType.SkillDmg : StatType.BasicDmg];
-                Apply(DamageLayer.Attacker, Percent(1000 + attacker[StatType.DmgDealt].Tenths + kindDamage.Tenths));
+                Apply(DamageLayer.Attacker, Fraction.Percent(1000 + attacker[StatType.DmgDealt].Tenths + kindDamage.Tenths));
             }
 
-            if (request.Kind != DamageKind.True) Apply(DamageLayer.Target, Percent(1000 + target[StatType.DmgTaken].Tenths));
+            if (request.Kind != DamageKind.True) Apply(DamageLayer.Target, Fraction.Percent(1000 + target[StatType.DmgTaken].Tenths));
             var afterBonus = damage.CutToTenths();
 
-            if (isAttack) Apply(DamageLayer.Crit, Percent(isCrit ? attacker[StatType.CritDmg].Tenths : 1000));
+            if (isAttack) Apply(DamageLayer.Crit, Fraction.Percent(isCrit ? attacker[StatType.CritDmg].Tenths : 1000));
             var afterCrit = damage.CutToTenths();
 
             if (isAttack)
             {
                 var width = (int)_config.VariancePercent.Tenths;
-                Apply(DamageLayer.Variance, Percent(1000 + _random.Range(-width, width)));
+                Apply(DamageLayer.Variance, Fraction.Percent(1000 + _random.Range(-width, width)));
             }
 
             var finalDamage = Math.Max(_config.MinDamage, damage.CutToInt());
@@ -78,35 +78,6 @@ namespace DungeonGO2.Battle
         {
             var constant = new BigInteger(_config.DefenseConstant.Tenths) * 1000;
             return new Fraction(constant, constant + new BigInteger(def.Tenths) * (1000 - ignorePercent.Tenths));
-        }
-
-        /// <summary>0.1% 단위의 배율. 0 아래로는 내려가지 않는다.</summary>
-        private static Fraction Percent(long tenths) => new Fraction(Math.Max(0, tenths), 1000);
-
-        /// <summary>0 이상의 정확한 분수.</summary>
-        private readonly struct Fraction
-        {
-            private readonly BigInteger _numerator;
-            private readonly BigInteger _denominator;
-
-            public Fraction(BigInteger numerator, BigInteger denominator)
-            {
-                _numerator = numerator;
-                _denominator = denominator;
-            }
-
-            public static Fraction operator *(Fraction a, Fraction b)
-            {
-                return new Fraction(a._numerator * b._numerator, a._denominator * b._denominator);
-            }
-
-            public int CutToInt() => (int)BigInteger.Min(int.MaxValue, _numerator / _denominator);
-
-            public StatNumber CutToTenths() => Tenths(_numerator * 10 / _denominator);
-
-            public StatNumber RoundToPercent() => Tenths((_numerator * 2000 + _denominator) / (_denominator * 2));
-
-            private static StatNumber Tenths(BigInteger tenths) => StatNumber.FromTenths((long)BigInteger.Min(StatNumber.MaxTenths, tenths));
         }
     }
 }

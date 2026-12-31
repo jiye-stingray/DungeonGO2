@@ -8,18 +8,19 @@ namespace DungeonGO2.Battle
     public sealed class TargetSelection
     {
         private readonly BattleSimulation _battle;
-        private readonly BattleUnit _attacker;
+        /// <summary>트리거가 준 대상. Attacker 와 ActionTarget 만 쓴다.</summary>
+        private readonly IReadOnlyList<BattleUnit> _given;
         private readonly TargetRule _rule;
         private IReadOnlyList<BattleUnit> _targets = Array.Empty<BattleUnit>();
         private IReadOnlyList<int> _requestedIds;
         private bool _filtered;
         private bool _hit;
 
-        internal TargetSelection(BattleSimulation battle, BattleUnit owner, TargetType type, BattleUnit attacker,
+        internal TargetSelection(BattleSimulation battle, BattleUnit owner, TargetType type, IReadOnlyList<BattleUnit> given,
             TargetRule rule)
         {
             _battle = battle;
-            _attacker = attacker;
+            _given = given;
             _rule = rule;
             Owner = owner;
             Type = type;
@@ -35,7 +36,7 @@ namespace DungeonGO2.Battle
         internal IReadOnlyList<int> Choose()
         {
             if (Type == TargetType.Self) _targets = Living(new[] { Owner });
-            else if (Type == TargetType.Attacker) _targets = Living(new[] { _attacker });
+            else if (Type == TargetType.Attacker || Type == TargetType.ActionTarget) _targets = Living(_given);
             else _targets = Pick(_rule);
 
             _requestedIds = Ids(_targets);
@@ -70,6 +71,9 @@ namespace DungeonGO2.Battle
             _hit = true;
             return Living(_targets);
         }
+
+        /// <summary>마지막으로 고른 대상 중 지금 살아 있는 유닛. 다시 고르지 않는다.</summary>
+        internal IReadOnlyList<BattleUnit> Remaining() => Living(_targets);
 
         /// <summary>필터를 거친 상대 후보에서 타입대로 고른다. 후보가 없으면 난수를 쓰지 않는다.</summary>
         private IReadOnlyList<BattleUnit> Pick(TargetRule rule)

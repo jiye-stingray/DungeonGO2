@@ -11,18 +11,20 @@ try
     string actions = null;
     int? statsOf = null;
     var config = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
+    var skillsFile = Path.Combine(AppContext.BaseDirectory, "skills.json");
     var battleFile = Path.Combine(AppContext.BaseDirectory, "sample-battle.json");
 
     var given = new HashSet<string>();
     for (var i = 0; i < args.Length; i += 2)
     {
         var name = args[i];
-        if (!new[] { "--seed", "--config", "--battle", "--actions", "--stats" }.Contains(name)) throw new ArgumentException("unknown argument: " + name);
+        if (!new[] { "--seed", "--config", "--skills", "--battle", "--actions", "--stats" }.Contains(name)) throw new ArgumentException("unknown argument: " + name);
         if (i + 1 == args.Length) throw new ArgumentException(name + " needs a value");
         if (!given.Add(name)) throw new ArgumentException(name + " is given twice");
 
         var value = args[i + 1];
         if (name == "--config") config = value;
+        else if (name == "--skills") skillsFile = value;
         else if (name == "--battle") battleFile = value;
         else if (name == "--actions") actions = value;
         else if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) throw new ArgumentException(name + " is not an int: " + value);
@@ -33,7 +35,7 @@ try
     if (seed == null) throw new ArgumentException("--seed is required");
     if (statsOf != null && actions != null) throw new ArgumentException("--stats does not run the battle, so it cannot be used with --actions");
 
-    var battle = BattleFiles.Load(config, battleFile, seed.Value);
+    var battle = BattleFiles.Load(config, skillsFile, battleFile, seed.Value);
     if (statsOf != null)
     {
         var unit = battle.State.Units.FirstOrDefault(unit => unit.UnitId == statsOf) ?? throw new ArgumentException("--stats has no unit: " + statsOf);
@@ -41,7 +43,7 @@ try
         return 0;
     }
 
-    var inputs = actions == null ? Array.Empty<(string Name, int[] Taps, int? SkillInstanceId)>() : ParseActions(actions, battle.State.Units[0].Skills);
+    var inputs = actions == null ? Array.Empty<(string Name, int[] Taps, int? SkillInstanceId)>() : ParseActions(actions, battle.State.Units[0].Skills.Where(skill => skill.Def.Kind == SkillKind.Active));
     if (inputs.Length > 0) battle.SetAutoBattle(false);
 
     var used = 0;
@@ -78,9 +80,9 @@ catch (ArgumentException e)
     return 1;
 }
 
-// basic 또는 플레이어의 스킬 id 를 쉼표로 이은 글이다. 행동 뒤의 @unitId 는 행동 전에 차례로 탭할 적이다.
+// basic 또는 플레이어의 능동 스킬 id 를 쉼표로 이은 글이다. 행동 뒤의 @unitId 는 행동 전에 차례로 탭할 적이다.
 // 일반 공격은 SkillInstanceId 가 null 이다.
-static (string Name, int[] Taps, int? SkillInstanceId)[] ParseActions(string text, IReadOnlyList<SkillInstance> skills)
+static (string Name, int[] Taps, int? SkillInstanceId)[] ParseActions(string text, IEnumerable<SkillInstance> skills)
 {
     var ids = new Dictionary<string, int>();
     foreach (var skill in skills)

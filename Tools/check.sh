@@ -55,14 +55,30 @@ for _ in 1 2; do
 done
 for word in " Miss " "crit=True" "absorbed=" " ShieldBroken "; do grep -qF -- "$word" "$damage_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$damage" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -Fx "190 BattleEnded result=Win reason=EnemiesDefeated round=13"
+tail -n 1 "$tmp/out" | grep -Fx "182 BattleEnded result=Win reason=EnemiesDefeated round=12"
+
+# 스킬 판은 능동 스킬, 패시브, 펫, 회복, 쉴드까지 두 번 다 기준 로그와 같다.
+skill_battle=Assets/Data/Battle/skill-battle.json
+skill_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-skill-actions.txt
+skill_actions=basic@3,skill_fireball,skill_heal,basic,basic,basic,basic
+for _ in 1 2; do
+  "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
+done
+"$dotnet" "$cli" --seed 918273 --skills Assets/Data/Battle/skills.json --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
+for word in "trigger=OnHitTaken" "trigger=OnKill" "trigger=OnHpBelow" "trigger=OnEveryNRounds" " Healed " " ShieldChanged " " StatChanged " " source=Companion:0 "; do grep -qF -- "$word" "$skill_golden"; done
+"$dotnet" "$cli" --seed 918273 --battle "$skill_battle" >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -Fx "203 BattleEnded result=Win reason=EnemiesDefeated round=8"
+
+# 데이터 파일이 쓰지 않는 옵션(필중, 방어 무시, 관통, 여러 번, True, 효과별 타겟, 생략한 maxStacks)도 읽은 대로 쓰인다.
+options=Tools/BattleCli/CheckData/options
+"$dotnet" "$cli" --seed 1 --skills "$options-skills.json" --battle "$options-battle.json" --actions sweep@4,pierce@4,pierce@4,pierce@4 | diff "$options-seed-1.txt" -
 
 # 같은 판의 첫 화염구는 치명타를 100, 편차를 0 으로 두면 피해 156, 흡수 30, HP 374 다.
 sed '1,/"critRate"/s/"critRate": 50/"critRate": 100/' "$damage" >"$tmp/battle.json"
 sed 's/"variancePercent": 5/"variancePercent": 0/' Assets/Data/Battle/battle-config.json >"$tmp/config.json"
-"$dotnet" "$cli" --seed 918273 --config "$tmp/config.json" --battle "$tmp/battle.json" --actions skill_fireball | sed -n '/^[67] /p' | diff - <(cat <<'EXAMPLE'
-6 ShieldBroken actor=0 target=1
-7 Damaged actor=0 target=1 kind=Skill skill=1:skill_fireball damage=156 crit=True absorbed=30 hpDamage=126 hp=374 steps=base:150,defense:100,bonus:104,crit:156 layers=Defense:66.7,Attacker:130,Target:80,Crit:150,Variance:100
+"$dotnet" "$cli" --seed 918273 --config "$tmp/config.json" --battle "$tmp/battle.json" --actions skill_fireball | grep -E ' (ShieldBroken|Damaged) ' | sed -n '1,2s/^[0-9]* //p' | diff - <(cat <<'EXAMPLE'
+ShieldBroken actor=0 target=1
+Damaged actor=0 target=1 kind=Skill skill=1:skill_fireball damage=156 crit=True absorbed=30 hpDamage=126 hp=374 steps=base:150,defense:100,bonus:104,crit:156 layers=Defense:66.7,Attacker:130,Target:80,Crit:150,Variance:100
 EXAMPLE
 )
 
@@ -88,12 +104,17 @@ stat 0 ShieldPower final=0 base=0
 STATS
 )
 "$dotnet" "$cli" --seed 918273 --battle "$stat" --stats 1 >"$tmp/out"
-[[ $(wc -l <"$tmp/out") -eq 17 && $(grep -cE '^stat 1 [A-Za-z]+ final=([0-9]+) base=\1$' "$tmp/out") -eq 17 ]]
+[[ $(wc -l <"$tmp/out") -eq 17 && $(grep -cE '^stat 1 [A-Za-z]+ final=([0-9]+) base=\1$' "$tmp/out") -eq 17 ]] || exit 1
 
 # 숫자 표기가 다른 지역 설정에서도 같은 값을 읽고 적는다.
 for locale in ar_EG.UTF-8 fa_IR.UTF-8 de_DE.UTF-8; do
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 | diff "$golden" -
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic,skill_cleave,basic,basic,basic,skill_cleave | diff "$boss_golden" -
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$target" \
+    --actions basic@3,basic,skill_execute,skill_arrow@2,basic,basic@1,skill_execute | diff "$target_golden" -
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$stat" --actions basic,skill_cleave,basic,skill_cleave | diff "$stat_golden" -
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$damage" --actions "$damage_actions" | diff "$damage_golden" -
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 done
 
 # 음수, 소수 1자리, 가장 큰 정수를 적힌 그대로 읽는다.
@@ -167,16 +188,25 @@ config 5 50 '[1]' 5 "" "" "$(damage_values 12.5 99 0.5)"
 sed -n '/^6 /p' "$tmp/out" | grep -F "damage=99 " | grep -F "layers=Defense:38.5," | grep -F "Variance:100.4"
 
 # 잘못된 입력은 종료 코드 1, 표준 출력 없음, 표준 오류 한 줄이다.
+# 여덟 개씩 함께 돌린다. 다음 경우가 입력 파일을 고쳐 쓰므로 경우마다 사본을 준다.
+cases=0
 fails() { # 오류에 있어야 할 말, CLI 인자...
-  local word=$1 status=0
-  shift
-  "$dotnet" "$cli" "$@" >"$tmp/out" 2>"$tmp/err" || status=$?
-  if [[ $status != 1 || -s "$tmp/out" || $(wc -l <"$tmp/err") -ne 1 ]] || ! grep -qF -- "$word" "$tmp/err"; then
-    echo "FAIL: $* (exit=$status, expected '$word')"
-    cat "$tmp/out" "$tmp/err"
-    exit 1
+  local dir="$tmp/case$cases" from="$tmp/" to="$tmp/case$cases/"
+  mkdir "$dir"
+  if compgen -G "$tmp/*.json" >/dev/null; then cp "$tmp"/*.json "$dir"; fi
+  one_fails "$dir" "${@//$from/$to}" >"$dir/result" &
+  cases=$((cases + 1))
+  if ((cases % 8 == 0)); then wait; fi
+}
+one_fails() { # 폴더, 오류에 있어야 할 말, CLI 인자...
+  local dir=$1 word=$2 status=0
+  shift 2
+  "$dotnet" "$cli" "$@" >"$dir/out" 2>"$dir/err" || status=$?
+  if [[ $status != 1 || -s "$dir/out" || $(wc -l <"$dir/err") -ne 1 ]] || ! grep -qF -- "$word" "$dir/err"; then
+    echo "FAIL: $* (exit=$status, expected '$word') $(cat "$dir/out" "$dir/err")"
+  else
+    echo "ok: $(cat "$dir/err")"
   fi
-  echo "ok: $(cat "$tmp/err")"
 }
 fails_battle() { local word=$1; shift; battle "$@"; fails "$word" --seed 1 --battle "$tmp/battle.json"; }
 fails_config() { local word=$1; shift; config "$@"; fails "$word" --seed 1 --config "$tmp/config.json"; }
@@ -205,8 +235,7 @@ fails_battle player "$one" null
 fails_battle enemies null
 fails_battle enemies "[null]"
 fails_battle speed "$one" "$player" 4
-fails_battle initialShield "$one" "$(hero "$energy,\"initialShield\":-1")"
-fails_battle initialShield "$one" "$(hero "$energy,\"initialShield\":1.5")"
+fails_battle initialShield "$one" "$(hero "$energy,\"initialShield\":60")"
 fails_config speedOptions 5 50 '[]' 5
 fails_config maxRounds 5 0 '[1]' 5
 fails_config maxEnemies 0 50 '[1]' 5
@@ -239,11 +268,10 @@ fails_json extraKey --battle "{\"battleId\":\"t\",\"speed\":1,\"player\":$player
 energies() { # maxEnergy initialEnergy gainPerTurn gainPerBasicAttack
   hero "\"initialEnergy\":$2" "$(all_stats 1000 100 10 "$1" "$3" "$4")"
 }
-skill() { # id cost targetType effect coefPercent
-  echo "{\"id\":\"$1\",\"cost\":$2,\"targetType\":\"$3\",\"effect\":\"$4\",\"coefPercent\":$5}"
+own() { # id source
+  echo "{\"id\":\"$1\",\"source\":\"$2\"}"
 }
-skills="\"skills\":[$(skill s 1 SingleEnemy Damage 100)]"
-fails_skill() { local word=$1; shift; fails_battle "$word" "$one" "$(hero "$energy,\"skills\":[$(skill "$@")]")"; }
+skills="\"skills\":[$(own skill_smash Monster)]"
 
 fails_battle EnergyMax "$one" "$(energies -1 0 0 0)"
 fails_battle initialEnergy "$one" "$(energies 3 -1 0 0)"
@@ -261,22 +289,91 @@ fails_battle EnergyGainPerBasic "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 1)")]"
 fails_battle skills "[$(enemy 0 Normal "$stats" "$skills")]"
 fails_battle skills "$one" "$(hero "$energy,\"skills\":null")"
 fails_battle skills "$one" "$(hero "$energy,\"skills\":[null]")"
-fails_skill id "" 1 SingleEnemy Damage 100
-fails_skill cost s 0 SingleEnemy Damage 100
-fails_skill coefPercent s 1 SingleEnemy Damage 0
-fails_skill coefPercent s 1 SingleEnemy Damage 10001
-fails_skill targetType s 1 Nobody Damage 100
-fails_skill effect s 1 SingleEnemy Stun 100
-fails_skill targetType s 1 SingleEnemy,AllEnemies Damage 100
-fails_skill effect s 1 SingleEnemy Damage,Heal 100
 fails_battle unitType "[$(enemy 0 Normal,Elite)]"
-fails_skill id 'a b' 1 SingleEnemy Damage 100
-fails_skill targetType s 1 Self Damage 100
-fails_skill targetType s 1 SingleEnemy Heal 100
-fails_skill targetType s 1 Attacker Damage 100
-fails_skill targetType s 1 Attacker Heal 100
+fails_own() { local word=$1; shift; fails_battle "$word" "$one" "$(hero "$energy,\"skills\":[$1]")"; }
+fails_own "unknown skill: nope" "$(own nope Run)"
+fails_own "skill source is unknown: Shop" "$(own skill_smash Shop)"
+fails_own "source cannot be Talent" "$(own skill_smash Talent)"
+fails_own "cannot be Pet for Player" "$(own pet_freya_battle Pet)"
+fails_own "3 active skills from Character" "$(own skill_smash Character),$(own skill_heal Character),$(own skill_cleave Character)"
+fails_own "2 active skills from Weapon" "$(own skill_smash Weapon),$(own skill_heal Weapon)"
+fails_own "5 active skills" "$(own skill_smash Run),$(own skill_heal Run),$(own skill_cleave Run),$(own skill_arrow Run),$(own skill_execute Run)"
+fails_companion() { # 오류에 있어야 할 말, 동반자
+  fails_json "$1" --battle "{\"battleId\":\"t\",\"speed\":1,\"player\":$player,\"enemies\":$one,\"companions\":[$2]}"
+}
+fails_companion "unknown skill: nope" '{"slot":0,"petId":"p","skills":["nope"]}'
+fails_companion "trigger of skill_smash must be OnEveryNRounds" '{"slot":0,"petId":"p","skills":["skill_smash"]}'
+fails_companion "unknown skill: " '{"slot":0,"petId":"p","skills":[null]}'
+fails_companion "companion skills" '{"slot":0,"petId":"p","skills":null}'
+fails_companion "null value" null
 
-fails_skill id 'a\u0000b' 1 SingleEnemy Damage 100
+# 스킬 정의 파일
+change_skill() { # 스킬 id, 스킬 s 를 바꾸는 파이썬
+  python3 -c 'import json, sys
+skills = json.load(open("Assets/Data/Battle/skills.json")); s = next(s for s in skills if s["id"] == sys.argv[1]); e = s["effects"]; exec(sys.argv[2]); print(json.dumps(skills))' "$1" "$2" >"$tmp/skills.json"
+}
+fails_def() { # 오류에 있어야 할 말, 스킬 id, 바꾸는 파이썬
+  change_skill "$2" "$3"
+  fails "$1" --seed 1 --skills "$tmp/skills.json"
+}
+fails missing.json --seed 1 --skills "$tmp/missing.json"
+for text in '' '[' null '[null]' '{}'; do
+  echo "$text" >"$tmp/skills.json"
+  fails skills --seed 1 --skills "$tmp/skills.json"
+  fails skills --seed 1 --skills "$tmp/skills.json" --stats 0
+done
+fails_def "skills has a null value" skill_smash 'skills.append(None)'
+fails_def "skill skill_smash is defined twice" skill_smash 'skills.append(s)'
+fails_def "skill a b: id" skill_smash 's["id"] = "a b"'
+fails_def "skill skill_smash: kind of OnSelect must be Active" skill_smash 's["kind"] = "Passive"'
+fails_def "kind of OnHitTaken must be Passive" passive_counter 's["kind"] = "Active"'
+fails_def "trigger is unknown: OnDance" passive_counter 's["trigger"] = "OnDance"'
+fails_def "targetType is unknown: Nobody" skill_smash 's["targetType"] = "Nobody"'
+fails_def "targetType is unknown: SingleEnemy,AllEnemies" skill_smash 's["targetType"] = "SingleEnemy,AllEnemies"'
+fails_def "cost" skill_smash 's["cost"] = 0'
+fails_def "cooldownTurns is not supported" skill_smash 's["cooldownTurns"] = 1'
+fails_def "cooldownTurns is not supported" skill_smash 's["cooldownTurns"] = -1'
+fails_def "maxTriggersPerTurn of OnHpBelow must be 1" passive_last_stand 's["maxTriggersPerTurn"] = 2'
+fails_def "triggerParam is required" passive_last_stand 's["triggerParam"] = None'
+fails_def "triggerParam is not allowed" passive_counter 's["triggerParam"] = 1'
+fails_def "effects is null" skill_smash 's["effects"] = None'
+fails_def "effects is empty" skill_smash 's["effects"] = []'
+fails_def "effects[0]: the effect is null" skill_smash 's["effects"] = [None]'
+fails_def "skill skill_fireball: effects[1]: chance" skill_fireball 'e[1]["chance"] = 101'
+fails_def "effects[0]: type is unknown: Stun" skill_smash 'e[0]["type"] = "Stun"'
+for type in ExtraBasicAttack Dispel Summon; do fails_def "effects[0]: $type is not supported yet" skill_smash "e[0] = {'type': '$type'}"; done
+fails_def "Damage needs coefPercent" skill_smash 'del e[0]["coefPercent"]'
+fails_def "Damage does not use maxHpPercent" skill_smash 'e[0]["maxHpPercent"] = 10'
+fails_def "one of coefPercent and maxHpPercent" skill_heal 'e[0]["maxHpPercent"] = 10'
+fails_def "damageKind is unknown: Fire" skill_smash 'e[0]["damageKind"] = "Fire"'
+fails_def "damageKind" skill_smash 'e[0]["damageKind"] = "Dot"'
+fails_def "flatDamage" skill_smash 'e[0]["damageOptions"] = {"flatDamage": 10}'
+fails_def "durationTurns of Shield is not supported yet" passive_last_stand 'e[0]["durationTurns"] = 2'
+fails_def "durationTurns of StatMod is not supported yet" pet_freya_battle 'e[1]["durationTurns"] = 2'
+fails_def "StatMod needs statModifier" pet_freya_battle 'del e[1]["statModifier"]'
+fails_def "modifier kind of SkillDmg must be Flat" pet_freya_battle 'e[1]["statModifier"]["kind"] = "Percent"'
+fails_def "EnergyMod needs energyAmount" passive_kill_energy 'del e[0]["energyAmount"]'
+fails_def "statusId" skill_fireball 'del e[1]["statusId"]'
+fails_def "skill skill_smash: effects[0]: targetType of Damage cannot be Self" skill_smash 's["targetType"] = "Self"'
+fails_def "targetType Attacker is only for OnHitTaken" skill_smash 's["targetType"] = "Attacker"'
+fails_def "levelTable 1 has another coefPercent" skill_smash 's["levelTable"]["1"]["coefPercent"] = 131'
+fails_def "levelTable 1 has another maxHpPercent" passive_opening_shield 's["levelTable"]["1"]["maxHpPercent"] = 7'
+fails_def "levelTable 1 has another chance" passive_counter 's["levelTable"]["1"]["chance"] = 29'
+fails_def "coefPercent must be greater than 0" skill_smash 's["levelTable"]["2"] = {"coefPercent": -5}'
+fails_def "value of statModifier cannot be 0" pet_freya_battle 'e[1]["statModifier"]["value"] = 0'
+fails_def "one decimal place: 1.25" skill_smash 'e[0]["coefPercent"] = 1.25'
+fails_def "extraKey" skill_smash 's["extraKey"] = 1'
+fails_def "name" skill_smash 'del s["name"]'
+
+# 적지 않은 값은 기본값과 같다.
+change_skill skill_smash '
+for s in skills:
+    for key in ("chance", "maxTriggersPerTurn"):
+        if s[key] == {"chance": 100, "maxTriggersPerTurn": 1}[key]: del s[key]
+    for key in ("cooldownTurns", "levelTable", "vfxKey"): s.pop(key, None)
+    for e in s["effects"]:
+        for key in ("hits", "damageKind", "stacks", "durationTurns"): e.pop(key, None)'
+"$dotnet" "$cli" --seed 918273 --skills "$tmp/skills.json" --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 
 # 스탯
 stats_without() { python3 -c 'import json, sys; s = json.loads("{" + sys.argv[1] + "}"); del s["stats"][sys.argv[2]]; print(json.dumps(s)[1:-1])' "$stats" "$1"; }
@@ -340,13 +437,25 @@ fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@9
 fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@3@9
 battle "[$(enemy 0 Normal "$(all_stats 1 1 1)"),$(enemy 1)]"
 fails "--actions: action 2 cannot target: 1" --seed 1 --battle "$tmp/battle.json" --actions basic,basic@1
-fails_names() { # 오류에 있어야 할 id, 플레이어의 스킬 목록
-  battle "$one" "$(hero "$energy,\"skills\":[$2]")"
-  fails "--actions cannot name the skill: $1" --seed 1 --battle "$tmp/battle.json" --actions basic
+fails_names() { # 강타의 새 id
+  change_skill skill_smash "s['id'] = '$1'"
+  battle "$one" "$(hero "$energy,\"skills\":[$(own "$1" Run)]")"
+  fails "--actions cannot name the skill: $1" --seed 1 --skills "$tmp/skills.json" --battle "$tmp/battle.json" --actions basic
 }
-fails_names s "$(skill s 1 SingleEnemy Damage 100),$(skill s 2 SingleEnemy Damage 100)"
-fails_names basic "$(skill basic 1 SingleEnemy Damage 100)"
-fails_names a,b "$(skill a,b 1 SingleEnemy Damage 100)"
-fails_names a@b "$(skill a@b 1 SingleEnemy Damage 100)"
+fails_names basic
+fails_names a,b
+fails_names a@b
+fails "--actions: action 1 is unknown: passive_counter" --seed 1 --battle "$skill_battle" --actions passive_counter
+# 같은 스킬 둘은 자동전투로만 돌릴 수 있다.
+battle "$one" "$(hero "$energy,\"skills\":[$(own skill_smash Character),$(own skill_smash Run)]")"
+"$dotnet" "$cli" --seed 1 --battle "$tmp/battle.json" >"$tmp/out"
+grep -F "skill 0 1:skill_smash source=Run slot=1" "$tmp/out"
+fails "--actions cannot name the skill: skill_smash" --seed 1 --battle "$tmp/battle.json" --actions basic
+
+# 잘못된 입력의 결과를 모은다.
+wait
+for ((i = 0; i < cases; i++)); do cat "$tmp/case$i/result"; done >"$tmp/results"
+cat "$tmp/results"
+if [[ $(grep -c '^ok: ' "$tmp/results") -ne $cases ]]; then exit 1; fi
 
 "$dotnet" test Tools/Battle.sln --no-build

@@ -148,14 +148,5 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             AssertRejected(setup, "damage");
         }
-
-        [Test]
-        public void NegativeInitialShield_Throws()
-        {
-            var setup = Valid();
-            setup.Enemies[0].InitialShield = -1;
-
-            AssertRejected(setup, "initialShield");
-        }
     }
 }

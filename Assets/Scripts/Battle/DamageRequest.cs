@@ -37,19 +37,27 @@ namespace DungeonGO2.Battle
 
         internal void Validate()
         {
-            if (CoefPercent.Tenths <= 0 || CoefPercent.Tenths > 100000)
-            {
-                throw new ArgumentException("coefPercent must be greater than 0 and at most 10000");
-            }
-
-            if (IgnoreDefensePercent.Tenths < 0 || IgnoreDefensePercent.Tenths > 1000)
-            {
-                throw new ArgumentException("ignoreDefensePercent must be between 0 and 100");
-            }
-
+            CheckCoef(CoefPercent);
+            CheckIgnoreDefense(IgnoreDefensePercent);
             if (FlatDamage.HasValue && Kind != DamageKind.True) throw new ArgumentException("flatDamage is only for True damage");
             if (FlatDamage < 1) throw new ArgumentException("flatDamage must be 1 or more");
             if (Skill != null && !Attacker.Skills.Contains(Skill)) throw new ArgumentException("the skill does not belong to the attacker");
+        }
+
+        internal static void CheckCoef(StatNumber percent)
+        {
+            if (percent.Tenths <= 0 || percent.Tenths > 100000)
+            {
+                throw new ArgumentException("coefPercent must be greater than 0 and at most 10000");
+            }
+        }
+
+        internal static void CheckIgnoreDefense(StatNumber percent)
+        {
+            if (percent.Tenths < 0 || percent.Tenths > 1000)
+            {
+                throw new ArgumentException("ignoreDefensePercent must be between 0 and 100");
+            }
         }
     }
 }

@@ -19,14 +19,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return kit;
         }
 
-        private static string[] EventLines(string text)
-        {
-            return text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                .Where(line => !line.StartsWith("battle ", StringComparison.Ordinal)
-                    && !line.StartsWith("unit ", StringComparison.Ordinal))
-                .ToArray();
-        }
-
         [Test]
         public void SameSeed_GivesSameText()
         {
@@ -42,8 +34,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var second = Play(Sample(1));
 
             CollectionAssert.AreNotEqual(
-                EventLines(BattleLogText.Write(first.Battle.State)),
-                EventLines(BattleLogText.Write(second.Battle.State)));
+                first.Lines(),
+                second.Lines());
             Assert.AreEqual(97, first.Battle.State.Events.Select(e => e.Payload).OfType<DamageResult>().First().FinalDamage);
             Assert.AreEqual(100, second.Battle.State.Events.Select(e => e.Payload).OfType<DamageResult>().First().FinalDamage);
             Assert.AreEqual(366, first.Unit(0).CurrentHp);
@@ -210,7 +202,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(Result.Win, auto.Battle.State.Result);
             Assert.AreEqual(15, auto.Battle.State.Round);
-            Assert.AreEqual(249, auto.Unit(0).CurrentHp);
+            Assert.AreEqual(157, auto.Unit(0).CurrentHp);
             Assert.AreEqual(0, manual.PlayerChoices(Chooser.AutoBattle));
             Assert.AreEqual(WithoutChooserAndRule(auto), WithoutChooserAndRule(manual));
         }
@@ -223,14 +215,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase("ar-SA")]
         [TestCase("de-DE")]
         [TestCase("tr-TR")]
+        [TestCase("fa-IR")]
         public void Culture_DoesNotChangeText(string culture)
         {
-            var expected = BattleLogText.Write(Play(Sample(918273)).Battle.State);
+            var expected = BattleLogText.Write(Play(SkillBattle()).Battle.State);
             var previous = Thread.CurrentThread.CurrentCulture;
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo(culture);
-                var actual = BattleLogText.Write(Play(Sample(918273)).Battle.State);
+                var actual = BattleLogText.Write(Play(SkillBattle()).Battle.State);
 
                 Assert.AreEqual(expected, actual);
                 Assert.AreEqual(-1, actual.IndexOf('\r'));
@@ -269,24 +262,87 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 },
                 events.Select(e => e.Type + " " + (e.ActorId?.ToString() ?? "-") + " " + (e.TargetId?.ToString() ?? "-")));
             CollectionAssert.AreEqual(Enumerable.Range(1, events.Count), events.Select(e => e.Seq));
+            AssertLogRebuildsHpAndShield(kit);
+        }
 
+        private static IEnumerable<TestCaseData> DataBattles()
+        {
+            foreach (var name in new[] { "sample", "boss", "target", "stat", "damage", "skill" })
+            {
+                foreach (var seed in new[] { 918273, 1, 2, 3 }) yield return new TestCaseData(name + "-battle.json", seed);
+            }
+        }
+
+        [TestCaseSource(nameof(DataBattles))]
+        public void LogText_RebuildsHpAndShield(string file, int seed)
+        {
+            var setup = BattleDataFile.Battle(file);
+            setup.Seed = seed;
+
+            AssertLogRebuildsHpAndShield(Play(setup));
+        }
+
+        /// <summary>넘친 회복, 상한에 닿은 쉴드, 관통, 최대 HP 가 줄어 잘린 HP 까지 있는 판.</summary>
+        [Test]
+        public void LogText_RebuildsHpAndShield_ThroughEveryKindOfChange()
+        {
+            var player = Player(hp: 400, atk: 100, skills: new[]
+            {
+                Passive("shrink", SkillTrigger.OnTurnStart, TargetType.Self, new StatModEffect(StatType.Hp, ModifierKind.Percent, -10, 3)),
+                Passive("guard", SkillTrigger.OnTurnEnd, TargetType.Self, new ShieldEffect(maxHpPercent: 20)),
+                Passive("regen", SkillTrigger.OnTurnStart, TargetType.Self, new HealEffect(maxHpPercent: 30))
+            });
+            var kit = Play(Setup(player, Enemy(0, hp: 900, atk: 90, skills: Passive("pierce", SkillTrigger.OnTurnStart, TargetType.SingleEnemy, new DamageEffect(100, piercesShield: true)))));
+
+            Assert.IsTrue(kit.Lines(EventType.Healed).Any(line => line.Contains("amount=108 applied=0 ")));
+            Assert.AreEqual(3, kit.Lines(EventType.StatChanged).Length);
+            Assert.IsNotEmpty(kit.Lines(EventType.ShieldBroken));
+            AssertLogRebuildsHpAndShield(kit);
+        }
+
+        /// <summary>로그 글의 변화량만 더해 온 HP 와 쉴드가 줄마다 적힌 값과 같고, 끝에는 전투의 상태와 같다.</summary>
+        private static void AssertLogRebuildsHpAndShield(BattleTestKit kit)
+        {
             var hp = new Dictionary<string, int>();
+            var shield = new Dictionary<string, int>();
             foreach (var line in BattleLogText.Write(kit.Battle.State).Split('\n'))
             {
                 var words = line.Split(' ');
-                string Value(string key) => words.First(word => word.StartsWith(key + "=", StringComparison.Ordinal))
-                    .Substring(key.Length + 1);
-
-                if (words[0] == "unit") hp[words[1]] = int.Parse(Value("hp"));
-                else if (words.Length > 1 && words[1] == "Damaged")
+                int? Value(string key)
                 {
-                    hp[Value("target")] = Math.Max(0, hp[Value("target")] - int.Parse(Value("damage")));
+                    var word = words.FirstOrDefault(found => found.StartsWith(key + "=", StringComparison.Ordinal));
+                    return word == null ? (int?)null : Whole(word.Substring(key.Length + 1));
                 }
+
+                if (words[0] == "unit")
+                {
+                    hp[words[1]] = Value("hp").Value;
+                    shield[words[1]] = 0;
+                }
+
+                var target = words.FirstOrDefault(word => word.StartsWith("target=", StringComparison.Ordinal))?.Substring("target=".Length);
+                if (target == null) continue;
+
+                if (words[1] == "Damaged")
+                {
+                    shield[target] -= Value("absorbed") ?? 0;
+                    hp[target] = Math.Max(0, hp[target] - (Value("hpDamage") ?? Value("damage").Value));
+                }
+                else if (words[1] == "Healed") hp[target] += Value("applied").Value;
+                else if (words[1] == "ShieldChanged") shield[target] += Value("applied").Value;
+                // 최대 HP 가 줄면 HP 도 그 아래로 잘린다.
+                else if (words[1] == "StatChanged" && words.Contains("stat=Hp")) hp[target] = Math.Min(hp[target], Value("after").Value);
+
+                Assert.AreEqual(Value("hp") ?? hp[target], hp[target], line);
+                Assert.AreEqual(Value("shield") ?? shield[target], shield[target], line);
+                if (words[1] == "UnitDied") Assert.AreEqual(0, hp[target], line);
             }
 
-            CollectionAssert.AreEqual(
-                kit.Battle.State.Units.Select(unit => unit.CurrentHp),
-                kit.Battle.State.Units.Select(unit => hp[unit.UnitId.ToString()]));
+            foreach (var unit in kit.Battle.State.Units)
+            {
+                Assert.AreEqual(unit.CurrentHp, hp[unit.UnitId.ToString()]);
+                Assert.AreEqual(unit.Shield, shield[unit.UnitId.ToString()]);
+            }
         }
     }
 }

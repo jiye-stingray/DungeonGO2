@@ -51,10 +51,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = new BattleTestKit(Valid());
             var calls = 0;
-            kit.Rules.AfterResolve = (battle, actor) =>
+            kit.Rules.CanActOverride = unit =>
             {
                 calls++;
-                AssertRejected<InvalidOperationException>(kit, () => battle.Step());
+                AssertRejected<InvalidOperationException>(kit, () => kit.Battle.Step());
+                return true;
             };
 
             kit.Step();
@@ -173,7 +174,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void RuleException_StopsTheBattle()
         {
             var kit = new BattleTestKit(Valid());
-            kit.Rules.AfterResolve = (battle, actor) => throw new NotSupportedException();
+            kit.Rules.CanActOverride = unit => throw new NotSupportedException();
 
             Assert.Throws<NotSupportedException>(() => kit.Step());
 
@@ -191,11 +192,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 var log = kit.Log.ToArray();
 
                 kit.Kill(1);
-                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), null, targets);
+                Assert.IsEmpty(targets.NextHit());
 
                 Assert.AreEqual(0, kit.Unit(1).CurrentHp);
                 CollectionAssert.AreEqual(events, kit.EventTypes());
-                CollectionAssert.AreEqual(Sequence(log, "Resolve 0"), kit.Log);
+                CollectionAssert.AreEqual(log, kit.Log);
                 Assert.AreEqual(new BattleRandom(1).Range(0, 1000000), kit.Battle.Roll(0, 1000000));
             });
         }
@@ -211,11 +212,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 var log = kit.Log.ToArray();
 
                 kit.Kill(1);
-                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), null, targets);
+                Assert.IsEmpty(targets.NextHit());
 
                 Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
                 CollectionAssert.AreEqual(events, kit.EventTypes());
-                CollectionAssert.AreEqual(Sequence(log, "Resolve 0"), kit.Log);
+                CollectionAssert.AreEqual(log, kit.Log);
                 Assert.AreEqual(new BattleRandom(1).Range(0, 1000000), kit.Battle.Roll(0, 1000000));
             });
         }

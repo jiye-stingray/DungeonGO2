@@ -135,7 +135,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = new BattleTestKit(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0)));
             var seen = new List<int?>();
-            kit.Rules.AfterResolve = (battle, actor) => seen.Add(actor.Energy);
+            kit.On(TriggerType.HitTaken, 1, () => seen.Add(kit.Unit(0).Energy));
             kit.On(TriggerType.AfterAction, 0, () => seen.Add(kit.Unit(0).Energy));
 
             kit.Step();
@@ -164,7 +164,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             CollectionAssert.AreEqual(new[] { "0>0 1 1" }, Changes(kit));
-            Assert.AreEqual(1, kit.Count("Resolve 0"));
+            Assert.AreEqual(1, kit.Count("AfterAction 0"));
             Assert.AreEqual(1, kit.Battle.State.Events.Count(e => e.Type == EventType.Damaged));
         }
 
@@ -200,7 +200,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = new BattleTestKit(Setup(Player(),
                 Enemy(0, spd: 20, unitType: UnitType.Boss, energy: E(3, 0, 0, 1)), Enemy(1)));
-            kit.Rules.AfterResolve = (battle, actor) => kit.Kill(1);
+            kit.On(TriggerType.HitTaken, 0, () => kit.Kill(1));
 
             kit.Step();
 
@@ -213,7 +213,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void PlayerKilledDuringOwnAction_DoesNotCharge()
         {
             var kit = new BattleTestKit(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0)));
-            kit.Rules.AfterResolve = (battle, actor) => kit.Kill(0);
+            kit.On(TriggerType.HitTaken, 1, () => kit.Kill(0));
 
             Assert.AreEqual(StepResult.Ended, kit.Step());
 

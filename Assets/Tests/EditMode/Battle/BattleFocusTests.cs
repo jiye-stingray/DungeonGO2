@@ -318,7 +318,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void TapAfterAnException_IsRejected()
         {
             var kit = Three();
-            kit.Rules.AfterResolve = (battle, actor) => throw new NotSupportedException();
+            kit.Rules.OnFilterTargets = (battle, actor) => throw new NotSupportedException();
             kit.Battle.SubmitAction(ActionType.BasicAttack);
             Assert.Throws<NotSupportedException>(() => kit.Step());
 

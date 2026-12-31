@@ -1,6 +1,10 @@
 battle seed=918273 maxRounds=50
-unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1 skills=0:skill_smash,1:skill_fireball,2:skill_cleave
-unit 1 Enemy Boss mon_slime_king slot=0 hp=600 atk=50 spd=9 energy=0/3 gainPerTurn=0 gainPerBasicAttack=1 skills=3:skill_king_slam
+unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1
+skill 0 0:skill_smash source=Character slot=0 locked=True
+skill 0 1:skill_fireball source=Weapon slot=1 locked=True
+skill 0 2:skill_cleave source=Run slot=2
+unit 1 Enemy Boss mon_slime_king slot=0 hp=600 atk=50 spd=9 energy=0/3 gainPerTurn=0 gainPerBasicAttack=1
+skill 1 3:skill_king_slam source=Monster
 unit 2 Enemy Normal mon_slime_01 slot=1 hp=300 atk=40 spd=8
 unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
 1 FocusChanged from=- to=1 reason=Default

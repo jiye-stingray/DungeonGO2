@@ -98,16 +98,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void ReflectKillsActingMonster_CallsAfterActionButNotTurnEnd()
         {
             var kit = new BattleTestKit(Setup(Player(), Enemy(0, spd: 20), Enemy(1)));
-            kit.Rules.AfterResolve = (battle, actor) =>
-            {
-                if (actor.UnitId == 1) kit.Kill(1);
-            };
+            kit.On(TriggerType.HitTaken, 0, () => kit.Kill(1));
 
             kit.Step(2);
 
             CollectionAssert.AreEqual(
                 Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "FilterTargets 1",
-                    "BeforeAction 1", "Resolve 1", "UnitDied 1", "AfterAction 1", Turn(0)),
+                    "BeforeAction 1", "UnitDied 1", "AfterAction 1", Turn(0)),
                 kit.Log);
         }
 
@@ -150,7 +147,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             CollectionAssert.AreEqual(
                 Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "FilterTargets 0",
-                    "BeforeAction 0", "UnitDied 1", "FilterTargets 0", "Resolve 0", "AfterAction 0", "TurnEnd 0"),
+                    "BeforeAction 0", "UnitDied 1", "FilterTargets 0", "AfterAction 0", "TurnEnd 0"),
                 kit.Log);
             CollectionAssert.AreEqual(
                 new[]

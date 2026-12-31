@@ -11,9 +11,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
     public class BattleTargetingTests
     {
         /// <summary>자동전투에서 코스트 cost 인 type 스킬을 바로 쓰는 플레이어. type 이 없으면 일반 공격이다.</summary>
-        private static BattleTestKit Kit(TargetType? type, int[] hps, int cost = 1, int variance = 0, int seed = 1)
+        private static BattleTestKit Kit(TargetType? type, int[] hps, int cost = 1, int variance = 0, int seed = 1, int hits = 1)
         {
-            var skills = type == null ? new SkillDef[0] : new[] { Skill(cost, type.Value) };
+            var skills = type == null ? new SkillDef[0] : new[] { Skill(cost, type.Value, hits: hits) };
             var player = Player(atk: 100, energy: new EnergySetup(3, cost, 0, 0), skills: skills);
             var setup = Setup(player, hps.Select((hp, slot) => Enemy(slot, hp: hp)).ToArray());
             setup.Seed = seed;
@@ -198,7 +198,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             AssertResolved(kit.Resolved()[0], new[] { 1 }, new int[0]);
-            Assert.AreEqual(1, kit.Count("Resolve 0"));
+            Assert.AreEqual(1, kit.Count("AfterAction 0"));
             CollectionAssert.AreEqual(new[] { 1 }, Hit(kit));
             StringAssert.Contains("requested=1 resolved=-\n", BattleLogText.Write(kit.Battle.State));
         }
@@ -252,7 +252,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var kit = Kit(TargetType.RandomEnemy, new[] { 1000 }, cost: 2);
             var next = -1;
             kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
-            kit.Rules.AfterResolve = (battle, actor) => next = battle.Roll(0, 1000000);
+            kit.On(TriggerType.AfterAction, 0, () => next = kit.Battle.Roll(0, 1000000));
 
             Assert.AreEqual(StepResult.Ended, kit.Step());
 
@@ -300,8 +300,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(TargetType.LowestHpEnemy, "300,250,260", 4, "2,2,2,3")]
         public void Hits_FollowTheType(TargetType type, string hps, int hits, string order)
         {
-            var kit = Kit(type, Numbers(hps));
-            kit.Rules.Hits = hits;
+            var kit = Kit(type, Numbers(hps), hits: hits);
 
             kit.Step();
 
@@ -312,10 +311,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(100, "3,2,1", 12)]
         public void RandomHits_DrawEveryTime(int hp, string order, int draws)
         {
-            var kit = Kit(TargetType.RandomEnemy, new[] { hp, hp, hp });
-            kit.Rules.Hits = 6;
+            var kit = Kit(TargetType.RandomEnemy, new[] { hp, hp, hp }, hits: 6);
             var next = -1;
-            kit.Rules.AfterResolve = (battle, actor) => next = battle.Roll(0, 1000000);
+            kit.On(TriggerType.AfterAction, 0, () => next = kit.Battle.Roll(0, 1000000));
 
             kit.Step();
 
@@ -326,9 +324,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void AllEnemies_KeepsItsListBetweenHits()
         {
-            var kit = Kit(TargetType.AllEnemies, new[] { 100, 1000, 1000 });
+            var kit = Kit(TargetType.AllEnemies, new[] { 100, 1000, 1000 }, hits: 2);
             kit.Rules.Filter = Only(1);
-            kit.Rules.Hits = 2;
 
             kit.Step();
 
@@ -373,7 +370,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var kit = Kit(TargetType.AllEnemies, new[] { 100, 300, 300 });
             kit.On(TriggerType.UnitDied, 1, () => kit.Kill(2));
             var next = -1;
-            kit.Rules.AfterResolve = (battle, actor) => next = battle.Roll(0, 1000000);
+            kit.On(TriggerType.AfterAction, 0, () => next = kit.Battle.Roll(0, 1000000));
 
             kit.Step();
 
@@ -546,9 +543,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(TargetType.RandomEnemy)]
         public void EveryHit_GoesThroughTheFilter(TargetType type)
         {
-            var kit = Kit(type, new[] { 1000, 100, 500 });
+            var kit = Kit(type, new[] { 1000, 100, 500 }, hits: 3);
             kit.Rules.Filter = Only(3);
-            kit.Rules.Hits = 3;
 
             kit.Step();
 
@@ -558,8 +554,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Filter_CannotChangeTheBattleWheneverCalled()
         {
-            var kit = Kit(TargetType.LowestHpEnemy, new[] { 1000, 1000 });
-            kit.Rules.Hits = 2;
+            var kit = Kit(TargetType.LowestHpEnemy, new[] { 1000, 1000 }, hits: 2);
             TargetSelection self = null;
             kit.On(TriggerType.TurnStart, 0, () => self = kit.Battle.SelectTargets(kit.Unit(0), TargetType.Self));
             var calls = 0;

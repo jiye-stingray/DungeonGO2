@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DungeonGO2.Battle;
 
-/// <summary>설정과 전투 JSON 을 읽어 전투를 만든다. 잘못된 값은 ArgumentException 이다.</summary>
+/// <summary>설정, 스킬, 전투 JSON 을 읽어 전투를 만든다. 잘못된 값은 ArgumentException 이다.</summary>
 internal static class BattleFiles
 {
     private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
@@ -21,9 +21,10 @@ internal static class BattleFiles
         Converters = { new StatNumberConverter() }
     };
 
-    public static BattleSimulation Load(string configPath, string battlePath, int seed)
+    public static BattleSimulation Load(string configPath, string skillsPath, string battlePath, int seed)
     {
         var config = Read<ConfigFile>(configPath);
+        var skills = SkillFiles.Load(skillsPath);
         var battle = Read<SetupFile>(battlePath);
         var setup = new BattleSetup
         {
@@ -32,8 +33,9 @@ internal static class BattleFiles
             Speed = battle.Speed,
             AutoBattle = true,
             AutoBattlePolicy = ToPolicy(config.AutoBattlePolicy),
-            Player = ToUnit(battle.Player),
-            Enemies = battle.Enemies?.Select(ToEnemy).ToList(),
+            Player = ToUnit(battle.Player, skills),
+            Enemies = battle.Enemies?.Select(enemy => ToEnemy(enemy, skills)).ToList(),
+            Companions = battle.Companions?.Select(companion => ToCompanion(companion, skills)).ToList(),
             Config = new BattleConfig
             {
                 MaxEnemies = config.MaxEnemies,
@@ -47,7 +49,7 @@ internal static class BattleFiles
         return new BattleSimulation(setup, new TemporaryBattleRules());
     }
 
-    private static T Read<T>(string path) where T : class
+    internal static T Read<T>(string path) where T : class
     {
         try
         {
@@ -67,7 +69,7 @@ internal static class BattleFiles
             policy.HealThresholdPercent, policy.PreferAoeWhenEnemies);
     }
 
-    private static UnitSetup ToUnit(UnitFile unit)
+    private static UnitSetup ToUnit(UnitFile unit, Dictionary<string, SkillDef> skills)
     {
         if (unit == null) return null;
 
@@ -77,8 +79,7 @@ internal static class BattleFiles
             BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => value)),
             Modifiers = unit.Modifiers?.Select(ToModifier).ToList(),
             InitialEnergy = unit.InitialEnergy,
-            InitialShield = unit.InitialShield,
-            Skills = unit.Skills?.Select(ToSkill).ToList()
+            Skills = unit.Skills?.Select(skill => ToSkill(skill, skills)).ToList()
         };
     }
 
@@ -108,22 +109,36 @@ internal static class BattleFiles
             new StatSource(Named<StatSourceKind>("modifier source", modifier.Source), modifier.SourceId));
     }
 
-    private static SkillDef ToSkill(SkillFile skill)
+    private static SkillSetup ToSkill(OwnedSkillFile skill, Dictionary<string, SkillDef> skills)
     {
-        return skill == null ? null : new SkillDef(skill.Id, skill.Cost,
-            Named<TargetType>("targetType", skill.TargetType), Named<EffectType>("effect", skill.Effect), skill.CoefPercent);
+        return skill == null ? null : new SkillSetup(Find(skill.Id, skills), Named<SkillSource>("skill source", skill.Source));
+    }
+
+    private static CompanionSetup ToCompanion(CompanionFile companion, Dictionary<string, SkillDef> skills)
+    {
+        return companion == null ? null : new CompanionSetup
+        {
+            Slot = companion.Slot,
+            PetId = companion.PetId,
+            Skills = companion.Skills?.Select(id => Find(id, skills)).ToList()
+        };
+    }
+
+    private static SkillDef Find(string id, Dictionary<string, SkillDef> skills)
+    {
+        return id != null && skills.TryGetValue(id, out var skill) ? skill : throw new ArgumentException("skills has an unknown skill: " + id);
     }
 
     /// <summary>적힌 이름 하나와 정확히 같은 값만 받는다. 숫자나 쉼표로 이은 이름은 거절한다.</summary>
-    private static T Named<T>(string field, string name) where T : struct, Enum
+    internal static T Named<T>(string field, string name) where T : struct, Enum
     {
         if (!Enum.GetNames<T>().Contains(name)) throw new ArgumentException(field + " is unknown: " + name);
         return Enum.Parse<T>(name);
     }
 
-    private static UnitSetup ToEnemy(EnemyFile enemy)
+    private static UnitSetup ToEnemy(EnemyFile enemy, Dictionary<string, SkillDef> skills)
     {
-        var unit = ToUnit(enemy);
+        var unit = ToUnit(enemy, skills);
         if (unit == null) return null;
 
         unit.UnitType = Named<UnitType>("unitType", enemy.UnitType);
@@ -187,6 +202,7 @@ internal static class BattleFiles
         public required int Speed { get; set; }
         public required UnitFile Player { get; set; }
         public required List<EnemyFile> Enemies { get; set; }
+        public List<CompanionFile> Companions { get; set; } = new List<CompanionFile>();
     }
 
     private class UnitFile
@@ -195,8 +211,7 @@ internal static class BattleFiles
         public required Dictionary<string, StatNumber> Stats { get; set; }
         public List<ModifierFile> Modifiers { get; set; } = new List<ModifierFile>();
         public int? InitialEnergy { get; set; }
-        public int InitialShield { get; set; }
-        public List<SkillFile> Skills { get; set; } = new List<SkillFile>();
+        public List<OwnedSkillFile> Skills { get; set; } = new List<OwnedSkillFile>();
     }
 
     private sealed class EnemyFile : UnitFile
@@ -214,12 +229,16 @@ internal static class BattleFiles
         public required int SourceId { get; set; }
     }
 
-    private sealed class SkillFile
+    private sealed class OwnedSkillFile
     {
         public required string Id { get; set; }
-        public required int Cost { get; set; }
-        public required string TargetType { get; set; }
-        public required string Effect { get; set; }
-        public required int CoefPercent { get; set; }
+        public required string Source { get; set; }
+    }
+
+    private sealed class CompanionFile
+    {
+        public required int Slot { get; set; }
+        public required string PetId { get; set; }
+        public required List<string> Skills { get; set; }
     }
 }

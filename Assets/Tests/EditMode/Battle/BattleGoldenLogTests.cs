@@ -6,7 +6,7 @@ using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
 
 namespace DungeonGO2.Tests.EditMode.Battle
 {
-    /// <summary>표본 전투의 값은 Assets/Data/Battle 의 JSON 과 같아야 한다.</summary>
+    /// <summary>데이터 파일의 판을 같은 입력으로 돌리면 규칙만 보고 따로 짠 계산기의 로그와 같다.</summary>
     public class BattleGoldenLogTests
     {
         [Test]
@@ -22,7 +22,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(EndReason.EnemiesDefeated, state.EndReason);
             Assert.AreEqual(10, state.Round);
-            Assert.AreEqual(636, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(577, kit.Unit(0).CurrentHp);
         }
 
         [Test]
@@ -85,7 +85,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(Result.Win, kit.Battle.State.Result);
             Assert.AreEqual(9, kit.Battle.State.Round);
-            Assert.AreEqual(905, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(924, kit.Unit(0).CurrentHp);
         }
 
         [Test]
@@ -99,10 +99,42 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             var state = kit.Battle.State;
             Assert.AreEqual(Result.Win, state.Result);
-            Assert.AreEqual(13, state.Round);
-            Assert.AreEqual(625, kit.Unit(0).CurrentHp);
-            Assert.AreEqual(191, state.Events.Count);
+            Assert.AreEqual(12, state.Round);
+            Assert.AreEqual(573, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(182, state.Events.Count);
             foreach (var type in new[] { EventType.Miss, EventType.ShieldBroken }) Assert.IsTrue(state.Events.Any(e => e.Type == type), type.ToString());
+        }
+
+        [Test]
+        public void SkillBattle_WithActions_MatchesGoldenLog()
+        {
+            // 3 탭 일반, 화염구, 회복, 일반 넷. 스킬 번호는 출처 순서다.
+            var kit = PlayTaps(SkillBattle(), (new[] { 3 }, null), (new int[0], 2), (new int[0], 5),
+                (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null));
+
+            Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273-skill-actions.txt")),
+                BattleLogText.Write(kit.Battle.State));
+
+            var state = kit.Battle.State;
+            Assert.AreEqual(Result.Win, state.Result);
+            Assert.AreEqual(10, state.Round);
+            Assert.AreEqual(283, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(249, state.Events.Count);
+            Assert.AreEqual(45, kit.Unit(0).Stats[StatType.SkillDmg].Whole);
+            var fired = state.Events.Select(e => e.Payload).OfType<PassiveTriggeredPayload>().GroupBy(passive => passive.Trigger)
+                .OrderBy(group => group.Key).Select(group => group.Key + " " + group.Count());
+            CollectionAssert.AreEqual(new[] { "OnHitTaken 5", "OnKill 1", "OnHpBelow 1", "OnEveryNRounds 4" }, fired);
+        }
+
+        [Test]
+        public void SkillBattle_Auto_Wins()
+        {
+            var kit = new BattleTestKit(SkillBattle());
+            while (kit.Step() != StepResult.Ended) { }
+
+            Assert.AreEqual(Result.Win, kit.Battle.State.Result);
+            Assert.AreEqual(8, kit.Battle.State.Round);
+            Assert.AreEqual(384, kit.Unit(0).CurrentHp);
         }
 
         [Test]

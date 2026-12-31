@@ -1,5 +1,5 @@
 battle seed=918273 maxRounds=50
-unit 0 Ally Player player slot=0 hp=1200 atk=195 spd=7 energy=2/4 gainPerTurn=0 gainPerBasicAttack=2 skills=0:skill_smash,1:skill_fireball,2:skill_cleave
+unit 0 Ally Player player slot=0 hp=1200 atk=195 spd=7 energy=2/4 gainPerTurn=0 gainPerBasicAttack=2
 stat 0 Hp final=1200 base=1000 flat=Equipment:200
 stat 0 Atk final=195 base=100 flat=Equipment:30,Pet:20 percent=Equipment:10,Run:20
 stat 0 Def final=56 base=50 percent=Equipment:12.5
@@ -8,7 +8,11 @@ stat 0 CritRate final=25.5 base=5 flat=Equipment:12.5,Pet:8
 stat 0 Dodge final=60 base=5 flat=Equipment:70 clamped=True
 stat 0 EnergyMax final=4 base=3 flat=Talent:1
 stat 0 EnergyGainPerBasic final=2 base=1 flat=Talent:1
-unit 1 Enemy Boss mon_slime_king slot=0 hp=1000 atk=60 spd=9 energy=0/3 gainPerTurn=0 gainPerBasicAttack=1 skills=3:skill_king_slam
+skill 0 0:skill_smash source=Character slot=0 locked=True
+skill 0 1:skill_fireball source=Weapon slot=1 locked=True
+skill 0 2:skill_cleave source=Run slot=2
+unit 1 Enemy Boss mon_slime_king slot=0 hp=1000 atk=60 spd=9 energy=0/3 gainPerTurn=0 gainPerBasicAttack=1
+skill 1 3:skill_king_slam source=Monster
 unit 2 Enemy Normal mon_slime_01 slot=1 hp=400 atk=45 spd=8
 unit 3 Enemy Normal mon_slime_01 slot=2 hp=400 atk=45 spd=7
 1 FocusChanged from=- to=1 reason=Default
