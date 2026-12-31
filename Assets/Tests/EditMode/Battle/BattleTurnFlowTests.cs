@@ -1,3 +1,4 @@
+using System.Linq;
 using DungeonGO2.Battle;
 using NUnit.Framework;
 using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
@@ -9,7 +10,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void BattleStart_SeesFreshUnitsAndNoEvents()
         {
-            var kit = new BattleTestKit(Setup(Player(hp: 100, energy: 2), Enemy(0, hp: 30)));
+            var kit = new BattleTestKit(Setup(Player(hp: 100, energy: new EnergyConfig(3, 2, 0, 1)), Enemy(0, hp: 30)));
             var seen = 0;
             kit.Battle.Subscribe(TriggerType.BattleStart, (t, u, s) =>
             {
@@ -29,37 +30,39 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void GainEnergy_IsCalledOnlyForUnitsWithEnergy()
+        public void TurnStartGain_OnlyForUnitsWithEnergy()
         {
-            var kit = new BattleTestKit(Setup(Player(energy: 2), Enemy(0)));
+            var kit = new BattleTestKit(Setup(Player(energy: new EnergyConfig(3, 0, 1, 0)), Enemy(0)));
 
             kit.Step(2);
 
-            CollectionAssert.AreEqual(Sequence("BattleStart", "RoundStart", Turn(0, true), Turn(1)), kit.Log);
+            CollectionAssert.AreEqual(Sequence("BattleStart", "RoundStart", Turn(0), Turn(1)), kit.Log);
+            var changed = kit.Battle.State.Events.Single(e => e.Type == EventType.EnergyChanged);
+            Assert.AreEqual(0, changed.TargetId);
         }
 
         [Test]
         public void Rounds_CallTriggersAndRulesInOrder()
         {
-            var kit = new BattleTestKit(Setup(Player(energy: 0), Enemy(0, energy: 0)));
+            var kit = new BattleTestKit(Setup(Player(), Enemy(0)));
 
             kit.Step(3);
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", Turn(0, true), Turn(1, true), "RoundEnd", "RoundStart", Turn(0, true)),
+                Sequence("BattleStart", "RoundStart", Turn(0), Turn(1), "RoundEnd", "RoundStart", Turn(0)),
                 kit.Log);
         }
 
         [Test]
-        public void CannotAct_GoesFromEnergyToTurnEnd()
+        public void CannotAct_GoesStraightToTurnEnd()
         {
-            var kit = new BattleTestKit(Setup(Player(), Enemy(0, spd: 20, energy: 0)));
+            var kit = new BattleTestKit(Setup(Player(), Enemy(0, spd: 20)));
             kit.Rules.CanActOverride = unit => unit.UnitId != 1;
 
             kit.Step();
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 1", "GainEnergy 1", "CanAct 1", "TurnEnd 1"),
+                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "TurnEnd 1"),
                 kit.Log);
             CollectionAssert.AreEqual(new[] { EventType.RoundStarted, EventType.TurnStarted }, kit.EventTypes());
         }
@@ -67,7 +70,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void DeathAtTurnStart_GoesToNextUnit()
         {
-            var kit = new BattleTestKit(Setup(Player(), Enemy(0, spd: 20, energy: 0), Enemy(1)));
+            var kit = new BattleTestKit(Setup(Player(), Enemy(0, spd: 20), Enemy(1)));
             kit.On(TriggerType.TurnStart, 1, () => kit.Kill(1));
 
             kit.Step(2);
@@ -80,7 +83,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void DeathAtTurnStartOfLastInQueue_GoesToRoundEnd()
         {
-            var kit = new BattleTestKit(Setup(Player(), Enemy(0, spd: 1, energy: 0), Enemy(1)));
+            var kit = new BattleTestKit(Setup(Player(), Enemy(0, spd: 1), Enemy(1)));
             kit.On(TriggerType.TurnStart, 1, () => kit.Kill(1));
 
             kit.Step(4);
@@ -103,7 +106,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step(2);
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "ChooseAction 1", "SelectTargets 1",
+                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "SelectTargets 1",
                     "BeforeAction 1", "Resolve 1", "UnitDied 1", "AfterAction 1", Turn(0)),
                 kit.Log);
         }
@@ -117,7 +120,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step(2);
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "ChooseAction 1", "SelectTargets 1",
+                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "SelectTargets 1",
                     "BeforeAction 1", "UnitDied 1", "AfterAction 1", Turn(0)),
                 kit.Log);
         }
@@ -132,7 +135,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(Result.Lose, kit.Battle.State.Result);
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "ChooseAction 0", "SelectTargets 0",
+                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "SelectTargets 0",
                     "BeforeAction 0", "UnitDied 0", "BattleEnd"),
                 kit.Log);
         }
@@ -146,7 +149,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "ChooseAction 0", "SelectTargets 0",
+                Sequence("BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "SelectTargets 0",
                     "BeforeAction 0", "UnitDied 1", "Resolve 0", "AfterAction 0", "TurnEnd 0"),
                 kit.Log);
             CollectionAssert.AreEqual(

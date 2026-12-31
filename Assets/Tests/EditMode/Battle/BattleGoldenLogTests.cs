@@ -12,17 +12,37 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void SampleBattle_MatchesGoldenLog()
         {
-            var kit = new BattleTestKit(Sample(918273), 5);
+            var setup = Sample(918273);
+            setup.Player = SamplePlayer();
+            var kit = new BattleTestKit(setup, 5);
             while (kit.Step() != StepResult.Ended) { }
 
-            Assert.AreEqual(File.ReadAllText(FindGoldenLog()), BattleLogText.Write(kit.Battle.State));
+            Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273.txt")), BattleLogText.Write(kit.Battle.State));
 
             var state = kit.Battle.State;
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, ((RoundStartedPayload)state.Events.First().Payload).Queue);
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(EndReason.EnemiesDefeated, state.EndReason);
-            Assert.AreEqual(10, state.Round);
-            Assert.AreEqual(282, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(9, state.Round);
+            Assert.AreEqual(402, kit.Unit(0).CurrentHp);
+        }
+
+        [Test]
+        public void BossBattle_WithActions_MatchesGoldenLog()
+        {
+            // 일반, 베기, 일반, 일반, 일반, 베기
+            var kit = PlayManual(BossBattle(), null, 2, null, null, null, 2);
+
+            Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273-boss-actions.txt")),
+                BattleLogText.Write(kit.Battle.State));
+
+            var state = kit.Battle.State;
+            Assert.AreEqual(Result.Win, state.Result);
+            Assert.AreEqual(8, state.Round);
+            Assert.AreEqual(182, kit.Unit(0).CurrentHp);
+            CollectionAssert.AreEqual(
+                Enumerable.Repeat(Chooser.Manual, 6).Concat(Enumerable.Repeat(Chooser.AutoBattle, 2)),
+                kit.PlayerChoices().Select(choice => choice.ChosenBy.Value));
         }
 
         [Test]
@@ -38,18 +58,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(7, kit.Battle.State.Round);
         }
 
-        private static string FindGoldenLog()
+        private static string FindGoldenLog(string name)
         {
             for (var folder = new DirectoryInfo(Directory.GetCurrentDirectory()); folder != null; folder = folder.Parent)
             {
-                var candidate = Path.Combine(folder.FullName, "Assets", "Tests", "EditMode", "Battle", "Golden", "seed-918273.txt");
+                var candidate = Path.Combine(folder.FullName, "Assets", "Tests", "EditMode", "Battle", "Golden", name);
                 if (File.Exists(candidate))
                 {
                     return candidate;
                 }
             }
 
-            throw new FileNotFoundException("seed-918273.txt");
+            throw new FileNotFoundException(name);
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq;
 using DungeonGO2.Battle;
 using NUnit.Framework;
 using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
@@ -12,8 +13,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             setup.AutoBattle = false;
             return new BattleTestKit(setup);
         }
-
-        private static int Count(BattleTestKit kit, string entry) => kit.Log.FindAll(line => line == entry).Count;
 
         private static string PlayToEnd(BattleSetup setup)
         {
@@ -53,16 +52,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.IsTrue(kit.Battle.SetAutoBattle(true));
             Assert.AreEqual(StepResult.Advanced, kit.Step());
-            Assert.AreEqual(1, Count(kit, "ChooseAction 0"));
-            Assert.AreEqual(1, Count(kit, "TurnStart 0"));
+            Assert.AreEqual(1, kit.PlayerChoices(Chooser.AutoBattle));
+            Assert.AreEqual(1, kit.Count("TurnStart 0"));
 
             Assert.AreEqual(StepResult.Advanced, kit.Step());
-            Assert.AreEqual(1, Count(kit, "TurnEnd 1"));
+            Assert.AreEqual(1, kit.Count("TurnEnd 1"));
             Assert.IsTrue(kit.Battle.SetAutoBattle(false));
 
             Assert.AreEqual(StepResult.WaitingForInput, kit.Step());
-            Assert.AreEqual(2, Count(kit, "TurnStart 0"));
-            Assert.AreEqual(1, Count(kit, "ChooseAction 0"));
+            Assert.AreEqual(2, kit.Count("TurnStart 0"));
+            Assert.AreEqual(1, kit.PlayerChoices(Chooser.AutoBattle));
         }
 
         [Test]
@@ -96,7 +95,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void AutoBattle_IsOffByDefault()
         {
-            var setup = new BattleSetup { Player = Player(), Config = Config() };
+            var setup = new BattleSetup { Player = Player(), Config = Config(), AutoBattlePolicy = Policy() };
             setup.Enemies.Add(Enemy(0));
             var kit = new BattleTestKit(setup);
 
@@ -114,8 +113,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Battle.SetAutoBattle(true);
             kit.Step();
 
-            Assert.AreEqual(0, Count(kit, "ChooseAction 0"));
-            Assert.AreEqual(1, Count(kit, "Resolve 0"));
+            Assert.AreEqual(1, kit.PlayerChoices(Chooser.Manual));
+            Assert.AreEqual(1, kit.Count("Resolve 0"));
             CollectionAssert.AreEqual(
                 new[] { EventType.RoundStarted, EventType.TurnStarted, EventType.ActionChosen, EventType.Damaged },
                 kit.EventTypes());
@@ -151,7 +150,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(events, kit.Battle.State.Events.Count);
 
             kit.Step();
-            Assert.AreEqual(1, Count(kit, "Resolve 0"));
+            Assert.AreEqual(1, kit.Count("Resolve 0"));
 
             kit.Step();
             Assert.AreEqual(StepResult.WaitingForInput, kit.Step());

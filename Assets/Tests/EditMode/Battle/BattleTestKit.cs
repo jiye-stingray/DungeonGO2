@@ -19,13 +19,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         public Func<BattleUnit, bool> CanActOverride;
+        public Action<BattleSimulation, BattleUnit> OnSelectTargets;
         public Action<BattleSimulation, BattleUnit> AfterResolve;
-
-        public void GainEnergy(BattleSimulation battle, BattleUnit unit)
-        {
-            _log.Add("GainEnergy " + unit.UnitId);
-            _base.GainEnergy(battle, unit);
-        }
+        /// <summary>주면 패턴이 있다고 답한다. 돌려준 null 은 일반 공격이다.</summary>
+        public Func<BattleUnit, SkillInstance> Pattern;
+        /// <summary>판정이 아무 피해도 주지 않는다.</summary>
+        public bool Miss;
 
         public bool CanAct(BattleSimulation battle, BattleUnit unit)
         {
@@ -33,22 +32,24 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return CanActOverride?.Invoke(unit) ?? _base.CanAct(battle, unit);
         }
 
-        public ActionType ChooseAction(BattleSimulation battle, BattleUnit unit)
+        public bool TryGetPattern(BattleSimulation battle, BattleUnit unit, out SkillInstance skill)
         {
-            _log.Add("ChooseAction " + unit.UnitId);
-            return _base.ChooseAction(battle, unit);
+            _log.Add("TryGetPattern " + unit.UnitId);
+            skill = Pattern?.Invoke(unit);
+            return Pattern != null;
         }
 
-        public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, ActionType action)
+        public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, SkillInstance skill)
         {
             _log.Add("SelectTargets " + actor.UnitId);
-            return _base.SelectTargets(battle, actor, action);
+            OnSelectTargets?.Invoke(battle, actor);
+            return _base.SelectTargets(battle, actor, skill);
         }
 
-        public void ResolveAction(BattleSimulation battle, BattleUnit actor, ActionType action, IReadOnlyList<BattleUnit> targets)
+        public void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, IReadOnlyList<BattleUnit> targets)
         {
             _log.Add("Resolve " + actor.UnitId);
-            _base.ResolveAction(battle, actor, action, targets);
+            if (!Miss) _base.ResolveAction(battle, actor, skill, targets);
             AfterResolve?.Invoke(battle, actor);
         }
     }
@@ -99,21 +100,53 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         public EventType[] EventTypes() => Battle.State.Events.Select(e => e.Type).ToArray();
 
-        public static UnitSetup Player(int hp = 1000, int atk = 1, int spd = 10, int? energy = null)
+        /// <summary>순서 기록에서 그 줄이 나온 횟수.</summary>
+        public int Count(string entry) => Log.Count(line => line == entry);
+
+        /// <summary>유닛이 고른 행동을 순서대로.</summary>
+        public ActionChosenPayload[] Choices(int unitId)
         {
-            return new UnitSetup { SourceId = "player", Stats = new StatBlock { Hp = hp, Atk = atk, Spd = spd }, Energy = energy };
+            return Battle.State.Events
+                .Where(e => e.ActorId == unitId)
+                .Select(e => e.Payload)
+                .OfType<ActionChosenPayload>()
+                .ToArray();
         }
 
-        public static UnitSetup Enemy(int slot, int hp = 1000, int atk = 1, int spd = 5, int? energy = null)
+        public ActionChosenPayload[] PlayerChoices() => Choices(0);
+
+        public int PlayerChoices(Chooser chooser) => PlayerChoices().Count(choice => choice.ChosenBy == chooser);
+
+        /// <summary>energy 를 주지 않으면 상한과 충전이 0 이라 에너지가 바뀌지 않는다.</summary>
+        public static UnitSetup Player(int hp = 1000, int atk = 1, int spd = 10, EnergyConfig energy = null, params SkillDef[] skills)
+        {
+            return new UnitSetup
+            {
+                SourceId = "player",
+                Stats = new StatBlock { Hp = hp, Atk = atk, Spd = spd },
+                EnergyConfig = energy ?? new EnergyConfig(0, 0, 0, 0),
+                Skills = skills.ToList()
+            };
+        }
+
+        public static UnitSetup Enemy(int slot, int hp = 1000, int atk = 1, int spd = 5,
+            UnitType unitType = UnitType.Normal, EnergyConfig energy = null, params SkillDef[] skills)
         {
             return new UnitSetup
             {
                 SourceId = "mon_slime_01",
-                UnitType = UnitType.Normal,
+                UnitType = unitType,
                 SlotIndex = slot,
                 Stats = new StatBlock { Hp = hp, Atk = atk, Spd = spd },
-                Energy = energy
+                EnergyConfig = energy,
+                Skills = skills.ToList()
             };
+        }
+
+        public static SkillDef Skill(int cost, TargetType targetType = TargetType.SingleEnemy, int coefPercent = 100, string id = "skill")
+        {
+            var effect = targetType == TargetType.Self ? EffectType.Heal : EffectType.Damage;
+            return new SkillDef(id, cost, targetType, effect, coefPercent);
         }
 
         public static BattleSetup Setup(UnitSetup player, params UnitSetup[] enemies)
@@ -124,6 +157,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Player = player,
                 Enemies = enemies.ToList(),
                 Config = Config(),
+                AutoBattlePolicy = Policy(),
                 AutoBattle = true
             };
         }
@@ -131,6 +165,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public static BattleConfig Config()
         {
             return new BattleConfig { MaxEnemies = 5, MaxRounds = 50, SpeedOptions = new[] { 1, 2, 3 } };
+        }
+
+        public static AutoBattlePolicy Policy(SkillPriority priority = SkillPriority.HighestCost)
+        {
+            return new AutoBattlePolicy(priority, 50, 3);
         }
 
         /// <summary>플레이어 1명과 슬라임 3마리. 피해 폭 5 로 돌린다.</summary>
@@ -144,17 +183,69 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return setup;
         }
 
-        /// <summary>끝까지 마친 행동 턴 하나의 기록.</summary>
-        public static string[] Turn(int id, bool energy = false)
+        /// <summary>공격력 100, 코스트 1·2·3 스킬을 하나씩 가진 플레이어.</summary>
+        public static UnitSetup SamplePlayer()
         {
-            var turn = new List<string> { "TurnStart " + id };
-            if (energy) turn.Add("GainEnergy " + id);
-            turn.AddRange(new[]
+            return Player(atk: 100, energy: new EnergyConfig(3, 2, 0, 1), skills: new[]
             {
-                "CanAct " + id, "ChooseAction " + id, "SelectTargets " + id, "BeforeAction " + id,
-                "Resolve " + id, "AfterAction " + id, "TurnEnd " + id
+                Skill(1, coefPercent: 130, id: "skill_smash"),
+                Skill(2, coefPercent: 150, id: "skill_fireball"),
+                Skill(3, TargetType.AllEnemies, id: "skill_cleave")
             });
-            return turn.ToArray();
+        }
+
+        /// <summary>boss-battle.json 과 같은 판.</summary>
+        public static BattleSetup BossBattle()
+        {
+            var boss = Enemy(0, hp: 600, atk: 50, spd: 9, unitType: UnitType.Boss, energy: new EnergyConfig(3, 0, 0, 1),
+                skills: new[] { Skill(2, coefPercent: 200, id: "skill_king_slam") });
+            boss.SourceId = "mon_slime_king";
+            var setup = Setup(SamplePlayer(), boss,
+                Enemy(1, hp: 300, atk: 40, spd: 8),
+                Enemy(2, hp: 300, atk: 40, spd: 8));
+            setup.Seed = 918273;
+            return setup;
+        }
+
+        /// <summary>플레이어 턴마다 actions 를 하나씩 넣고(null 은 일반 공격), 다 쓰면 자동전투를 켠다.</summary>
+        public static BattleTestKit PlayManual(BattleSetup setup, params int?[] actions)
+        {
+            setup.AutoBattle = false;
+            var kit = new BattleTestKit(setup, 5);
+            var used = 0;
+            StepResult result;
+            while ((result = kit.Step()) != StepResult.Ended)
+            {
+                if (result != StepResult.WaitingForInput) continue;
+                if (used == actions.Length)
+                {
+                    kit.Battle.SetAutoBattle(true);
+                    continue;
+                }
+
+                var skill = actions[used++];
+                Assert.IsTrue(kit.Battle.SubmitAction(skill == null ? ActionType.BasicAttack : ActionType.Skill, skill));
+            }
+
+            Assert.AreEqual(actions.Length, used);
+            return kit;
+        }
+
+        /// <summary>전투를 만들 수 없고 오류가 field 를 가리킨다.</summary>
+        public static void AssertRejected(BattleSetup setup, string field)
+        {
+            var exception = Assert.Throws<ArgumentException>(() => new BattleSimulation(setup, new TemporaryBattleRules(5)));
+            StringAssert.Contains(field, exception.Message);
+        }
+
+        /// <summary>끝까지 마친 행동 턴 하나의 기록.</summary>
+        public static string[] Turn(int id)
+        {
+            return new[]
+            {
+                "TurnStart " + id, "CanAct " + id, "SelectTargets " + id, "BeforeAction " + id,
+                "Resolve " + id, "AfterAction " + id, "TurnEnd " + id
+            };
         }
 
         /// <summary>문자열과 문자열 배열을 순서대로 잇는다.</summary>

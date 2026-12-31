@@ -1,0 +1,108 @@
+battle seed=918273 maxRounds=50
+unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1 skills=0:skill_smash,1:skill_fireball,2:skill_cleave
+unit 1 Enemy Boss mon_slime_king slot=0 hp=600 atk=50 spd=9 energy=0/3 gainPerTurn=0 gainPerBasicAttack=1 skills=3:skill_king_slam
+unit 2 Enemy Normal mon_slime_01 slot=1 hp=300 atk=40 spd=8
+unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
+1 RoundStarted round=1 queue=0,1,2,3
+2 TurnStarted actor=0
+3 ActionChosen actor=0 action=BasicAttack targets=1 energy=2->2 by=Manual
+4 Damaged actor=0 target=1 amount=101 hp=499
+5 EnergyChanged actor=0 target=0 amount=1 energy=3
+6 TurnStarted actor=1
+7 ActionChosen actor=1 action=BasicAttack targets=0 energy=0->0 by=AutoBattle
+8 Damaged actor=1 target=0 amount=48 hp=952
+9 EnergyChanged actor=1 target=1 amount=1 energy=1
+10 TurnStarted actor=2
+11 ActionChosen actor=2 action=BasicAttack targets=0
+12 Damaged actor=2 target=0 amount=41 hp=911
+13 TurnStarted actor=3
+14 ActionChosen actor=3 action=BasicAttack targets=0
+15 Damaged actor=3 target=0 amount=41 hp=870
+16 RoundStarted round=2 queue=0,1,2,3
+17 TurnStarted actor=0
+18 ActionChosen actor=0 action=Skill skill=2:skill_cleave targets=1,2,3 energy=3->0 by=Manual
+19 Damaged actor=0 target=1 amount=99 hp=400
+20 Damaged actor=0 target=2 amount=103 hp=197
+21 Damaged actor=0 target=3 amount=100 hp=200
+22 TurnStarted actor=1
+23 ActionChosen actor=1 action=BasicAttack targets=0 energy=1->1 by=AutoBattle
+24 Damaged actor=1 target=0 amount=51 hp=819
+25 EnergyChanged actor=1 target=1 amount=1 energy=2
+26 TurnStarted actor=2
+27 ActionChosen actor=2 action=BasicAttack targets=0
+28 Damaged actor=2 target=0 amount=38 hp=781
+29 TurnStarted actor=3
+30 ActionChosen actor=3 action=BasicAttack targets=0
+31 Damaged actor=3 target=0 amount=40 hp=741
+32 RoundStarted round=3 queue=0,1,2,3
+33 TurnStarted actor=0
+34 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=Manual
+35 Damaged actor=0 target=1 amount=95 hp=305
+36 EnergyChanged actor=0 target=0 amount=1 energy=1
+37 TurnStarted actor=1
+38 ActionChosen actor=1 action=Skill skill=3:skill_king_slam targets=0 energy=2->0 by=AutoBattle
+39 Damaged actor=1 target=0 amount=104 hp=637
+40 TurnStarted actor=2
+41 ActionChosen actor=2 action=BasicAttack targets=0
+42 Damaged actor=2 target=0 amount=41 hp=596
+43 TurnStarted actor=3
+44 ActionChosen actor=3 action=BasicAttack targets=0
+45 Damaged actor=3 target=0 amount=39 hp=557
+46 RoundStarted round=4 queue=0,1,2,3
+47 TurnStarted actor=0
+48 ActionChosen actor=0 action=BasicAttack targets=1 energy=1->1 by=Manual
+49 Damaged actor=0 target=1 amount=105 hp=200
+50 EnergyChanged actor=0 target=0 amount=1 energy=2
+51 TurnStarted actor=1
+52 ActionChosen actor=1 action=BasicAttack targets=0 energy=0->0 by=AutoBattle
+53 Damaged actor=1 target=0 amount=49 hp=508
+54 EnergyChanged actor=1 target=1 amount=1 energy=1
+55 TurnStarted actor=2
+56 ActionChosen actor=2 action=BasicAttack targets=0
+57 Damaged actor=2 target=0 amount=41 hp=467
+58 TurnStarted actor=3
+59 ActionChosen actor=3 action=BasicAttack targets=0
+60 Damaged actor=3 target=0 amount=41 hp=426
+61 RoundStarted round=5 queue=0,1,2,3
+62 TurnStarted actor=0
+63 ActionChosen actor=0 action=BasicAttack targets=1 energy=2->2 by=Manual
+64 Damaged actor=0 target=1 amount=103 hp=97
+65 EnergyChanged actor=0 target=0 amount=1 energy=3
+66 TurnStarted actor=1
+67 ActionChosen actor=1 action=BasicAttack targets=0 energy=1->1 by=AutoBattle
+68 Damaged actor=1 target=0 amount=48 hp=378
+69 EnergyChanged actor=1 target=1 amount=1 energy=2
+70 TurnStarted actor=2
+71 ActionChosen actor=2 action=BasicAttack targets=0
+72 Damaged actor=2 target=0 amount=38 hp=340
+73 TurnStarted actor=3
+74 ActionChosen actor=3 action=BasicAttack targets=0
+75 Damaged actor=3 target=0 amount=41 hp=299
+76 RoundStarted round=6 queue=0,1,2,3
+77 TurnStarted actor=0
+78 ActionChosen actor=0 action=Skill skill=2:skill_cleave targets=1,2,3 energy=3->0 by=Manual
+79 Damaged actor=0 target=1 amount=100 hp=0
+80 UnitDied actor=0 target=1
+81 Damaged actor=0 target=2 amount=103 hp=94
+82 Damaged actor=0 target=3 amount=102 hp=98
+83 TurnStarted actor=2
+84 ActionChosen actor=2 action=BasicAttack targets=0
+85 Damaged actor=2 target=0 amount=40 hp=259
+86 TurnStarted actor=3
+87 ActionChosen actor=3 action=BasicAttack targets=0
+88 Damaged actor=3 target=0 amount=39 hp=220
+89 RoundStarted round=7 queue=0,2,3
+90 TurnStarted actor=0
+91 ActionChosen actor=0 action=BasicAttack targets=2 energy=0->0 by=AutoBattle
+92 Damaged actor=0 target=2 amount=101 hp=0
+93 UnitDied actor=0 target=2
+94 EnergyChanged actor=0 target=0 amount=1 energy=1
+95 TurnStarted actor=3
+96 ActionChosen actor=3 action=BasicAttack targets=0
+97 Damaged actor=3 target=0 amount=38 hp=182
+98 RoundStarted round=8 queue=0,3
+99 TurnStarted actor=0
+100 ActionChosen actor=0 action=Skill skill=0:skill_smash targets=3 energy=1->0 by=AutoBattle
+101 Damaged actor=0 target=3 amount=133 hp=0
+102 UnitDied actor=0 target=3
+103 BattleEnded result=Win reason=EnemiesDefeated round=8

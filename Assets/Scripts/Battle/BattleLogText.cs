@@ -16,7 +16,16 @@ namespace DungeonGO2.Battle
 
             foreach (var unit in state.Units)
             {
-                Line(text, $"unit {unit.UnitId} {unit.Side} {unit.UnitType} {unit.SourceId} slot={unit.SlotIndex} hp={unit.Stats.Hp} atk={unit.Stats.Atk} spd={unit.Stats.Spd}");
+                Append(text, $"unit {unit.UnitId} {unit.Side} {unit.UnitType} {unit.SourceId} slot={unit.SlotIndex} hp={unit.Stats.Hp} atk={unit.Stats.Atk} spd={unit.Stats.Spd}");
+
+                var energy = unit.EnergyConfig;
+                if (energy != null)
+                {
+                    var skills = string.Join(",", unit.Skills.Select(skill => FormattableString.Invariant($"{skill.InstanceId}:{skill.Def.Id}")));
+                    Append(text, $" energy={energy.InitialEnergy}/{energy.MaxEnergy} gainPerTurn={energy.GainPerTurn} gainPerBasicAttack={energy.GainPerBasicAttack} skills={skills}");
+                }
+
+                text.Append('\n');
             }
 
             foreach (var e in state.Events)
@@ -31,10 +40,22 @@ namespace DungeonGO2.Battle
                         Append(text, $" round={round.Round} queue={Ids(round.Queue)}");
                         break;
                     case ActionChosenPayload action:
-                        Append(text, $" action={action.Action} targets={Ids(action.TargetIds)}");
+                        Append(text, $" action={action.Action}");
+                        if (action.SkillInstanceId.HasValue)
+                        {
+                            var used = state.Units[e.ActorId.Value].Skills.First(skill => skill.InstanceId == action.SkillInstanceId);
+                            Append(text, $" skill={used.InstanceId}:{used.Def.Id}");
+                        }
+
+                        Append(text, $" targets={Ids(action.TargetIds)}");
+                        if (action.EnergyBefore.HasValue) Append(text, $" energy={action.EnergyBefore.Value}->{action.EnergyAfter.Value}");
+                        if (action.ChosenBy.HasValue) Append(text, $" by={action.ChosenBy.Value}");
                         break;
                     case DamagedPayload damaged:
                         Append(text, $" amount={damaged.Amount} hp={damaged.Hp}");
+                        break;
+                    case EnergyChangedPayload changed:
+                        Append(text, $" amount={changed.Amount} energy={changed.Energy}");
                         break;
                     case BattleEndedPayload ended:
                         Append(text, $" result={ended.Result} reason={ended.Reason} round={ended.Round}");

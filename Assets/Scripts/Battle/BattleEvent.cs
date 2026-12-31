@@ -29,14 +29,26 @@ namespace DungeonGO2.Battle
 
     public sealed class ActionChosenPayload
     {
-        internal ActionChosenPayload(ActionType action, IReadOnlyList<int> targetIds)
+        internal ActionChosenPayload(ActionType action, int? skillInstanceId, IReadOnlyList<int> targetIds,
+            int? energyBefore, int? energyAfter, Chooser? chosenBy)
         {
             Action = action;
+            SkillInstanceId = skillInstanceId;
             TargetIds = targetIds;
+            EnergyBefore = energyBefore;
+            EnergyAfter = energyAfter;
+            ChosenBy = chosenBy;
         }
 
         public ActionType Action { get; }
+        /// <summary>일반 공격이면 null.</summary>
+        public int? SkillInstanceId { get; }
         public IReadOnlyList<int> TargetIds { get; }
+        public int? EnergyBefore { get; }
+        /// <summary>코스트를 뺀 뒤.</summary>
+        public int? EnergyAfter { get; }
+        /// <summary>에너지가 없는 유닛은 고르지 않으므로 null.</summary>
+        public Chooser? ChosenBy { get; }
     }
 
     public sealed class DamagedPayload
@@ -50,6 +62,20 @@ namespace DungeonGO2.Battle
         public int Amount { get; }
         /// <summary>피해 뒤의 HP.</summary>
         public int Hp { get; }
+    }
+
+    public sealed class EnergyChangedPayload
+    {
+        internal EnergyChangedPayload(int amount, int energy)
+        {
+            Amount = amount;
+            Energy = energy;
+        }
+
+        /// <summary>실제로 바뀐 양.</summary>
+        public int Amount { get; }
+        /// <summary>바뀐 뒤의 에너지.</summary>
+        public int Energy { get; }
     }
 
     public sealed class BattleEndedPayload
