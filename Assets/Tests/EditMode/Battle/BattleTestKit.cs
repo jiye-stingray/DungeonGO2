@@ -60,14 +60,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
     }
 
     /// <summary>에너지 스탯 셋과 초기 에너지.</summary>
-    internal sealed class Energy
+    internal sealed class EnergySetup
     {
         public readonly int Max;
         public readonly int Initial;
         public readonly int GainPerTurn;
         public readonly int GainPerBasic;
 
-        public Energy(int max, int initial, int gainPerTurn, int gainPerBasic)
+        public EnergySetup(int max, int initial, int gainPerTurn, int gainPerBasic)
         {
             Max = max;
             Initial = initial;
@@ -146,7 +146,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         /// <summary>energy 를 주지 않으면 상한과 충전이 0 이라 에너지가 바뀌지 않는다.</summary>
-        public static UnitSetup Player(int hp = 1000, int atk = 1, int spd = 10, Energy energy = null, params SkillDef[] skills)
+        public static UnitSetup Player(int hp = 1000, int atk = 1, int spd = 10, EnergySetup energy = null, params SkillDef[] skills)
         {
             return new UnitSetup
             {
@@ -158,7 +158,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         public static UnitSetup Enemy(int slot, int hp = 1000, int atk = 1, int spd = 5,
-            UnitType unitType = UnitType.Normal, Energy energy = null, params SkillDef[] skills)
+            UnitType unitType = UnitType.Normal, EnergySetup energy = null, params SkillDef[] skills)
         {
             return new UnitSetup
             {
@@ -172,7 +172,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         /// <summary>적지 않은 스탯은 보정이 없는 값이다. changes 는 그 위에 덮어쓴다.</summary>
-        public static StatBlock Stats(int hp = 1000, int atk = 100, int spd = 10, Energy energy = null,
+        public static StatBlock Stats(int hp = 1000, int atk = 100, int spd = 10, EnergySetup energy = null,
             params (StatType Stat, StatNumber Value)[] changes)
         {
             var values = new Dictionary<StatType, StatNumber>
@@ -290,7 +290,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>공격력 100, 코스트 1·2·3 스킬을 하나씩 가진 플레이어.</summary>
         public static UnitSetup SamplePlayer()
         {
-            return Player(atk: 100, energy: new Energy(3, 2, 0, 1), skills: new[]
+            return Player(atk: 100, energy: new EnergySetup(3, 2, 0, 1), skills: new[]
             {
                 Skill(1, coefPercent: 130, id: "skill_smash"),
                 Skill(2, coefPercent: 150, id: "skill_fireball"),
@@ -298,25 +298,36 @@ namespace DungeonGO2.Tests.EditMode.Battle
             });
         }
 
+        /// <summary>데이터 파일의 판에 나오는 플레이어와 슬라임의 스탯으로 바꾼다. 나머지 값은 그대로다.</summary>
+        private static void UseDataFileStats(BattleSetup setup)
+        {
+            setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.Def, 50), (StatType.CritRate, 5), (StatType.Dodge, 5));
+            foreach (var enemy in setup.Enemies) enemy.BaseStats = Changed(enemy.BaseStats, (StatType.Def, 20));
+        }
+
+        private static StatBlock Changed(StatBlock stats, params (StatType Stat, StatNumber Value)[] changes)
+        {
+            return new StatBlock(stat => changes.Where(change => change.Stat == stat).Select(change => change.Value).DefaultIfEmpty(stats[stat]).First());
+        }
+
         /// <summary>boss-battle.json 과 같은 판.</summary>
         public static BattleSetup BossBattle()
         {
-            var boss = Enemy(0, hp: 600, atk: 50, spd: 9, unitType: UnitType.Boss, energy: new Energy(3, 0, 0, 1),
+            var boss = Enemy(0, hp: 600, atk: 50, spd: 9, unitType: UnitType.Boss, energy: new EnergySetup(3, 0, 0, 1),
                 skills: new[] { Skill(2, coefPercent: 200, id: "skill_king_slam") });
             boss.SourceId = "mon_slime_king";
             var setup = Setup(SamplePlayer(), boss,
                 Enemy(1, hp: 300, atk: 40, spd: 8),
                 Enemy(2, hp: 300, atk: 40, spd: 8));
             setup.Seed = 918273;
+            UseDataFileStats(setup);
             return setup;
         }
 
-        /// <summary>stat-battle.json 과 같은 판.</summary>
+        /// <summary>stat-battle.json 과 같은 판. 보정의 출처 번호는 넣지 않는다.</summary>
         public static BattleSetup StatBattle()
         {
             var setup = BossBattle();
-            setup.Player.BaseStats = Stats(1000, 100, 10, new Energy(3, 2, 0, 1),
-                (StatType.Def, 50), (StatType.CritRate, 5), (StatType.Dodge, 5));
             setup.Player.Modifiers = Modifiers(StatType.Hp, "+200 Equipment")
                 .Concat(Modifiers(StatType.Atk, "+30 Equipment, +20 Pet, +10% Equipment, +20% Run"))
                 .Concat(Modifiers(StatType.Def, "+12.5% Equipment"))
@@ -326,22 +337,23 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 .Concat(Modifiers(StatType.EnergyMax, "+1 Talent"))
                 .Concat(Modifiers(StatType.EnergyGainPerBasic, "+1 Talent"))
                 .ToList();
-            setup.Enemies[0].BaseStats = Stats(1000, 60, 9, new Energy(3, 0, 0, 1));
+            setup.Enemies[0].BaseStats = Stats(1000, 60, 9, new EnergySetup(3, 0, 0, 1));
             setup.Enemies[1].BaseStats = Stats(400, 45, 8);
             setup.Enemies[2].BaseStats = Stats(400, 45, 7);
+            UseDataFileStats(setup);
             return setup;
         }
 
         /// <summary>target-battle.json 과 같은 판.</summary>
         public static BattleSetup TargetBattle()
         {
-            var player = Player(atk: 100, energy: new Energy(3, 2, 0, 1), skills: new[]
+            var player = Player(atk: 100, energy: new EnergySetup(3, 2, 0, 1), skills: new[]
             {
                 Skill(1, TargetType.RandomEnemy, 120, "skill_arrow"),
                 Skill(2, TargetType.LowestHpEnemy, 160, "skill_execute"),
                 Skill(3, TargetType.AllEnemies, id: "skill_cleave")
             });
-            var guard = Enemy(1, hp: 260, atk: 45, spd: 9, unitType: UnitType.Elite, energy: new Energy(3, 0, 0, 1),
+            var guard = Enemy(1, hp: 260, atk: 45, spd: 9, unitType: UnitType.Elite, energy: new EnergySetup(3, 0, 0, 1),
                 skills: new[] { Skill(2, TargetType.AllEnemies, 150, "skill_guard_wave") });
             guard.SourceId = "mon_slime_guard";
             var setup = Setup(player,
@@ -349,6 +361,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 guard,
                 Enemy(2, hp: 200, atk: 40, spd: 8));
             setup.Seed = 918273;
+            UseDataFileStats(setup);
             return setup;
         }
 
@@ -393,7 +406,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return kit;
         }
 
-        /// <summary>전투의 지금 모습. 두 번 찍어 바뀐 것이 없는지 본다.</summary>
         /// <summary>내역 하나를 "최종 = 기본값 [고정치] [퍼센트] 잘렸는가" 로.</summary>
         public static string Text(StatBreakdown stat)
         {
@@ -403,6 +415,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return stat.Final + " = " + stat.Base + " [" + Sources(stat.FlatBySource) + "] [" + Sources(stat.PercentBySource) + "] " + stat.Clamped;
         }
 
+        /// <summary>전투의 지금 모습. 두 번 찍어 바뀐 것이 없는지 본다.</summary>
         public string Snapshot()
         {
             var state = Battle.State;

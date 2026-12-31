@@ -70,6 +70,13 @@ STATS
 "$dotnet" "$cli" --seed 918273 --battle "$stat" --stats 1 >"$tmp/out"
 [[ $(wc -l <"$tmp/out") -eq 17 && $(grep -cE '^stat 1 [A-Za-z]+ final=([0-9]+) base=\1$' "$tmp/out") -eq 17 ]]
 
+# 음수, 소수 1자리, 가장 큰 정수를 적힌 그대로 읽는다.
+sed -e '1,/"dmgTaken"/s/"dmgTaken": 0/"dmgTaken": -50/' -e '1,/"critRate"/s/"critRate": 5,/"critRate": 5.50,/' -e '1,/"hp"/s/"hp": 1000/"hp": 2147483647/' "$stat" >"$tmp/battle.json"
+"$dotnet" "$cli" --seed 1 --battle "$tmp/battle.json" --stats 0 >"$tmp/out"
+grep -Fx "stat 0 DmgTaken final=-50 base=-50" "$tmp/out"
+grep -Fx "stat 0 CritRate final=26 base=5.5 flat=Equipment:12.5,Pet:8" "$tmp/out"
+grep -Fx "stat 0 Hp final=2147483647 base=2147483647 flat=Equipment:200 clamped=True" "$tmp/out"
+
 # 확장 스탯의 기본값은 모든 판에서 0 이다.
 python3 - Assets/Data/Battle/*-battle.json <<'PY'
 import json, sys
@@ -95,8 +102,10 @@ actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
 without_chooser_and_rule() { sed -e 's/ by=.*//' -e 's/ rule=[A-Za-z]*//' "$1"; }
 diff <(without_chooser_and_rule "$tmp/auto") <(without_chooser_and_rule "$tmp/manual")
 
-all_stats() { # hp atk spd [energyMax energyGainPerTurn energyGainPerBasic] [critRate 의 값]
-  echo "\"stats\":{\"hp\":$1,\"atk\":$2,\"def\":20,\"spd\":$3,\"critRate\":${7:-0},\"critDmg\":150,\"dodge\":0,\"accuracy\":100,\"energyMax\":${4:-0},\"energyGainPerTurn\":${5:-0},\"energyGainPerBasic\":${6:-0},\"dmgDealt\":0,\"dmgTaken\":0,\"skillDmg\":0,\"basicDmg\":0,\"healPower\":0,\"shieldPower\":0}"
+all_stats() { # hp atk spd [energyMax energyGainPerTurn energyGainPerBasic] [critRate 의 값]. 나머지는 예시 판의 첫 적과 같다
+  python3 -c 'import json, sys
+stats = json.load(open("Assets/Data/Battle/sample-battle.json"))["enemies"][0]["stats"]
+print(json.dumps("stats") + ":{" + ",".join("%s:%s" % (json.dumps(k), dict(zip(("hp", "atk", "spd", "energyMax", "energyGainPerTurn", "energyGainPerBasic", "critRate"), sys.argv[1:])).get(k, v)) for k, v in stats.items()) + "}")' "$1" "$2" "$3" "${4:-0}" "${5:-0}" "${6:-0}" "${7:-0}"
 }
 stats=$(all_stats 300 40 8)
 energy='"initialEnergy":2'
@@ -228,7 +237,10 @@ fails_battle "stats has no critRate" "[$(enemy 0 Normal "$(stats_without critRat
 fails_battle "stats has an unknown stat: luck" "[$(enemy 0 Normal "${stats%\}},\"luck\":1}")]"
 fails_battle Duplicate "[$(enemy 0 Normal "${stats%\}},\"hp\":1}")]"
 fails_battle "one decimal place: 0.25" "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 0 0.25)")]"
+fails_battle "one decimal place" "[$(enemy 0 Normal "$(all_stats 100.00000000000000000000000000001 1 1)")]"
+fails_battle "one decimal place" "[$(enemy 0 Normal "$(all_stats 1e28 1 1)")]"
 fails_battle "too large" "[$(enemy 0 Normal "$(all_stats 2147483648 1 1)")]"
+fails_battle "too large" "[$(enemy 0 Normal "$(all_stats -99999999999999999999999999999999 1 1)")]"
 fails_battle "base CritRate is out of range: 100.1" "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 0 100.1)")]"
 modifier() { # stat kind value source
   echo "{\"stat\":\"$1\",\"kind\":\"$2\",\"value\":$3,\"source\":\"$4\",\"sourceId\":1}"

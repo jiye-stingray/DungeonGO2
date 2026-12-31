@@ -247,7 +247,7 @@ namespace DungeonGO2.Battle
             Record(EventType.TargetsResolved, targets.Owner.UnitId, null, sourceRef, payload);
         }
 
-        /// <summary>HP 를 바꾸는 단 하나의 창구. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
+        /// <summary>피해로 HP 를 깎는 단 하나의 창구. 최대 HP 가 줄어 잘리는 것은 보정이 맡고 StatChanged 에 남는다. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
         public void ApplyDamage(BattleUnit target, int amount, BattleUnit actor, SourceRef? sourceRef = null)
         {
             if (!_inStep) throw new InvalidOperationException("ApplyDamage is allowed only from a trigger or a rule");

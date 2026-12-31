@@ -9,9 +9,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
 {
     public class BattleEnergyTests
     {
-        private static Energy E(int max, int initial, int gainPerTurn, int gainPerAttack)
+        private static EnergySetup E(int max, int initial, int gainPerTurn, int gainPerAttack)
         {
-            return new Energy(max, initial, gainPerTurn, gainPerAttack);
+            return new EnergySetup(max, initial, gainPerTurn, gainPerAttack);
         }
 
         private static string[] Changes(BattleTestKit kit)

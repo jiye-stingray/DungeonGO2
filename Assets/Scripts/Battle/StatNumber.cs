@@ -28,7 +28,7 @@ namespace DungeonGO2.Battle
             return new StatNumber(tenths);
         }
 
-        public static implicit operator StatNumber(int value) => new StatNumber(value * 10L);
+        public static implicit operator StatNumber(int value) => FromTenths(value * 10L);
 
         /// <summary>보정을 모은 합. 값 하나의 범위를 넘을 수 있다.</summary>
         internal static StatNumber Sum(StatNumber a, StatNumber b) => new StatNumber(checked(a.Tenths + b.Tenths));

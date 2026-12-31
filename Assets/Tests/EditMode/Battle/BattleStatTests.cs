@@ -23,6 +23,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(StatType.Atk, "101", "-20% Buff", "80")]
         [TestCase(StatType.Atk, "7", "+0.5 Equipment, +33.3% Talent", "9")]
         [TestCase(StatType.Atk, "100.5", "", "100")]
+        [TestCase(StatType.Atk, "7", "+0.5 Equipment, +34% Talent", "10")]
+        [TestCase(StatType.Atk, "100.5", "+100% Equipment", "201")]
         [TestCase(StatType.EnergyMax, "3", "+50% Talent", "4")]
         [TestCase(StatType.EnergyGainPerTurn, "0", "+1 Equipment", "1")]
         [TestCase(StatType.EnergyGainPerBasic, "1", "+100% Pet", "2")]
@@ -50,7 +52,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(StatType.Spd, "10", "-10 Buff", "1")]
         [TestCase(StatType.Hp, "2147483647", "+100% Equipment", "2147483647")]
         [TestCase(StatType.DmgDealt, "2147483647", "+1 Equipment", "2147483647")]
+        [TestCase(StatType.Atk, "2147483647", "+2147483647% Equipment", "2147483647")]
         [TestCase(StatType.EnergyMax, "3", "-5 Buff", "0")]
+        [TestCase(StatType.EnergyMax, "3", "-3.1 Buff", "0")]
         [TestCase(StatType.EnergyGainPerTurn, "0", "-1 Buff", "0")]
         [TestCase(StatType.EnergyGainPerBasic, "1", "-2 Buff", "0")]
         [TestCase(StatType.CritRate, "5", "+200 Equipment", "100")]
@@ -81,6 +85,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var limits = Limits((StatType.Dodge, new StatRange(0, 70)));
 
             Assert.AreEqual(70, Calculate(StatType.Dodge, "5", Modifiers(StatType.Dodge, "+70 Equipment"), limits).Final.Whole);
+            Assert.AreEqual(60, Limits((StatType.Dodge, new StatRange(60, 60)))[StatType.Dodge].Max.Whole);
         }
 
         [Test]
@@ -224,7 +229,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void UnknownNames_Throw()
         {
-            Assert.Throws<ArgumentException>(() => Flat((StatType)17, 1));
+            Assert.Throws<ArgumentException>(() => Flat((StatType)(-1), 1));
             Assert.Throws<ArgumentException>(() => new StatModifier(StatType.Atk, (ModifierKind)2, 1, new StatSource(StatSourceKind.Buff, 0)));
             Assert.Throws<ArgumentException>(() => new StatSource((StatSourceKind)5, 0));
         }
@@ -246,6 +251,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(StatType.Def, "0", "10", "Def")]
         [TestCase(StatType.Spd, "0", "10", "Spd")]
         [TestCase(StatType.Spd, "0.5", "10", "Spd")]
+        [TestCase(StatType.EnergyMax, "0.5", "10", "EnergyMax")]
         [TestCase(StatType.Spd, "1", "10.5", "Spd")]
         public void InvalidLimits_Throw(StatType stat, string min, string max, string name)
         {
@@ -271,6 +277,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(int.MaxValue, Tenths(21474836470).Whole);
             Assert.Throws<ArgumentException>(() => Tenths(21474836471));
             Assert.Throws<ArgumentException>(() => Tenths(-21474836471));
+            Assert.Throws<ArgumentException>(() => Flat(StatType.Atk, int.MinValue));
         }
     }
 }

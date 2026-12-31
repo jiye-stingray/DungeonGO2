@@ -100,7 +100,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(StatTypes.All.Select(stat => stat.ToString()), lines.Select(line => line.Split(' ')[2]));
             Assert.AreEqual("stat 0 Atk final=195 base=100 flat=Equipment:30,Pet:20 percent=Equipment:10,Run:20", lines[1]);
             Assert.AreEqual("stat 0 Accuracy final=100 base=100", lines[7]);
-            Assert.AreEqual(17, BattleLogText.WriteStats(kit.Unit(1)).Split('\n').Count(line => line.StartsWith("stat 1 ")));
+            Assert.AreEqual(StatTypes.All.Count, BattleLogText.WriteStats(kit.Unit(1)).Split('\n').Count(line => line.StartsWith("stat 1 ")));
         }
 
         [Test]
@@ -148,18 +148,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(7, kit.Battle.State.Round);
         }
 
-        private static string FindGoldenLog(string name)
+        private static string FindGoldenLog(string name) => FindAsset("Tests", "EditMode", "Battle", "Golden", name);
+
+        internal static string FindAsset(params string[] path)
         {
             for (var folder = new DirectoryInfo(Directory.GetCurrentDirectory()); folder != null; folder = folder.Parent)
             {
-                var candidate = Path.Combine(folder.FullName, "Assets", "Tests", "EditMode", "Battle", "Golden", name);
+                var candidate = Path.Combine(new[] { folder.FullName, "Assets" }.Concat(path).ToArray());
                 if (File.Exists(candidate))
                 {
                     return candidate;
                 }
             }
 
-            throw new FileNotFoundException(name);
+            throw new FileNotFoundException(string.Join("/", path));
         }
     }
 }

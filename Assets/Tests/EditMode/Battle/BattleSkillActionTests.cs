@@ -14,7 +14,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         private static BattleTestKit Waiting(int initial, Action<BattleTestKit> subscribe, params SkillDef[] skills)
         {
-            var setup = Setup(Player(atk: 100, energy: new Energy(3, initial, 0, 1), skills: skills), Enemy(0), Enemy(1));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, initial, 0, 1), skills: skills), Enemy(0), Enemy(1));
             return BattleTestKit.Waiting(setup, subscribe);
         }
 
@@ -81,8 +81,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void SkillOfAnotherUnit_IsRejected()
         {
-            var setup = Setup(Player(energy: new Energy(3, 2, 0, 1), skills: Skill(1)),
-                Enemy(0, unitType: UnitType.Boss, energy: new Energy(3, 0, 0, 1), skills: Skill(1)));
+            var setup = Setup(Player(energy: new EnergySetup(3, 2, 0, 1), skills: Skill(1)),
+                Enemy(0, unitType: UnitType.Boss, energy: new EnergySetup(3, 0, 0, 1), skills: Skill(1)));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
             kit.Step();
@@ -96,7 +96,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void SkillInput_BeforeWaiting_IsRejected()
         {
-            var setup = Setup(Player(energy: new Energy(3, 2, 0, 1), skills: Skill(1)), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 2, 0, 1), skills: Skill(1)), Enemy(0));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
 
@@ -127,7 +127,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void CannotActWithoutEnergy_DoesNotAttack()
         {
-            var setup = Setup(Player(energy: new Energy(3, 0, 0, 1)), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 0, 0, 1)), Enemy(0));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
             kit.Rules.CanActOverride = unit => unit.UnitId != 0;
@@ -168,7 +168,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Cost_IsNotRefundedWhenNoTargetIsLeft()
         {
-            var setup = Setup(Player(energy: new Energy(3, 2, 0, 1), skills: Skill(2)), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 2, 0, 1), skills: Skill(2)), Enemy(0));
             var kit = new BattleTestKit(setup);
             kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
 
@@ -243,7 +243,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void AllEnemiesSkill_HitsLivingEnemiesInSlotOrder()
         {
-            var setup = Setup(Player(atk: 100, energy: new Energy(3, 1, 0, 0), skills: Skill(1, TargetType.AllEnemies, 130)),
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1, TargetType.AllEnemies, 130)),
                 Enemy(2), Enemy(0), Enemy(1));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
@@ -275,7 +275,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void MixedTurns_WriteEveryEvent()
         {
-            var setup = Setup(Player(atk: 100, energy: new Energy(3, 2, 0, 1), skills: Skill(2, coefPercent: 150, id: "skill_a")),
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 2, 0, 1), skills: Skill(2, coefPercent: 150, id: "skill_a")),
                 Enemy(0, hp: 250, atk: 10));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
@@ -319,8 +319,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void LogText_GivesTheLastEnergyOfEachUnit()
         {
-            var setup = Setup(Player(atk: 100, energy: new Energy(3, 2, 0, 1), skills: Skill(2)),
-                Enemy(0, hp: 250, unitType: UnitType.Boss, energy: new Energy(3, 0, 1, 1)), Enemy(1, hp: 50));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 2, 0, 1), skills: Skill(2)),
+                Enemy(0, hp: 250, unitType: UnitType.Boss, energy: new EnergySetup(3, 0, 1, 1)), Enemy(1, hp: 50));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
             kit.Step();

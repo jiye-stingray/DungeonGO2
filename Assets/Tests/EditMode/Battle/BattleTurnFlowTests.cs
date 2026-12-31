@@ -10,7 +10,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void BattleStart_SeesFreshUnitsAndOnlyTheFocus()
         {
-            var kit = new BattleTestKit(Setup(Player(hp: 100, energy: new Energy(3, 2, 0, 1)), Enemy(0, hp: 30)));
+            var kit = new BattleTestKit(Setup(Player(hp: 100, energy: new EnergySetup(3, 2, 0, 1)), Enemy(0, hp: 30)));
             var seen = 0;
             kit.Battle.Subscribe(TriggerType.BattleStart, (t, u, s) =>
             {
@@ -32,7 +32,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void TurnStartGain_OnlyForUnitsWithEnergy()
         {
-            var kit = new BattleTestKit(Setup(Player(energy: new Energy(3, 0, 1, 0)), Enemy(0)));
+            var kit = new BattleTestKit(Setup(Player(energy: new EnergySetup(3, 0, 1, 0)), Enemy(0)));
 
             kit.Step(2);
 

@@ -46,7 +46,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Start_FixesStatsHpAndEnergy()
         {
-            var setup = Setup(Player(energy: new Energy(3, 2, 0, 1)), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 2, 0, 1)), Enemy(0));
             setup.Player.Modifiers.AddRange(Modifiers(StatType.Hp, "+200 Equipment"));
             setup.Player.Modifiers.AddRange(Modifiers(StatType.EnergyMax, "-2 Run"));
             setup.Enemies[0].BaseStats = Stats(atk: 100);
@@ -67,7 +67,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Boss_CalculatesLikeThePlayer()
         {
-            var energy = new Energy(3, 2, 0, 1);
+            var energy = new EnergySetup(3, 2, 0, 1);
             var setup = Setup(Player(energy: energy), Enemy(0, unitType: UnitType.Boss, energy: energy));
             foreach (var unit in new[] { setup.Player, setup.Enemies[0] })
             {
@@ -100,7 +100,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Log_KeepsStartStatsAndRestoresHpAndEnergy()
         {
-            var setup = Setup(Player(atk: 100, energy: new Energy(3, 3, 0, 1)), Enemy(0, hp: 100, atk: 10));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 1)), Enemy(0, hp: 100, atk: 10));
             setup.Player.Modifiers.AddRange(Modifiers(StatType.Atk, Gear));
             var kit = AtStart(setup, k =>
             {
@@ -129,10 +129,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             setup.Player.Modifiers.Clear();
             setup.Player.BaseStats = Stats(atk: 1);
+            kit.Battle.Subscribe(TriggerType.BattleStart, (type, unit, source) => kit.Battle.AddModifier(kit.Unit(0), Percent(StatType.Atk, 20)));
+            Assert.AreEqual(165, Atk(kit));
             kit.Step();
 
-            Assert.AreEqual(165, Atk(kit));
-            Assert.AreEqual(1000 - 165, kit.Unit(1).CurrentHp);
+            Assert.AreEqual(195, Atk(kit));
+            Assert.AreEqual(1000 - 195, kit.Unit(1).CurrentHp);
         }
 
         [Test]
@@ -252,6 +254,66 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void RemovalAndEnergyCut_KeepOwnerAndSource()
+        {
+            var by = new SourceRef(SourceKind.Companion, 2);
+            var kit = AtStart(Setup(Player(energy: new EnergySetup(3, 2, 0, 0)), Enemy(0)), k =>
+            {
+                k.Battle.AddModifier(k.Unit(0), Flat(StatType.EnergyMax, -2), k.Unit(1), by);
+                var id = k.Battle.AddModifier(k.Unit(0), Flat(StatType.Atk, 1)).Value;
+                k.Battle.RemoveModifier(k.Unit(0), id, k.Unit(1), by);
+            });
+
+            var changes = kit.Battle.State.Events;
+            foreach (var change in new[] { changes.Single(e => e.Type == EventType.EnergyChanged), changes.Last(e => e.Type == EventType.StatChanged) })
+            {
+                Assert.AreEqual(1, change.ActorId);
+                Assert.AreEqual(2, change.SourceRef.Value.Id);
+            }
+        }
+
+        [Test]
+        public void SmallChange_LeavesAnEvent()
+        {
+            var kit = AtStart(Setup(Player(), Enemy(0)), k => k.Battle.AddModifier(k.Unit(0), Flat(StatType.CritRate, Number("0.3"))));
+
+            CollectionAssert.AreEqual(new[] { "StatChanged target=0 stat=CritRate before=0 after=0.3" }, Changes(kit));
+        }
+
+        [Test]
+        public void LogStats_AreSortedStartValuesAndShowZeroSums()
+        {
+            var setup = Setup(Player(atk: 100), Enemy(0));
+            setup.Player.Modifiers.AddRange(Modifiers(StatType.Atk, "+20 Pet, +30 Equipment"));
+            setup.Player.Modifiers.AddRange(Modifiers(StatType.Spd, "+10 Equipment, -10 Equipment"));
+            var kit = AtStart(setup, k => k.Battle.AddModifier(k.Unit(0), Percent(StatType.Atk, 20)));
+
+            foreach (var text in new[] { BattleLogText.Write(kit.Battle.State), BattleLogText.WriteStats(kit.Unit(0)) })
+            {
+                StringAssert.Contains("stat 0 Atk final=150 base=100 flat=Equipment:30,Pet:20\n", text);
+                StringAssert.Contains("stat 0 Spd final=10 base=10 flat=Equipment:0\n", text);
+            }
+        }
+
+        [Test]
+        public void BrokenBattle_RejectsModifiers()
+        {
+            var kit = new BattleTestKit(Setup(Player(), Enemy(0)));
+            var asked = false;
+            kit.On(TriggerType.UnitDied, 1, () => throw new NotSupportedException());
+            kit.On(TriggerType.TurnStart, 0, () =>
+            {
+                Assert.Throws<NotSupportedException>(() => kit.Kill(1));
+                AssertRejected<InvalidOperationException>(kit, () => kit.Battle.AddModifier(kit.Unit(0), Flat(StatType.Atk, 1)));
+                AssertRejected<InvalidOperationException>(kit, () => kit.Battle.RemoveModifier(kit.Unit(0), 0));
+                asked = true;
+            });
+
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
+            Assert.IsTrue(asked);
+        }
+
+        [Test]
         public void MaxHpDown_CutsCurrentHpAndUpKeepsIt()
         {
             var kit = AtStart(Setup(Player(), Enemy(0)), k =>
@@ -298,7 +360,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void EnergyMaxDown_CutsEnergyAndUpKeepsIt()
         {
-            var kit = AtStart(Setup(Player(energy: new Energy(3, 2, 0, 0)), Enemy(0)), k =>
+            var kit = AtStart(Setup(Player(energy: new EnergySetup(3, 2, 0, 0)), Enemy(0)), k =>
             {
                 var player = k.Unit(0);
                 var small = k.Battle.AddModifier(player, Flat(StatType.EnergyMax, -1)).Value;
@@ -324,7 +386,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(false)]
         public void EnergyMaxDown_MakesASkillUnaffordable(bool auto)
         {
-            var setup = Setup(Player(energy: new Energy(3, 2, 0, 0), skills: Skill(2)), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 2, 0, 0), skills: Skill(2)), Enemy(0));
             setup.AutoBattle = auto;
             var kit = AtStart(setup, k => k.Battle.AddModifier(k.Unit(0), Flat(StatType.EnergyMax, -2)));
 
@@ -348,6 +410,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 foreach (var stat in new[] { StatType.EnergyMax, StatType.EnergyGainPerTurn, StatType.EnergyGainPerBasic })
                 {
                     k.Battle.AddModifier(k.Unit(1), Flat(stat, 1));
+                    Assert.AreEqual(1, k.Unit(1).Stats[stat].Whole);
                 }
             });
 
@@ -359,7 +422,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void EnergyGainBuffs_ChangeTheNextCharge()
         {
-            var kit = AtStart(Setup(Player(energy: new Energy(9, 0, 0, 1)), Enemy(0)), k =>
+            var kit = AtStart(Setup(Player(energy: new EnergySetup(9, 0, 0, 1)), Enemy(0)), k =>
             {
                 k.Battle.AddModifier(k.Unit(0), Flat(StatType.EnergyGainPerBasic, 1));
                 k.Battle.AddModifier(k.Unit(0), Flat(StatType.EnergyGainPerTurn, 3));
@@ -376,7 +439,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(200, ActionType.Skill)]
         public void AutoHeal_LooksAtTheCurrentMaxHp(int moreHp, ActionType expected)
         {
-            var player = Player(energy: new Energy(3, 1, 0, 0), skills: Skill(1, TargetType.Self));
+            var player = Player(energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1, TargetType.Self));
             var kit = AtStart(Setup(player, Enemy(0)), k =>
             {
                 k.Battle.ApplyDamage(k.Unit(0), 450, null);
@@ -396,7 +459,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 AssertRejected<InvalidOperationException>(kit, () => kit.Battle.RemoveModifier(kit.Unit(0), 0));
             }
 
-            var setup = Setup(Player(spd: 1), Enemy(0, spd: 9, unitType: UnitType.Boss, energy: new Energy(3, 0, 0, 0)));
+            var setup = Setup(Player(spd: 1), Enemy(0, spd: 9, unitType: UnitType.Boss, energy: new EnergySetup(3, 0, 0, 0)));
             var kitUnderTest = new BattleTestKit(setup);
             var asked = 0;
             kitUnderTest.Battle.Subscribe(TriggerType.BattleStart, (type, unit, source) =>
@@ -489,6 +552,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             setup = Geared();
             setup.Enemies[0].BaseStats = null;
             AssertRejected(setup, "base stats");
+
+            setup = Geared();
+            setup.Enemies[0].BaseStats = Stats(changes: (StatType.EnergyMax, Number("0.5")));
+            AssertRejected(setup, "EnergyMax");
 
             setup = Geared();
             setup.Config.StatLimits = null;

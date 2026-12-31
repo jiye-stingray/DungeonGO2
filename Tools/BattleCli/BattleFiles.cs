@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using DungeonGO2.Battle;
 
 /// <summary>설정과 전투 JSON 을 읽어 전투를 만든다. 잘못된 값은 ArgumentException 이다.</summary>
@@ -13,7 +16,8 @@ internal static class BattleFiles
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        AllowDuplicateProperties = false
+        AllowDuplicateProperties = false,
+        Converters = { new StatNumberConverter() }
     };
 
     public static BattleSimulation Load(string configPath, string battlePath, int seed)
@@ -67,7 +71,7 @@ internal static class BattleFiles
         return new UnitSetup
         {
             SourceId = unit.SourceId,
-            BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => ToNumber(value))),
+            BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => value)),
             Modifiers = unit.Modifiers?.Select(ToModifier).ToList(),
             InitialEnergy = unit.InitialEnergy,
             Skills = unit.Skills?.Select(ToSkill).ToList()
@@ -79,7 +83,7 @@ internal static class BattleFiles
         return limits == null ? null : new StatLimits(PerStat("statLimits", limits, (stat, range) =>
         {
             if (range == null) throw new ArgumentException("statLimits has a null value: " + stat);
-            return new StatRange(ToNumber(range.Min), range.Max == null ? null : ToNumber(range.Max.Value));
+            return new StatRange(range.Min, range.Max);
         }));
     }
 
@@ -93,18 +97,10 @@ internal static class BattleFiles
         return stat => convert(stat, values[JsonNamingPolicy.CamelCase.ConvertName(stat.ToString())]);
     }
 
-    /// <summary>JSON 에 적힌 10진수를 그대로 0.1 단위로 옮긴다.</summary>
-    private static StatNumber ToNumber(decimal value)
-    {
-        if (Math.Abs(value) > int.MaxValue) throw new ArgumentException("the stat value is too large: " + value);
-        if (value * 10 % 1 != 0) throw new ArgumentException("a stat value can have one decimal place: " + value);
-        return StatNumber.FromTenths((long)(value * 10));
-    }
-
     private static StatModifier ToModifier(ModifierFile modifier)
     {
         return modifier == null ? null : new StatModifier(Named<StatType>("modifier stat", modifier.Stat),
-            Named<ModifierKind>("modifier kind", modifier.Kind), ToNumber(modifier.Value),
+            Named<ModifierKind>("modifier kind", modifier.Kind), modifier.Value,
             new StatSource(Named<StatSourceKind>("modifier source", modifier.Source), modifier.SourceId));
     }
 
@@ -131,6 +127,25 @@ internal static class BattleFiles
         return unit;
     }
 
+    /// <summary>JSON 에 적힌 글자를 그대로 0.1 단위로 옮긴다. 둘째 자리부터는 0 만 받는다.</summary>
+    private sealed class StatNumberConverter : JsonConverter<StatNumber>
+    {
+        public override StatNumber Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.Number) throw new JsonException();
+
+            var text = Encoding.UTF8.GetString(reader.ValueSpan);
+            var digits = Regex.Match(text, @"^(-?[0-9]+)(?:\.([0-9])0*)?$");
+            if (!digits.Success) throw new ArgumentException("a stat value can have one decimal place: " + text);
+
+            var tenths = BigInteger.Parse(digits.Groups[1].Value + (digits.Groups[2].Success ? digits.Groups[2].Value : "0"));
+            if (BigInteger.Abs(tenths) > int.MaxValue * 10L) throw new ArgumentException("the stat value is too large: " + text);
+            return StatNumber.FromTenths((long)tenths);
+        }
+
+        public override void Write(Utf8JsonWriter writer, StatNumber value, JsonSerializerOptions options) => throw new NotSupportedException();
+    }
+
     private sealed class ConfigFile
     {
         public required int MaxEnemies { get; set; }
@@ -143,9 +158,9 @@ internal static class BattleFiles
 
     private sealed class RangeFile
     {
-        public required decimal Min { get; set; }
+        public required StatNumber Min { get; set; }
         /// <summary>상한이 없으면 null 이다.</summary>
-        public required decimal? Max { get; set; }
+        public required StatNumber? Max { get; set; }
     }
 
     private sealed class PolicyFile
@@ -166,7 +181,7 @@ internal static class BattleFiles
     private class UnitFile
     {
         public required string SourceId { get; set; }
-        public required Dictionary<string, decimal> Stats { get; set; }
+        public required Dictionary<string, StatNumber> Stats { get; set; }
         public List<ModifierFile> Modifiers { get; set; } = new List<ModifierFile>();
         public int? InitialEnergy { get; set; }
         public List<SkillFile> Skills { get; set; } = new List<SkillFile>();
@@ -182,7 +197,7 @@ internal static class BattleFiles
     {
         public required string Stat { get; set; }
         public required string Kind { get; set; }
-        public required decimal Value { get; set; }
+        public required StatNumber Value { get; set; }
         public required string Source { get; set; }
         public required int SourceId { get; set; }
     }
