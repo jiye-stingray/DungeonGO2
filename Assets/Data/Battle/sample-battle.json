@@ -1,0 +1,10 @@
+{
+    "battleId": "b_sample_001",
+    "speed": 1,
+    "player": { "sourceId": "player", "stats": { "hp": 1000, "atk": 100, "spd": 10 } },
+    "enemies": [
+        { "sourceId": "mon_slime_01", "unitType": "Normal", "slotIndex": 0, "stats": { "hp": 300, "atk": 40, "spd": 8 } },
+        { "sourceId": "mon_slime_01", "unitType": "Normal", "slotIndex": 1, "stats": { "hp": 300, "atk": 40, "spd": 8 } },
+        { "sourceId": "mon_slime_01", "unitType": "Normal", "slotIndex": 2, "stats": { "hp": 300, "atk": 40, "spd": 8 } }
+    ]
+}
