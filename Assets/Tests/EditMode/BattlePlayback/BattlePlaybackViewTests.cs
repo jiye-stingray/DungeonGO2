@@ -323,6 +323,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("그래픽 장치가 없어 화면을 그리지 않는다");
             var dir = Environment.GetEnvironmentVariable("DUNGEONGO2_CAPTURE_DIR");
+            if (string.IsNullOrWhiteSpace(dir)) dir = null;
 
             var camera = Camera.main;
             var target = new RenderTexture(180, 320, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { filterMode = FilterMode.Point };
