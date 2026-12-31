@@ -69,8 +69,10 @@ namespace DungeonGO2.Battle.Playback
         {
             private readonly Dictionary<int, UnitSnapshot> _units;
             private readonly List<PlaybackCue> _strike = new List<PlaybackCue>();
-            /// <summary>피격 묶음 다음에 함께 보일 것: 사망과, 피격이 부른 회복·쉴드 얻음.</summary>
-            private readonly List<PlaybackCue> _after = new List<PlaybackCue>();
+            /// <summary>피격 묶음 다음에 함께 보일 사망.</summary>
+            private readonly List<PlaybackCue> _deaths = new List<PlaybackCue>();
+            /// <summary>피격을 모으는 도중 나온 회복·쉴드 얻음·HP 보정. 사망 뒤에 하나씩 혼자인 묶음으로 낸다.</summary>
+            private readonly List<PlaybackCue> _later = new List<PlaybackCue>();
             /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             private int? _strikeActor;
@@ -115,21 +117,21 @@ namespace DungeonGO2.Battle.Playback
                         Strike(PlaybackCue.Miss(e.Seq, e.TargetId.Value));
                         break;
                     case EventType.UnitDied:
-                        _after.Add(Applied(PlaybackCue.Death(e.Seq, e.TargetId.Value)));
+                        _deaths.Add(Applied(PlaybackCue.Death(e.Seq, e.TargetId.Value)));
                         break;
                     case EventType.StatChanged:
                         var stat = (StatChangedPayload)e.Payload;
                         if (stat.Hp.HasValue && e.TargetId.HasValue && _units[e.TargetId.Value].Hp != stat.Hp.Value)
                         {
-                            Single(PlaybackCue.HpSet(e.Seq, e.TargetId.Value, stat.Hp.Value));
+                            LaterOrSingle(PlaybackCue.HpSet(e.Seq, e.TargetId.Value, stat.Hp.Value));
                         }
 
                         break;
                     case EventType.Healed:
-                        AfterStrikeOrSingle(PlaybackCue.Heal(e.Seq, e.TargetId.Value, (HealedPayload)e.Payload));
+                        LaterOrSingle(PlaybackCue.Heal(e.Seq, e.TargetId.Value, (HealedPayload)e.Payload));
                         break;
                     case EventType.ShieldChanged:
-                        AfterStrikeOrSingle(PlaybackCue.ShieldGain(e.Seq, e.TargetId.Value, (ShieldChangedPayload)e.Payload));
+                        LaterOrSingle(PlaybackCue.ShieldGain(e.Seq, e.TargetId.Value, (ShieldChangedPayload)e.Payload));
                         break;
                     case EventType.BattleEnded:
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
@@ -146,23 +148,26 @@ namespace DungeonGO2.Battle.Playback
                 }
             }
 
-            /// <summary>모아 둔 피격과 그 뒤에 보일 것을 묶음으로 내보낸다.</summary>
+            /// <summary>모아 둔 피격, 그 사망, 그동안 미룬 혼자인 동작을 차례로 묶음으로 내보낸다.</summary>
             public void Flush()
             {
                 if (_strike.Count > 0) Groups.Add(new PlaybackGroup(_strike));
-                if (_after.Count > 0) Groups.Add(new PlaybackGroup(_after));
+                if (_deaths.Count > 0) Groups.Add(new PlaybackGroup(_deaths));
+                foreach (var cue in _later) Groups.Add(new PlaybackGroup(new[] { cue }));
                 _strike.Clear();
-                _after.Clear();
+                _deaths.Clear();
+                _later.Clear();
                 _strikeActor = null;
             }
 
             /// <summary>
-            /// 피격을 모으는 중이면 피격 뒤 묶음에 넣는다. 전체 공격 도중 맞은 적의 패시브가 쉴드를 얻어도 같은 공격의 피격은 함께 보인다.
-            /// 모으는 피격이 없으면(스킬 회복, 전투 시작 쉴드) 혼자인 묶음이다.
+            /// 혼자인 묶음이 될 동작. 피격을 모으는 중이면 그 공격이 끝난 뒤로 미룬다.
+            /// 전체 공격 도중 맞은 적의 패시브가 회복·쉴드·최대 HP 를 바꿔도 같은 공격의 피격은 함께 보인다.
+            /// 값은 이벤트 순서대로 지금 넣는다.
             /// </summary>
-            private void AfterStrikeOrSingle(PlaybackCue cue)
+            private void LaterOrSingle(PlaybackCue cue)
             {
-                if (_strike.Count > 0) _after.Add(Applied(cue));
+                if (_strike.Count > 0) _later.Add(Applied(cue));
                 else Single(cue);
             }
 

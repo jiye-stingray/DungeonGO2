@@ -313,11 +313,62 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                 .First(item => item.group.Cues[0].Kind == CueKind.Lunge && item.group.Cues[0].TargetIds.Count == 3).i;
 
             CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, script.Groups[lunge + 1].Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId.Value));
-            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, script.Groups[lunge + 2].Cues.Where(cue => cue.Kind == CueKind.ShieldGain).Select(cue => cue.UnitId.Value),
-                "맞아서 얻은 쉴드는 같은 공격의 피격이 모두 보인 뒤에 함께 보인다");
+            var gains = script.Groups.Skip(lunge + 2).Take(3).ToArray();
+            Assert.IsTrue(gains.All(group => group.Cues.Count == 1 && group.Cues[0].Kind == CueKind.ShieldGain), "맞아서 얻은 쉴드는 같은 공격의 피격이 모두 보인 뒤에 하나씩 보인다");
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, gains.Select(group => group.Cues[0].UnitId.Value));
             var model = new PlaybackModel(script);
             foreach (var cue in script.Groups.SelectMany(group => group.Cues)) model.Apply(cue);
             AssertSame(script.Final, model.Units);
+        }
+
+        [Test]
+        public void HealAndShield_OnTheSameUnit_EachStandAlone()
+        {
+            var mend = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new HealEffect(null, 5), new ShieldEffect(null, 5));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
+                Enemy(0, skills: mend), Enemy(1, skills: mend));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var lone = script.Groups.Where(group => group.Cues.Any(cue => cue.Kind == CueKind.Heal || cue.Kind == CueKind.ShieldGain || cue.Kind == CueKind.HpSet)).ToArray();
+
+            Assert.IsTrue(lone.Any(group => group.Cues[0].Kind == CueKind.Heal), "맞은 적이 회복한다");
+            Assert.IsTrue(lone.Any(group => group.Cues[0].Kind == CueKind.ShieldGain), "맞은 적이 쉴드를 얻는다");
+            Assert.IsTrue(lone.All(group => group.Cues.Count == 1), "회복·쉴드·HP 보정은 혼자인 묶음이라 숫자가 겹치지 않는다");
+        }
+
+        [Test]
+        public void MaxHpDrop_DuringAnAllEnemiesSkill_KeepsTheHitsTogether()
+        {
+            var wither = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(StatType.Hp, ModifierKind.Flat, -950));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
+                Enemy(0, skills: wither), Enemy(1, skills: wither), Enemy(2, skills: wither));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var lunge = script.Groups.Select((group, i) => (group, i))
+                .First(item => item.group.Cues[0].Kind == CueKind.Lunge && item.group.Cues[0].TargetIds.Count == 3).i;
+
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, script.Groups[lunge + 1].Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId.Value),
+                "맞은 적의 최대 HP 가 줄어도 같은 공격의 피격은 함께 보인다");
+            Assert.IsTrue(script.Groups.Skip(lunge + 2).Any(group => group.Cues[0].Kind == CueKind.HpSet), "줄어든 HP 는 공격 뒤에 보인다");
+            var model = new PlaybackModel(script);
+            foreach (var cue in script.Groups.SelectMany(group => group.Cues)) model.Apply(cue);
+            AssertSame(script.Final, model.Units);
+        }
+
+        [Test]
+        public void CycleSpeed_StepsThroughRepeatedOptions()
+        {
+            var script = Record("damage");
+            var repeated = PlaybackScript.Build(script.Start, new BattleEvent[0], script.Final, script.Result, new[] { 1, 2, 2, 3 }, 1);
+            var cursor = new PlaybackCursor(repeated, Timing());
+
+            CollectionAssert.AreEqual(new[] { 2, 2, 3, 1 }, new[] { cursor.CycleSpeed(), cursor.CycleSpeed(), cursor.CycleSpeed(), cursor.CycleSpeed() });
+        }
+
+        [Test]
+        public void Cursor_RejectsAPlaybackLongerThanItCanCount()
+        {
+            var timing = Timing();
+            timing.BattleEndMs = int.MaxValue;
+            Assert.Throws<ArgumentException>(() => new PlaybackCursor(Record("damage"), timing));
         }
 
         [Test]

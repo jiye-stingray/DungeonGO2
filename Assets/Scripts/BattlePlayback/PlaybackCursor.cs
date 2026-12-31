@@ -15,7 +15,7 @@ namespace DungeonGO2.Battle.Playback
         private readonly int[] _startMs;
         private readonly int[] _durationMs;
         private int _next;
-        private int _speed;
+        private int _speedAt;
 
         public PlaybackCursor(PlaybackScript script, PlaybackTiming timing)
         {
@@ -26,19 +26,20 @@ namespace DungeonGO2.Battle.Playback
 
             _startMs = new int[script.Groups.Count];
             _durationMs = new int[script.Groups.Count];
-            var at = 0;
-            var end = 0;
+            long at = 0;
+            long end = 0;
             for (var i = 0; i < script.Groups.Count; i++)
             {
-                _startMs[i] = at;
+                _startMs[i] = (int)at;
                 _durationMs[i] = script.Groups[i].Cues.Max(cue => timing.StepOf(cue.Kind));
                 end = Math.Max(end, at + script.Groups[i].Cues.Max(cue => timing.Of(cue.Kind)));
                 at += _durationMs[i];
+                if (Math.Max(at, end) > int.MaxValue) throw new ArgumentException("재생 길이가 int 밀리초를 넘는다.", nameof(timing));
             }
 
-            TotalMs = Math.Max(at, end);
+            TotalMs = (int)Math.Max(at, end);
             Model = new PlaybackModel(script);
-            _speed = script.Speed;
+            _speedAt = IndexOfSpeed(script.Speed);
         }
 
         public PlaybackModel Model { get; }
@@ -47,23 +48,32 @@ namespace DungeonGO2.Battle.Playback
         /// <summary>1배속 기준의 재생 위치.</summary>
         public double PositionMs { get; private set; }
         public bool IsFinished { get; private set; }
-        public int Speed => _speed;
+        public int Speed => _script.SpeedOptions[_speedAt];
 
         /// <summary>전투 설정의 배속 중 하나만 받는다.</summary>
         public bool SetSpeed(int speed)
         {
-            if (!_script.SpeedOptions.Contains(speed)) return false;
-            _speed = speed;
+            var at = IndexOfSpeed(speed);
+            if (at < 0) return false;
+            _speedAt = at;
             return true;
         }
 
-        /// <summary>다음 배속으로. 마지막이면 처음으로 돌아간다.</summary>
+        /// <summary>배속 목록의 다음 칸으로. 마지막이면 처음으로 돌아간다. 같은 값이 여러 번 있어도 칸 단위로 넘어간다.</summary>
         public int CycleSpeed()
         {
-            var options = _script.SpeedOptions;
-            var at = Array.IndexOf(options.ToArray(), _speed);
-            _speed = options[(at + 1) % options.Count];
-            return _speed;
+            _speedAt = (_speedAt + 1) % _script.SpeedOptions.Count;
+            return Speed;
+        }
+
+        private int IndexOfSpeed(int speed)
+        {
+            for (var i = 0; i < _script.SpeedOptions.Count; i++)
+            {
+                if (_script.SpeedOptions[i] == speed) return i;
+            }
+
+            return -1;
         }
 
         public int StartMs(int group) => _startMs[group];
@@ -79,7 +89,7 @@ namespace DungeonGO2.Battle.Playback
             if (double.IsNaN(seconds) || seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
             if (IsFinished) return ReadOnlyItems.Of(new int[0]);
 
-            PositionMs = Math.Min(TotalMs, PositionMs + seconds * 1000 * _speed);
+            PositionMs = Math.Min(TotalMs, PositionMs + seconds * 1000 * Speed);
             var started = new List<int>();
             while (_next < _startMs.Length && _startMs[_next] <= PositionMs) started.Add(Begin(_next++));
             if (_next == _startMs.Length && PositionMs >= TotalMs) Finish();

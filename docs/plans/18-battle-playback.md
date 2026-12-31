@@ -43,9 +43,9 @@ flowchart LR
 | `ShieldBroken` + `Damaged` | `ShieldBreak` + `Hit`. 각 동작은 자기 이벤트의 번호를 지닌다 | 같은 공격의 피격은 한 묶음(전체 공격은 함께 맞는다). 같은 유닛을 또 맞히거나 때린 유닛이 바뀌면(반격, 지속 피해) 다음 묶음 |
 | `Miss` | `Miss` | 피격과 같다 |
 | `UnitDied` | `Death` | 바로 앞 피격 묶음 다음의 묶음 |
-| `StatChanged` 중 HP 가 바뀐 것 | `HpSet` (보이는 동작 없음) | 혼자 |
-| `Healed` | `Heal` (실제로 회복한 양을 초록 숫자로) | 혼자 |
-| `ShieldChanged` | `ShieldGain` (쉴드 깨짐 조각이 거꾸로 모이는 이펙트와 얻은 양의 청록 숫자) | 혼자 |
+| `StatChanged` 중 HP 가 바뀐 것 | `HpSet` (보이는 동작 없음) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
+| `Healed` | `Heal` (실제로 회복한 양을 초록 숫자로) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
+| `ShieldChanged` | `ShieldGain` (쉴드 깨짐 조각이 거꾸로 모이는 이펙트와 얻은 양의 청록 숫자) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
 | `BattleEnded` | `BattleEnd` | 혼자 |
 | `ActionChosen`, `EnergyChanged`, `FocusChanged`, `PassiveTriggered`, HP 가 그대로인 `StatChanged` | 없음. 에너지와 포커스는 HUD 의 일이고, 패시브는 그 효과의 이벤트가 보인다 | |
 | 그 밖의 모든 이벤트 | 건너뛰고 `PlaybackScript.Skipped` 에 번호와 이름을 남긴다. 화면은 경고 로그를 한 번 쓴다 | |
