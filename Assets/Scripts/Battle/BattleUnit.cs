@@ -12,7 +12,7 @@ namespace DungeonGO2.Battle
 
     public sealed class BattleUnit
     {
-        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup, int firstSkillId)
+        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup, int firstSkillInstanceId)
         {
             UnitId = unitId;
             Side = side;
@@ -21,9 +21,9 @@ namespace DungeonGO2.Battle
             SlotIndex = setup.SlotIndex;
             Stats = new StatBlock { Hp = setup.Stats.Hp, Atk = setup.Stats.Atk, Spd = setup.Stats.Spd };
             CurrentHp = Stats.Hp;
-            EnergyConfig = setup.Energy;
+            EnergyConfig = setup.EnergyConfig;
             Energy = EnergyConfig?.InitialEnergy;
-            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillId + i, unitId, def)).ToList().AsReadOnly();
+            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillInstanceId + i, unitId, def)).ToList().AsReadOnly();
             IsAlive = true;
         }
 

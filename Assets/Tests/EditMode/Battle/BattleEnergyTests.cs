@@ -334,7 +334,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void PlayerWithoutEnergy_Throws()
         {
             var setup = Setup(Player(), Enemy(0));
-            setup.Player.Energy = null;
+            setup.Player.EnergyConfig = null;
 
             AssertRejected(setup, "energy");
         }

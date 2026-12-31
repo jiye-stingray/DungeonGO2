@@ -15,7 +15,8 @@ namespace DungeonGO2.Battle
 
         private bool _started;
         private bool _waiting;
-        private ActionType? _submitted;
+        private bool _submitted;
+        /// <summary>받은 입력의 스킬. null 이면 일반 공격이다.</summary>
         private SkillInstance _submittedSkill;
         private bool _selecting;
         private bool _inAction;
@@ -85,7 +86,7 @@ namespace DungeonGO2.Battle
             if (_inStep) throw new InvalidOperationException("Step cannot be called from a trigger or a rule");
             ThrowIfBroken();
             if (IsOver) return StepResult.Ended;
-            if (_waiting && _submitted == null && !State.AutoBattle) return StepResult.WaitingForInput;
+            if (_waiting && !_submitted && !State.AutoBattle) return StepResult.WaitingForInput;
 
             _inStep = true;
             try
@@ -111,7 +112,7 @@ namespace DungeonGO2.Battle
         /// <summary>입력 대기 중인 턴의 행동을 넣는다. 한 턴에 처음 하나만 받는다. 코스트가 모자란 스킬은 받지 않는다.</summary>
         public bool SubmitAction(ActionType action, int? skillInstanceId = null)
         {
-            if (IsOver || !_waiting || _submitted != null || !Enum.IsDefined(typeof(ActionType), action)) return false;
+            if (IsOver || !_waiting || _submitted || !Enum.IsDefined(typeof(ActionType), action)) return false;
 
             SkillInstance skill = null;
             if (action == ActionType.Skill)
@@ -121,7 +122,7 @@ namespace DungeonGO2.Battle
             }
             else if (skillInstanceId != null) return false;
 
-            _submitted = action;
+            _submitted = true;
             _submittedSkill = skill;
             return true;
         }
@@ -350,10 +351,10 @@ namespace DungeonGO2.Battle
         /// <summary>이 턴에 쓸 스킬(null 이면 일반 공격)과 고른 주체. 에너지가 없는 유닛은 고르는 주체가 없다.</summary>
         private SkillInstance Choose(BattleUnit unit, out Chooser? chosenBy)
         {
-            if (_submitted != null)
+            if (_submitted)
             {
                 var submitted = _submittedSkill;
-                _submitted = null;
+                _submitted = false;
                 _submittedSkill = null;
                 chosenBy = Chooser.Manual;
                 return submitted;

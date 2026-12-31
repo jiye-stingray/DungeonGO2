@@ -124,7 +124,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             {
                 SourceId = "player",
                 Stats = new StatBlock { Hp = hp, Atk = atk, Spd = spd },
-                Energy = energy ?? new EnergyConfig(0, 0, 0, 0),
+                EnergyConfig = energy ?? new EnergyConfig(0, 0, 0, 0),
                 Skills = skills.ToList()
             };
         }
@@ -138,7 +138,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 UnitType = unitType,
                 SlotIndex = slot,
                 Stats = new StatBlock { Hp = hp, Atk = atk, Spd = spd },
-                Energy = energy,
+                EnergyConfig = energy,
                 Skills = skills.ToList()
             };
         }

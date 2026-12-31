@@ -67,7 +67,7 @@ internal static class BattleFiles
         {
             SourceId = unit.SourceId,
             Stats = stats == null ? null : new StatBlock { Hp = stats.Hp, Atk = stats.Atk, Spd = stats.Spd },
-            Energy = ToEnergy(unit.Energy),
+            EnergyConfig = ToEnergy(unit.Energy),
             Skills = unit.Skills?.Select(ToSkill).ToList()
         };
     }

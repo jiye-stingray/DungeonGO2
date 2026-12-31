@@ -3,6 +3,7 @@ using System.Linq;
 
 namespace DungeonGO2.Battle
 {
+    /// <summary>스킬의 임시 정의. 효과 하나와 계수뿐이다.</summary>
     public sealed class SkillDef
     {
         public SkillDef(string id, int cost, TargetType targetType, EffectType effect, int coefPercent)

@@ -11,7 +11,7 @@ namespace DungeonGO2.Battle
         public int SlotIndex { get; set; }
         public StatBlock Stats { get; set; }
         /// <summary>에너지가 없는 유닛은 null 이다.</summary>
-        public EnergyConfig Energy { get; set; }
+        public EnergyConfig EnergyConfig { get; set; }
         public List<SkillDef> Skills { get; set; } = new List<SkillDef>();
     }
 
@@ -77,8 +77,8 @@ namespace DungeonGO2.Battle
             if (unitType == UnitType.Normal && hasSkills) throw new ArgumentException("skills is not allowed for a Normal unit");
 
             var needsEnergy = unitType == UnitType.Player || unitType == UnitType.Boss || (unitType == UnitType.Elite && hasSkills);
-            if (needsEnergy && unit.Energy == null) throw new ArgumentException("energy is required for " + unitType);
-            if (!needsEnergy && unit.Energy != null) throw new ArgumentException("energy is not allowed for " + unitType + " without skills");
+            if (needsEnergy && unit.EnergyConfig == null) throw new ArgumentException("energy is required for " + unitType);
+            if (!needsEnergy && unit.EnergyConfig != null) throw new ArgumentException("energy is not allowed for " + unitType + " without skills");
         }
     }
 }

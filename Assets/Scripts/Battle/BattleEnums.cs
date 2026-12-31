@@ -20,8 +20,10 @@ namespace DungeonGO2.Battle
 
     public enum SkillPriority { HighestCost, LowestCost, Sequential }
 
+    /// <summary>임시 목록. 스킬이 고르는 대상.</summary>
     public enum TargetType { SingleEnemy, AllEnemies, Self }
 
+    /// <summary>임시 목록. 스킬의 효과.</summary>
     public enum EffectType { Damage, Heal }
 
     public enum SourceKind { Unit, Companion, Equipment }

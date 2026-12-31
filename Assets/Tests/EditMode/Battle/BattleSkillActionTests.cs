@@ -355,13 +355,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             AssertSkillRejected(() => new SkillDef(id, cost, targetType, effect, coefPercent), name);
         }
 
-        private static void AssertSetupRejected(BattleSetup setup)
-        {
-            AssertSkillRejected(() => new BattleSimulation(setup, new TemporaryBattleRules(5)), "skills");
-        }
-
         [Test]
-        public void NormalWithSkill_Throws() => AssertSetupRejected(Setup(Player(), Enemy(0, skills: Skill(1))));
+        public void NormalWithSkill_Throws() => AssertRejected(Setup(Player(), Enemy(0, skills: Skill(1))), "skills");
 
         [Test]
         public void NullSkillList_Throws()
@@ -369,10 +364,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var setup = Setup(Player(), Enemy(0));
             setup.Player.Skills = null;
 
-            AssertSetupRejected(setup);
+            AssertRejected(setup, "skills");
         }
 
         [Test]
-        public void NullSkill_Throws() => AssertSetupRejected(Setup(Player(skills: new SkillDef[] { null }), Enemy(0)));
+        public void NullSkill_Throws() => AssertRejected(Setup(Player(skills: new SkillDef[] { null }), Enemy(0)), "skills");
     }
 }

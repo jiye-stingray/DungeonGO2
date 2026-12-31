@@ -29,7 +29,7 @@ try
     if (seed == null) throw new ArgumentException("--seed is required");
 
     var battle = BattleFiles.Load(config, battleFile, seed.Value);
-    var inputs = actions == null ? Array.Empty<(string Name, int? SkillId)>() : ParseActions(actions, battle.State.Units[0].Skills);
+    var inputs = actions == null ? Array.Empty<(string Name, int? SkillInstanceId)>() : ParseActions(actions, battle.State.Units[0].Skills);
     if (inputs.Length > 0) battle.SetAutoBattle(false);
 
     var used = 0;
@@ -44,7 +44,7 @@ try
         }
 
         var input = inputs[used++];
-        if (!battle.SubmitAction(input.SkillId == null ? ActionType.BasicAttack : ActionType.Skill, input.SkillId))
+        if (!battle.SubmitAction(input.SkillInstanceId == null ? ActionType.BasicAttack : ActionType.Skill, input.SkillInstanceId))
         {
             throw new ArgumentException($"--actions: action {used} cannot be used: {input.Name}");
         }
@@ -61,8 +61,8 @@ catch (ArgumentException e)
     return 1;
 }
 
-// basic 또는 플레이어의 스킬 id 를 쉼표로 이은 글이다. 일반 공격은 SkillId 가 null 이다.
-static (string Name, int? SkillId)[] ParseActions(string text, IReadOnlyList<SkillInstance> skills)
+// basic 또는 플레이어의 스킬 id 를 쉼표로 이은 글이다. 일반 공격은 SkillInstanceId 가 null 이다.
+static (string Name, int? SkillInstanceId)[] ParseActions(string text, IReadOnlyList<SkillInstance> skills)
 {
     var ids = new Dictionary<string, int>();
     foreach (var skill in skills)
@@ -79,5 +79,5 @@ static (string Name, int? SkillId)[] ParseActions(string text, IReadOnlyList<Ski
         if (name == "basic") return (name, (int?)null);
         if (ids.TryGetValue(name, out var id)) return (name, id);
         throw new ArgumentException($"--actions: action {i + 1} is unknown: {name}");
-    }).ToArray<(string Name, int? SkillId)>();
+    }).ToArray<(string Name, int? SkillInstanceId)>();
 }
