@@ -557,6 +557,22 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void ActionTargetPassiveOnAttack_LeavesTheRandomHitsOneByOne()
+        {
+            var flurry = Active(1, TargetType.RandomEnemy, "flurry", new DamageEffect(10, hits: 6));
+            var follow = Passive(SkillTrigger.OnAttack, TargetType.ActionTarget, new DamageEffect(10));
+            for (var seed = 1; seed < 20; seed++)
+            {
+                var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: new[] { flurry, follow }), Enemy(0), Enemy(1), Enemy(2));
+                setup.Seed = seed;
+                var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+                var firstTurn = script.Groups.TakeWhile(group => group.Cues[0].Kind != CueKind.TurnStart || group.Cues[0].UnitId == 0);
+
+                Assert.IsTrue(firstTurn.All(group => group.Cues.Count(cue => cue.Kind == CueKind.Hit) <= 1), "seed " + seed + ": 무작위 연타와 그 앞의 패시브 피해는 하나씩 맞는다");
+            }
+        }
+
+        [Test]
         public void MultiHitAllEnemies_ShowsEachHitTogether()
         {
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies, hits: 2)), Enemy(0), Enemy(1), Enemy(2));

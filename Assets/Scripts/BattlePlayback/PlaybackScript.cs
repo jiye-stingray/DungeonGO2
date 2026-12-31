@@ -81,8 +81,13 @@ namespace DungeonGO2.Battle.Playback
             private readonly Dictionary<(int, int?), bool> _repicks = new Dictionary<(int, int?), bool>();
             /// <summary>유닛마다 TargetsResolved 가 속한 스킬. 행동을 고르거나 패시브가 발동하거나 그 스킬로 때리면 바뀐다.</summary>
             private readonly Dictionary<int, int?> _skillOf = new Dictionary<int, int?>();
-            /// <summary>행동을 골랐고 그 대상을 아직 고르지 않은 유닛의 스킬과 고른 대상. 그사이 발동한 패시브(공격 시)가 고른 것과 가린다.</summary>
+            /// <summary>
+            /// 행동을 골랐고 그 대상을 아직 고르지 않은 유닛의 스킬과 고른 대상. 같은 대상을 요청한 고름이 행동의 것이다.
+            /// 그사이 발동한 패시브(공격 시)의 고름은 발동 바로 뒤의 것이거나 패시브만 쓰는 대상(때린 쪽, 행동의 대상)이라 가린다.
+            /// </summary>
             private readonly Dictionary<int, (int?, IReadOnlyList<int>)> _choosing = new Dictionary<int, (int?, IReadOnlyList<int>)>();
+            /// <summary>발동했고 아직 대상을 고르지 않은 패시브. 발동 바로 뒤의 고름은 그 패시브의 것이다.</summary>
+            private readonly HashSet<(int, int?)> _freshPassives = new HashSet<(int, int?)>();
             private int? _strikeSkill;
             /// <summary>모으는 피격의 스킬과 마지막으로 맞힌 슬롯.</summary>
             private int _lastSlot;
@@ -107,6 +112,7 @@ namespace DungeonGO2.Battle.Playback
                         break;
                     case EventType.TurnStarted:
                         _pendingLunges.Clear();
+                        _freshPassives.Clear();
                         Single(PlaybackCue.TurnStart(e.Seq, e.ActorId.Value));
                         break;
                     case EventType.TargetsResolved:
@@ -160,7 +166,13 @@ namespace DungeonGO2.Battle.Playback
                         break;
                     case EventType.PassiveTriggered:
                         // 보이는 동작은 없고 그 효과의 이벤트가 보인다. 뒤따르는 대상 고름은 이 패시브의 것이다.
-                        if (e.ActorId.HasValue) _skillOf[e.ActorId.Value] = ((PassiveTriggeredPayload)e.Payload).SkillInstanceId;
+                        if (e.ActorId.HasValue)
+                        {
+                            var passive = ((PassiveTriggeredPayload)e.Payload).SkillInstanceId;
+                            _skillOf[e.ActorId.Value] = passive;
+                            _freshPassives.Add((e.ActorId.Value, passive));
+                        }
+
                         break;
                     case EventType.EnergyChanged:
                     case EventType.FocusChanged:
@@ -232,7 +244,9 @@ namespace DungeonGO2.Battle.Playback
 
                 var payload = (TargetsResolvedPayload)e.Payload;
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
-                if (_choosing.TryGetValue(actor.UnitId, out var choosing) && choosing.Item2.SequenceEqual(payload.RequestedIds))
+                _skillOf.TryGetValue(actor.UnitId, out var current);
+                var forPassive = _freshPassives.Remove((actor.UnitId, current)) || payload.TargetType == TargetType.ActionTarget || payload.TargetType == TargetType.Attacker;
+                if (!forPassive && _choosing.TryGetValue(actor.UnitId, out var choosing) && choosing.Item2.SequenceEqual(payload.RequestedIds))
                 {
                     _choosing.Remove(actor.UnitId);
                     _skillOf[actor.UnitId] = choosing.Item1;
