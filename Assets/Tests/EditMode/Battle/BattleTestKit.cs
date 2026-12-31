@@ -218,8 +218,34 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return setup;
         }
 
+        /// <summary>target-battle.json 과 같은 판.</summary>
+        public static BattleSetup TargetBattle()
+        {
+            var player = Player(atk: 100, energy: new EnergyConfig(3, 2, 0, 1), skills: new[]
+            {
+                Skill(1, TargetType.RandomEnemy, 120, "skill_arrow"),
+                Skill(2, TargetType.LowestHpEnemy, 160, "skill_execute"),
+                Skill(3, TargetType.AllEnemies, id: "skill_cleave")
+            });
+            var guard = Enemy(1, hp: 260, atk: 45, spd: 9, unitType: UnitType.Elite, energy: new EnergyConfig(3, 0, 0, 1),
+                skills: new[] { Skill(2, TargetType.AllEnemies, 150, "skill_guard_wave") });
+            guard.SourceId = "mon_slime_guard";
+            var setup = Setup(player,
+                Enemy(0, hp: 300, atk: 40, spd: 8),
+                guard,
+                Enemy(2, hp: 200, atk: 40, spd: 8));
+            setup.Seed = 918273;
+            return setup;
+        }
+
         /// <summary>플레이어 턴마다 actions 를 하나씩 넣고(null 은 일반 공격), 다 쓰면 자동전투를 켠다.</summary>
         public static BattleTestKit PlayManual(BattleSetup setup, params int?[] actions)
+        {
+            return PlayTaps(setup, actions.Select(skill => (Array.Empty<int>(), skill)).ToArray());
+        }
+
+        /// <summary>PlayManual 과 같되 행동마다 먼저 Taps 를 차례로 탭한다.</summary>
+        public static BattleTestKit PlayTaps(BattleSetup setup, params (int[] Taps, int? Skill)[] actions)
         {
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup, 5);
@@ -234,7 +260,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
                     continue;
                 }
 
-                var skill = actions[used++];
+                var (taps, skill) = actions[used++];
+                foreach (var unitId in taps) Assert.IsTrue(kit.Battle.SetFocus(unitId));
                 Assert.IsTrue(kit.Battle.SubmitAction(skill == null ? ActionType.BasicAttack : ActionType.Skill, skill));
             }
 

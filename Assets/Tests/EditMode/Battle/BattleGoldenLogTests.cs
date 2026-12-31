@@ -46,6 +46,56 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void TargetBattle_WithTaps_MatchesGoldenLog()
+        {
+            // 3 탭 일반, 일반, 처형, 2 탭 화살, 일반, 1 탭 일반, 처형
+            var kit = PlayTaps(TargetBattle(),
+                (new[] { 3 }, null), (new int[0], null), (new int[0], 1), (new[] { 2 }, 0),
+                (new int[0], null), (new[] { 1 }, null), (new int[0], 1));
+
+            Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273-target-actions.txt")),
+                BattleLogText.Write(kit.Battle.State));
+
+            var state = kit.Battle.State;
+            Assert.AreEqual(Result.Win, state.Result);
+            Assert.AreEqual(7, state.Round);
+            Assert.AreEqual(520, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(95, state.Events.Count);
+        }
+
+        [Test]
+        public void TargetBattle_Auto_Wins()
+        {
+            var kit = new BattleTestKit(TargetBattle(), 5);
+            while (kit.Step() != StepResult.Ended) { }
+
+            Assert.AreEqual(Result.Win, kit.Battle.State.Result);
+            Assert.AreEqual(8, kit.Battle.State.Round);
+            Assert.AreEqual(243, kit.Unit(0).CurrentHp);
+        }
+
+        [Test]
+        public void BossBattle_TapThenCleave_Loses()
+        {
+            var kit = PlayTaps(BossBattle(), (new[] { 3 }, null), (new int[0], 2));
+
+            Assert.AreEqual(Result.Lose, kit.Battle.State.Result);
+            Assert.AreEqual(8, kit.Battle.State.Round);
+        }
+
+        [Test]
+        public void TwoTaps_MoveFocusInOrder()
+        {
+            var kit = PlayTaps(TargetBattle(), (new[] { 3, 2 }, null));
+
+            var taps = kit.Battle.State.Events.Select(e => e.Payload).OfType<FocusChangedPayload>()
+                .Where(change => change.Reason == FocusSource.PlayerTap)
+                .Select(change => change.FromUnitId + ">" + change.ToUnitId);
+            CollectionAssert.AreEqual(new[] { "1>3", "3>2" }, taps);
+            CollectionAssert.AreEqual(new[] { 2 }, kit.PlayerChoices()[0].TargetIds);
+        }
+
+        [Test]
         public void FiveSlimes_Lose()
         {
             var setup = Sample(918273);

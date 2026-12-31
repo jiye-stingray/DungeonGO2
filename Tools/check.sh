@@ -25,10 +25,23 @@ for _ in 1 2; do
   "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic,skill_cleave,basic,basic,basic,skill_cleave | diff "$boss_golden" -
 done
 
+# 타겟 판은 탭을 섞은 같은 행동을 넣으면 두 번 다 기준 로그와 같다.
+target=Assets/Data/Battle/target-battle.json
+target_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-target-actions.txt
+for _ in 1 2; do
+  "$dotnet" "$cli" --seed 918273 --battle "$target" \
+    --actions basic@3,basic,skill_execute,skill_arrow@2,basic,basic@1,skill_execute | diff "$target_golden" -
+done
+"$dotnet" "$cli" --seed 918273 --battle "$target" >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=8"
+"$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic@3,skill_cleave >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -F "result=Lose reason=PlayerDied round=8"
+
 # 두 판의 플레이어는 같다.
-player_json() { sed -n '/"player"/,/^    },/p' "$1"; }
-diff <(player_json Assets/Data/Battle/sample-battle.json) <(player_json "$boss")
-[[ $(player_json "$boss" | wc -l) -gt 5 ]]
+player_json() { tr -d '[:space:]' <"$1" | sed -n 's/.*\("player":.*\)"enemies":.*/\1/p'; }
+sample_player=$(player_json Assets/Data/Battle/sample-battle.json)
+[[ -n $sample_player ]]
+diff <(echo "$sample_player") <(echo "$(player_json "$boss")")
 
 # 자동전투가 고른 행동을 그대로 넣으면 고른 주체와 대상 규칙만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
@@ -169,6 +182,15 @@ fails "--actions: action 1 cannot be used: skill_cleave" --seed 918273 --actions
 fails "--actions: action 2 cannot be used: skill_fireball" --seed 918273 --actions skill_fireball,skill_fireball
 battle "[$(enemy 0 Normal '"stats":{"hp":1,"atk":1,"spd":1}')]"
 fails "--actions: 2 actions left" --seed 1 --battle "$tmp/battle.json" --actions basic,basic,basic
+# 타겟 지정
+for action in basic@ basic@x basic@-1 basic@+1 basic@3@ @1; do
+  fails "--actions: action 1 is unknown: $action" --seed 1 --actions "$action"
+done
+fails "--actions: action 1 cannot target: 0" --seed 1 --actions basic@0
+fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@9
+fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@3@9
+battle "[$(enemy 0 Normal '"stats":{"hp":1,"atk":1,"spd":1}'),$(enemy 1)]"
+fails "--actions: action 2 cannot target: 1" --seed 1 --battle "$tmp/battle.json" --actions basic,basic@1
 fails_names() { # 오류에 있어야 할 id, 플레이어의 스킬 목록
   battle "$one" "$(hero "$energy,\"skills\":[$2]")"
   fails "--actions cannot name the skill: $1" --seed 1 --battle "$tmp/battle.json" --actions basic
@@ -176,5 +198,6 @@ fails_names() { # 오류에 있어야 할 id, 플레이어의 스킬 목록
 fails_names s "$(skill s 1 SingleEnemy Damage 100),$(skill s 2 SingleEnemy Damage 100)"
 fails_names basic "$(skill basic 1 SingleEnemy Damage 100)"
 fails_names a,b "$(skill a,b 1 SingleEnemy Damage 100)"
+fails_names a@b "$(skill a@b 1 SingleEnemy Damage 100)"
 
 "$dotnet" test Tools/Battle.sln --no-build

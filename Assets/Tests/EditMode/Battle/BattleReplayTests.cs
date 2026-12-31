@@ -103,8 +103,80 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             var replaySetup = Sample(918273);
             replaySetup.AutoBattle = false;
-            var replay = new BattleTestKit(replaySetup, 5);
+            AssertReplays(live, replaySetup, inputs);
+        }
+
+        [Test]
+        public void TapsActionsAndAutoSwitches_ReplayToSameText()
+        {
+            var setup = TargetBattle();
+            setup.AutoBattle = false;
+            var live = new BattleTestKit(setup, 5);
+            var inputs = new List<(int Step, Func<BattleSimulation, bool> Apply)>();
+            var step = 0;
+            var waits = 0;
+            var turnedOff = false;
+
+            void Input(Func<BattleSimulation, bool> apply)
+            {
+                inputs.Add((step, apply));
+                Assert.IsTrue(apply(live.Battle));
+            }
+
+            StepResult result;
+            do
+            {
+                result = live.Step();
+                step++;
+
+                if (waits == 2 && !turnedOff && live.PlayerChoices(Chooser.AutoBattle) == 1)
+                {
+                    Input(battle => battle.SetAutoBattle(false));
+                    turnedOff = true;
+                }
+                else if (result == StepResult.WaitingForInput)
+                {
+                    waits++;
+                    if (waits == 1)
+                    {
+                        Input(battle => battle.SetFocus(3));
+                        Input(battle => battle.SubmitAction(ActionType.BasicAttack));
+                    }
+                    else if (waits == 2)
+                    {
+                        Input(battle => battle.SetFocus(2));
+                        Input(battle => battle.SetAutoBattle(true));
+                    }
+                    else if (waits == 3)
+                    {
+                        var other = live.Battle.State.Units
+                            .First(unit => unit.Side == Side.Enemy && unit.IsAlive && unit.UnitId != live.Battle.State.Focus.UnitId)
+                            .UnitId;
+                        Input(battle => battle.SetFocus(other));
+                        Input(battle => battle.SubmitAction(ActionType.BasicAttack));
+                    }
+                    else if (waits == 4) Input(battle => battle.SubmitAction(ActionType.Skill, 0));
+                    else Input(battle => battle.SubmitAction(ActionType.BasicAttack));
+                }
+            } while (result != StepResult.Ended);
+
+            Assert.GreaterOrEqual(waits, 4);
+            Assert.AreEqual(1, live.PlayerChoices(Chooser.AutoBattle));
+            Assert.AreEqual(3, live.Battle.State.Events.Select(e => e.Payload).OfType<FocusChangedPayload>()
+                .Count(change => change.Reason == FocusSource.PlayerTap));
+
+            var replaySetup = TargetBattle();
+            replaySetup.AutoBattle = false;
+            AssertReplays(live, replaySetup, inputs);
+        }
+
+        /// <summary>같은 Step 뒤에 같은 입력을 새 전투에 넣으면 같은 글이 나온다.</summary>
+        private static void AssertReplays(BattleTestKit live, BattleSetup setup,
+            List<(int Step, Func<BattleSimulation, bool> Apply)> inputs)
+        {
+            var replay = new BattleTestKit(setup, 5);
             var index = 0;
+            StepResult result;
             do
             {
                 result = replay.Step();
