@@ -22,14 +22,16 @@ namespace DungeonGO2.Tests.EditMode
         private static readonly string[] Platforms = { "Standalone", "Android", "iPhone", "WebGL" };
 
         /// <summary>
-        /// 색상표의 색이 그대로 남는 8비트 형식. RGB16, RGBA16 은 압축은 아니지만 색을 줄이므로 넣지 않는다.
+        /// 색과 투명도가 그대로 남는 형식. RGB16, RGBA16 은 색을 줄이고 RGB24 는 투명도를 버리므로 넣지 않는다.
         /// </summary>
         private static readonly TextureImporterFormat[] ColorPreservingFormats =
         {
             TextureImporterFormat.RGBA32,
             TextureImporterFormat.ARGB32,
-            TextureImporterFormat.RGB24,
         };
+
+        /// <summary>TextureImporter 가 아닌 전용 임포터가 읽는 그림 파일.</summary>
+        private static readonly string[] SpecialArtExtensions = { ".ase", ".aseprite", ".psd", ".psb" };
 
         /// <summary>애니메이션 프레임 파일의 이름 규칙(이름_f번호).</summary>
         private static readonly Regex AnimationFrameName = new Regex(@"_f\d+$");
@@ -59,9 +61,12 @@ namespace DungeonGO2.Tests.EditMode
 
         private static IEnumerable<string> FindProblems(string path)
         {
-            return AssetImporter.GetAtPath(path) is TextureImporter importer
-                ? FindImporterProblems(path, importer)
-                : FindImportedSpriteProblems(path);
+            if (AssetImporter.GetAtPath(path) is TextureImporter importer)
+                return FindImporterProblems(path, importer);
+
+            return SpecialArtExtensions.Contains(Path.GetExtension(path).ToLowerInvariant())
+                ? FindImportedSpriteProblems(path)
+                : Enumerable.Empty<string>();
         }
 
         private static IEnumerable<string> FindImporterProblems(string path, TextureImporter importer)
@@ -93,9 +98,14 @@ namespace DungeonGO2.Tests.EditMode
                     yield return $"{platform} Max Size {settings.maxTextureSize} 가 원본 {longestSide}px 보다 작음";
             }
 
-            if (AnimationFrameName.IsMatch(Path.GetFileNameWithoutExtension(path))
+            if (IsAnimationFrame(path)
                 && importer.spriteImportMode != SpriteImportMode.Single)
                 yield return $"애니메이션 프레임의 Sprite Mode 가 {importer.spriteImportMode} (캔버스 전체를 쓰려면 Single)";
+        }
+
+        private static bool IsAnimationFrame(string path)
+        {
+            return AnimationFrameName.IsMatch(Path.GetFileNameWithoutExtension(path));
         }
 
         private static bool PreservesColors(TextureImporterPlatformSettings settings)
@@ -105,10 +115,16 @@ namespace DungeonGO2.Tests.EditMode
                 : ColorPreservingFormats.Contains(settings.format);
         }
 
-        /// <summary>Aseprite, PSD 처럼 전용 임포터를 쓰는 파일은 만들어진 스프라이트로 확인한다. 플랫폼별 덮어쓰기는 보지 않는다.</summary>
+        /// <summary>Aseprite, PSD 처럼 전용 임포터를 쓰는 파일은 만들어진 스프라이트로 확인한다. Max Size 와 플랫폼별 덮어쓰기는 보지 않는다.</summary>
         private static IEnumerable<string> FindImportedSpriteProblems(string path)
         {
-            foreach (Sprite sprite in AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>())
+            Sprite[] sprites = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().ToArray();
+            if (sprites.Length == 0)
+                yield return "스프라이트가 만들어지지 않음";
+            if (IsAnimationFrame(path) && sprites.Length > 1)
+                yield return $"애니메이션 프레임에 스프라이트가 {sprites.Length}개";
+
+            foreach (Sprite sprite in sprites)
             {
                 if (!Mathf.Approximately(sprite.pixelsPerUnit, PixelsPerUnit))
                     yield return $"{sprite.name} 의 Pixels Per Unit 이 {sprite.pixelsPerUnit}";

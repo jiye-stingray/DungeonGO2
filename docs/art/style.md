@@ -167,7 +167,7 @@ UI, 디자인, 그림, 이펙트를 만들거나 바꾸기 전에 읽는다. 끝
 | Texture Type | Sprite (2D and UI) |
 | Pixels Per Unit | 16 (타일 한 칸 = 1 유닛) |
 | Filter Mode | Point (no filter) |
-| Compression | None. 플랫폼별로 덮어쓸 때도 압축하지 않고, 형식을 직접 고르면 RGBA32 처럼 색을 줄이지 않는 것만 쓴다 |
+| Compression | None. 플랫폼별로 덮어쓸 때도 압축하지 않고, 형식을 직접 고르면 색과 투명도를 줄이지 않는 RGBA32 를 쓴다 |
 | Generate Mip Maps | 끔 |
 | Mesh Type | 9분할과 타일 반복은 Full Rect |
 | Sprite Mode | 낱장 그림과 애니메이션 프레임은 Single (캔버스 전체, 투명 여백을 자르지 않는다). 여러 조각이 든 시트는 Multiple |
@@ -178,7 +178,7 @@ UI, 디자인, 그림, 이펙트를 만들거나 바꾸기 전에 읽는다. 끝
 - 스프라이트 아틀라스를 만들면 아틀라스에도 Point 필터와 압축 없음을 넣는다. 회전 배치(Allow Rotation)는 끈다.
 - 투명 여백을 자르면 안 되는 이유는 달리기 프레임의 발밑 여백(최대 4px)이 뛰는 높이이기 때문이다. 자르면 발이 바닥에 붙고 프레임마다 몸이 흔들린다.
 - `ArtImportSettingsTests` 가 `Assets/` 아래(TextMesh Pro 가 만드는 폴더는 뺀다) 모든 그림의 필터, 압축, PPU, 밉맵, Max Size 와 프레임의 Sprite Mode 를 검사한다. 어긋나면 "Unity Tests" 가 실패한다. 프레임은 파일 이름 끝의 `_f<번호>` 로 알아보므로 새 애니메이션 프레임도 그렇게 이름 짓는다.
-- 자동으로 검사하지 않는 것은 직접 본다. Mesh Type, Pivot, 그리고 `.aseprite`·`.psb` 파일의 플랫폼별 덮어쓰기다. PNG 의 플랫폼별 덮어쓰기는 PC, Android, iOS, WebGL 을 검사한다.
+- 자동으로 검사하지 않는 것은 직접 본다. Mesh Type, Pivot, 그리고 `.aseprite`·`.psb` 파일의 Max Size 와 플랫폼별 덮어쓰기다. PNG 의 플랫폼별 덮어쓰기는 PC, Android, iOS, WebGL 을 검사한다.
 
 팩의 시트 4장은 조각이 여러 개라서 Multiple 이고, 쓰임에 맞춰 이렇게 나눠 두었다.
 
