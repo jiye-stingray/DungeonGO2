@@ -202,11 +202,10 @@ namespace DungeonGO2.Battle
         {
             State.Round++;
             State.Phase = Phase.TurnStart;
+            // UnitList 는 플레이어, 적 슬롯 순이고 정렬은 같은 값의 순서를 지킨다.
             State.TurnQueue = State.UnitList
                 .Where(unit => unit.IsAlive)
                 .OrderByDescending(unit => unit.Stats.Spd)
-                .ThenBy(unit => unit.Side)
-                .ThenBy(unit => unit.SlotIndex)
                 .Select(unit => unit.UnitId)
                 .ToList()
                 .AsReadOnly();
