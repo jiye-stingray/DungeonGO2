@@ -124,6 +124,56 @@ namespace DungeonGO2.Battle
         public int? Hp { get; }
     }
 
+    public sealed class PassiveTriggeredPayload
+    {
+        internal PassiveTriggeredPayload(int skillInstanceId, SkillTrigger trigger)
+        {
+            SkillInstanceId = skillInstanceId;
+            Trigger = trigger;
+        }
+
+        public int SkillInstanceId { get; }
+        public SkillTrigger Trigger { get; }
+    }
+
+    public sealed class HealedPayload
+    {
+        internal HealedPayload(int skillInstanceId, int amount, int applied, int hp)
+        {
+            SkillInstanceId = skillInstanceId;
+            Amount = amount;
+            Applied = applied;
+            Hp = hp;
+        }
+
+        public int SkillInstanceId { get; }
+        /// <summary>식으로 나온 회복량.</summary>
+        public int Amount { get; }
+        /// <summary>최대 HP 에서 잘리고 실제로 찬 양.</summary>
+        public int Applied { get; }
+        /// <summary>회복한 뒤의 HP.</summary>
+        public int Hp { get; }
+    }
+
+    public sealed class ShieldChangedPayload
+    {
+        internal ShieldChangedPayload(int skillInstanceId, int amount, int applied, int shield)
+        {
+            SkillInstanceId = skillInstanceId;
+            Amount = amount;
+            Applied = applied;
+            Shield = shield;
+        }
+
+        public int SkillInstanceId { get; }
+        /// <summary>식으로 나온 쉴드.</summary>
+        public int Amount { get; }
+        /// <summary>상한에서 잘리고 실제로 더해진 양.</summary>
+        public int Applied { get; }
+        /// <summary>받은 뒤의 쉴드.</summary>
+        public int Shield { get; }
+    }
+
     public sealed class BattleEndedPayload
     {
         internal BattleEndedPayload(Result result, EndReason reason, int round)

@@ -447,7 +447,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             });
 
             Assert.AreEqual(expected, kit.PlayerChoices().Single().Action);
-            Assert.AreEqual(550, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(expected == ActionType.Skill ? 551 : 550, kit.Unit(0).CurrentHp);
         }
 
         [Test]

@@ -24,6 +24,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             /// <summary>피해 바로 뒤에 뽑은 난수.</summary>
             public int NextRoll;
 
+            /// <summary>시작 쉴드를 받은 뒤 대상에게 일어난 이벤트.</summary>
+            public IEnumerable<BattleEvent> OnTarget => Kit.Battle.State.Events.SkipWhile(e => e.Type != EventType.RoundStarted).Where(e => e.TargetId == 1);
+
             public Example()
             {
                 Setup = BattleTestKit.Setup(Player(atk: 100), Enemy(0, hp: 500));
@@ -48,7 +51,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 DamageResult result = null;
                 Kit = new BattleTestKit(Setup);
                 Kit.Battle.Subscribe(TriggerType.HitTaken, (trigger, unit, source) => Kit.Log.Add(trigger + " " + unit.UnitId + " by " + source.UnitId));
-                Kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) =>
+                // 시작 쉴드를 받은 뒤다.
+                Kit.Battle.Subscribe(TriggerType.RoundStart, (trigger, unit, source) =>
                 {
                     var request = new DamageRequest(Kit.Unit(0), Kit.Unit(1), Kind);
                     Options(request);
@@ -77,13 +81,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return Enumerable.Range(1, 1000000).First(seed => matches(new BattleRandom(seed)));
         }
 
-        private static int RollAfter(int seed, int used)
-        {
-            var random = new BattleRandom(seed);
-            for (var i = 0; i < used; i++) random.Next();
-            return random.Range(0, 1000000);
-        }
-
         [TestCase(30, false, "0", 156, 30, 374, "150 100 104 156")]
         [TestCase(30, true, "0", 156, 0, 344, "150 100 104 156")]
         [TestCase(156, false, "0", 156, 156, 500, "150 100 104 156")]
@@ -94,7 +91,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Example_WithOptions(int shield, bool pierces, string ignoreDefense, int damage, int absorbed, int hp, string steps)
         {
             var example = new Example();
-            example.Setup.Enemies[0].InitialShield = shield;
+            GiveShield(example.Setup.Enemies[0], shield);
             example.Options = request =>
             {
                 request.CoefPercent = 150;
@@ -116,7 +113,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var target = example.Kit.Unit(1);
             Assert.AreEqual(hp, target.CurrentHp);
             Assert.AreEqual(shield - absorbed, target.Shield);
-            var events = example.Kit.Battle.State.Events.Where(e => e.TargetId == 1).ToArray();
+            var events = example.OnTarget.ToArray();
             CollectionAssert.AreEqual(
                 shield > 0 && shield == absorbed ? new[] { EventType.ShieldBroken, EventType.Damaged } : new[] { EventType.Damaged },
                 events.Select(e => e.Type));
@@ -130,7 +127,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var example = new Example();
             example.Setup.Player = Player(atk: 100, energy: new EnergySetup(3, 0, 0, 0), skills: Skill(2, coefPercent: 150, id: "skill_fireball"));
             example.Attacker((StatType.CritRate, 100), (StatType.DmgDealt, 10), (StatType.SkillDmg, 20));
-            example.Setup.Enemies[0].InitialShield = 30;
+            GiveShield(example.Setup.Enemies[0], 30);
             example.Options = request =>
             {
                 request.CoefPercent = 150;
@@ -140,10 +137,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(0, example.Deal().SkillInstanceId);
 
             var log = BattleLogText.Write(example.Kit.Battle.State);
-            StringAssert.Contains("\nunit 1 Enemy Normal mon_slime_01 slot=0 hp=500 atk=1 spd=5 shield=30\n", log);
+            StringAssert.Contains("\nunit 1 Enemy Normal mon_slime_01 slot=0 hp=500 atk=1 spd=5\n", log);
             StringAssert.Contains(
-                "\n2 ShieldBroken actor=0 target=1\n" +
-                "3 Damaged actor=0 target=1 kind=Skill skill=0:skill_fireball damage=156 crit=True absorbed=30 hpDamage=126 hp=374 " +
+                "\n6 ShieldBroken actor=0 target=1\n" +
+                "7 Damaged actor=0 target=1 kind=Skill skill=0:skill_fireball damage=156 crit=True absorbed=30 hpDamage=126 hp=374 " +
                 "steps=base:150,defense:100,bonus:104,crit:156 layers=Defense:66.7,Attacker:130,Target:80,Crit:150,Variance:100\n", log);
         }
 
@@ -151,7 +148,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void IgnoreDefenseAndPierceShield_WorkTogether()
         {
             var example = new Example();
-            example.Setup.Enemies[0].InitialShield = 30;
+            GiveShield(example.Setup.Enemies[0], 30);
             example.Options = request =>
             {
                 request.CoefPercent = 150;
@@ -234,7 +231,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var example = new Example { Kind = kind }.Attacker((StatType.Accuracy, 0)).Target((StatType.Dodge, 60));
             example.Setup.Config.Damage = Damage(5);
-            example.Setup.Enemies[0].InitialShield = shield;
+            GiveShield(example.Setup.Enemies[0], shield);
             example.Options = request =>
             {
                 request.CoefPercent = Number(coef);
@@ -251,7 +248,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(500 - damage + absorbed, result.TargetHpAfter);
             Assert.AreEqual(steps, Steps(result));
             Assert.AreEqual(layers, Layers(result));
-            Assert.AreEqual(RollAfter(1, 0), example.NextRoll);
+            // 시작 쉴드의 확률이 난수를 하나 쓴다.
+            Assert.AreEqual(RollAfter(1, shield > 0 ? 1 : 0), example.NextRoll);
             Assert.AreEqual(layers == "", !BattleLogText.Write(example.Kit.Battle.State).Contains("layers=Target:80\n"));
             Assert.AreEqual(1, example.Kit.Count("HitTaken 1 by 0"));
         }
@@ -312,7 +310,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Miss_ChangesNothingAndHasNoNumbers()
         {
             var example = new Example().Attacker((StatType.Accuracy, 0));
-            example.Setup.Enemies[0].InitialShield = 30;
+            GiveShield(example.Setup.Enemies[0], 30);
 
             var result = example.Deal();
 
@@ -325,7 +323,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(500, example.Kit.Unit(1).CurrentHp);
             Assert.AreEqual(0, example.Kit.Count("HitTaken 1 by 0"));
 
-            var missed = example.Kit.Battle.State.Events.Single(e => e.TargetId == 1);
+            var missed = example.OnTarget.Single();
             Assert.AreEqual(EventType.Miss, missed.Type);
             Assert.AreSame(result, missed.Payload);
             StringAssert.Contains(" Miss actor=0 target=1 kind=Skill\n", BattleLogText.Write(example.Kit.Battle.State));
@@ -337,7 +335,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var kit = new BattleTestKit(Setup(Player(energy: new EnergySetup(3, 0, 0, 1)), Enemy(0)));
             kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
             var next = -1;
-            kit.Rules.AfterResolve = (battle, actor) => next = battle.Roll(0, 1000000);
+            kit.On(TriggerType.AfterAction, 0, () => next = kit.Battle.Roll(0, 1000000));
 
             kit.Step();
 
@@ -350,12 +348,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(2)]
         public void EveryTargetOfEveryHit_IsJudgedAlone(int hits)
         {
-            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1, TargetType.AllEnemies)), Enemy(0), Enemy(1), Enemy(2));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1, TargetType.AllEnemies, hits: hits)), Enemy(0), Enemy(1), Enemy(2));
             setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.CritRate, 50));
             foreach (var enemy in setup.Enemies) enemy.BaseStats = Changed(enemy.BaseStats, (StatType.Dodge, 50));
             setup.Config.Damage = Damage(5);
             var kit = new BattleTestKit(setup);
-            kit.Rules.Hits = hits;
 
             var random = new BattleRandom(1);
             var expected = new List<string>();
@@ -532,7 +529,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var hits = new List<string>();
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1, TargetType.AllEnemies)), Enemy(0), Enemy(1, hp: 100), Enemy(2));
-            setup.Enemies[2].InitialShield = 1000;
+            GiveShield(setup.Enemies[2], 1000);
             var kit = WithHits(setup, hits);
 
             kit.Step();
@@ -640,7 +637,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var example = new Example();
             example.Setup.Enemies[0].BaseStats = Changed(example.Setup.Enemies[0].BaseStats, (StatType.Hp, 100));
-            example.Setup.Enemies[0].InitialShield = 30;
+            GiveShield(example.Setup.Enemies[0], 30);
 
             var result = example.Deal();
 
@@ -648,7 +645,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(126, result.HpDamage);
             Assert.AreEqual(0, result.TargetHpAfter);
             CollectionAssert.AreEqual(new[] { EventType.ShieldBroken, EventType.Damaged, EventType.UnitDied },
-                example.Kit.Battle.State.Events.Where(e => e.TargetId == 1).Select(e => e.Type));
+                example.OnTarget.Select(e => e.Type));
             Assert.AreEqual(0, example.Kit.Count("HitTaken 1 by 0"));
         }
 
@@ -657,12 +654,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void SourceOfTheRequest_IsOnEveryEvent(int accuracy, int shield, params EventType[] expected)
         {
             var example = new Example().Attacker((StatType.Accuracy, accuracy)).Target((StatType.Hp, 50));
-            example.Setup.Enemies[0].InitialShield = shield;
+            GiveShield(example.Setup.Enemies[0], shield);
             example.Options = request => request.SourceRef = new SourceRef(SourceKind.Companion, 2);
 
             example.Deal();
 
-            CollectionAssert.AreEqual(expected.Select(type => type + " Companion 2"), example.Kit.Battle.State.Events.Where(e => e.TargetId == 1)
+            CollectionAssert.AreEqual(expected.Select(type => type + " Companion 2"), example.OnTarget
                 .Select(e => e.Type + " " + e.SourceRef.Value.Kind + " " + e.SourceRef.Value.Id));
         }
 

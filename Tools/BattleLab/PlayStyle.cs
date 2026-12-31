@@ -82,13 +82,13 @@ namespace DungeonGO2.BattleLab
 
     /// <summary>
     /// 에너지를 모았다 쓰기. 지금 상한 안에서 낼 수 있는 가장 비싼 스킬의 코스트까지 일반 공격으로 모으고,
-    /// 모이면 그 턴은 자동전투 정책이 고른다. 스킬이 없거나 상한 안의 스킬이 없으면 일반 공격만 한다.
+    /// 모이면 그 턴은 자동전투 정책이 고른다. 능동 스킬이 없거나 상한 안의 스킬이 없으면 일반 공격만 한다.
     /// </summary>
     internal sealed class SaveStyle : PlayStyle
     {
         public override Decision Decide(BattleUnit player)
         {
-            var reachable = player.Skills.Where(skill => skill.Def.Cost <= player.MaxEnergy).ToList();
+            var reachable = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Active && skill.Def.Cost <= player.MaxEnergy).ToList();
             if (reachable.Count == 0) return Decision.Basic;
 
             var target = reachable.Max(skill => skill.Def.Cost);

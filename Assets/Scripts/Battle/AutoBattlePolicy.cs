@@ -31,7 +31,7 @@ namespace DungeonGO2.Battle
         {
             var canHeal = (long)unit.CurrentHp * 100 <= (long)unit.MaxHp * HealThresholdPercent;
             IEnumerable<SkillInstance> candidates = unit.Skills
-                .Where(skill => unit.CanUse(skill) && (canHeal || skill.Def.Effect != EffectType.Heal))
+                .Where(skill => unit.CanUse(skill) && (canHeal || !skill.Def.Heals))
                 .ToList();
 
             if (livingEnemies >= PreferAoeWhenEnemies && candidates.Any(IsAoe)) candidates = candidates.Where(IsAoe);

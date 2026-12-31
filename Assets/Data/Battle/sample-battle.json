@@ -10,9 +10,9 @@
         },
         "initialEnergy": 2,
         "skills": [
-            { "id": "skill_smash", "cost": 1, "targetType": "SingleEnemy", "effect": "Damage", "coefPercent": 130 },
-            { "id": "skill_fireball", "cost": 2, "targetType": "SingleEnemy", "effect": "Damage", "coefPercent": 150 },
-            { "id": "skill_cleave", "cost": 3, "targetType": "AllEnemies", "effect": "Damage", "coefPercent": 100 }
+            { "id": "skill_smash", "source": "Character" },
+            { "id": "skill_fireball", "source": "Weapon" },
+            { "id": "skill_cleave", "source": "Run" }
         ]
     },
     "enemies": [

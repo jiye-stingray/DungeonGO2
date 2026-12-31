@@ -13,6 +13,7 @@ namespace DungeonGO2.BattleLabTests
     {
         private static readonly string Data = FindData();
         private static string Config => Path.Combine(Data, "battle-config.json");
+        private static string Skills => Path.Combine(Data, "skills.json");
         private static string BattleFile(string name) => Path.Combine(Data, name + "-battle.json");
         /// <summary>데이터 폴더의 모든 전투. 이름은 "-battle.json" 앞부분이다.</summary>
         private static readonly string[] AllBattles = Directory.EnumerateFiles(Data, "*-battle.json")
@@ -58,7 +59,7 @@ namespace DungeonGO2.BattleLabTests
         private static GameResult Play(PlayStyle style, string battle, int seed, out BattleSimulation simulation, string config = null)
         {
             BattleSimulation made = null;
-            var result = GameRunner.Play(s => made = BattleFiles.Load(config ?? Config, battle, s), style, seed, 100000);
+            var result = GameRunner.Play(s => made = BattleFiles.Load(config ?? Config, Skills, battle, s), style, seed, 100000);
             simulation = made;
             return result;
         }
@@ -66,8 +67,8 @@ namespace DungeonGO2.BattleLabTests
         private static IEnumerable<ActionChosenPayload> PlayerActions(BattleSimulation battle) =>
             battle.State.Events.Where(e => e.Type == EventType.ActionChosen && e.ActorId == 0).Select(e => (ActionChosenPayload)e.Payload);
 
-        [TestCase("boss", 15, 249)]
-        [TestCase("damage", 13, 625)]
+        [TestCase("boss", 15, 157)]
+        [TestCase("damage", 12, 573)]
         [TestCase("target", 9, 549)]
         public void Auto_EndsLikeTheBattleCli(string battle, int rounds, int hp)
         {
@@ -160,7 +161,7 @@ namespace DungeonGO2.BattleLabTests
             var full = Path.Combine(_tmp, "full-energy.json");
             File.WriteAllText(full, battle.ToJsonString());
 
-            var simulation = BattleFiles.Load(Config, full, 1);
+            var simulation = BattleFiles.Load(Config, Skills, full, 1);
             var player = simulation.State.Units[0];
             Assert.That(player.Skills.Count(player.CanUse), Is.EqualTo(3));
 
@@ -181,14 +182,23 @@ namespace DungeonGO2.BattleLabTests
         {
             var battle = JsonNode.Parse(File.ReadAllText(BattleFile("boss")));
             var index = 0;
-            foreach (var skill in battle["player"]["skills"].AsArray()) skill["id"] = "renamed_" + index++;
+            var skills = JsonNode.Parse(File.ReadAllText(Skills));
+            foreach (var skill in battle["player"]["skills"].AsArray())
+            {
+                var definition = skills.AsArray().Single(def => (string)def["id"] == (string)skill["id"]);
+                skill["id"] = "renamed_" + index++;
+                definition["id"] = (string)skill["id"];
+            }
+
+            var renamedSkills = Path.Combine(_tmp, "skills.json");
+            File.WriteAllText(renamedSkills, skills.ToJsonString());
             var renamed = Path.Combine(_tmp, "boss-battle.json");
             File.WriteAllText(renamed, battle.ToJsonString());
 
             foreach (var policy in PlayStyles.Names)
             {
                 var original = Run("--battle", BattleFile("boss"), "--games", "50", "--policy", policy, "--format", "csv");
-                var other = Run("--battle", renamed, "--config", Config, "--games", "50", "--policy", policy, "--format", "csv");
+                var other = Run("--battle", renamed, "--config", Config, "--skills", renamedSkills, "--games", "50", "--policy", policy, "--format", "csv");
                 Assert.That(other.Out, Is.EqualTo(original.Out), policy);
             }
         }
@@ -237,13 +247,13 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void StepLimit_AllowsExactlyThatManySteps()
         {
-            var battle = BattleFiles.Load(Config, BattleFile("boss"), 1);
+            var battle = BattleFiles.Load(Config, Skills, BattleFile("boss"), 1);
             battle.SetAutoBattle(true);
             var steps = 0;
             do steps++;
             while (battle.Step() != StepResult.Ended);
 
-            GameResult Limited(PlayStyle style, int limit) => GameRunner.Play(seed => BattleFiles.Load(Config, BattleFile("boss"), seed), style, 1, limit);
+            GameResult Limited(PlayStyle style, int limit) => GameRunner.Play(seed => BattleFiles.Load(Config, Skills, BattleFile("boss"), seed), style, 1, limit);
             Assert.That(Limited(new AutoStyle(), steps).Outcome, Is.EqualTo(Outcome.Win));
             Assert.That(Limited(new AutoStyle(), steps - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
 
@@ -266,7 +276,7 @@ namespace DungeonGO2.BattleLabTests
             var huge = Path.Combine(_tmp, "huge.json");
             File.WriteAllText(huge, battle.ToJsonString());
 
-            var result = GameRunner.Play(seed => BattleFiles.Load(Config, huge, seed), new AutoStyle(), 1, 1);
+            var result = GameRunner.Play(seed => BattleFiles.Load(Config, Skills, huge, seed), new AutoStyle(), 1, 1);
             Assert.That(result.Outcome, Is.EqualTo(Outcome.Unfinished));
             Assert.That(result.EnemyHpLeft, Is.GreaterThan(2L * int.MaxValue));
         }
@@ -416,6 +426,22 @@ namespace DungeonGO2.BattleLabTests
             var bad = Path.Combine(_tmp, "bad.json");
             File.WriteAllText(bad, "{\"battleId\":");
             AssertFails(Run("--battle", bad, "--config", Config), "bad.json");
+            AssertFails(Run("--battle", BattleFile("boss"), "--skills", bad), "bad.json");
+        }
+
+        /// <summary>패시브는 모을 스킬이 아니다. 능동 스킬이 없으면 언제나 일반 공격을 고른다.</summary>
+        [Test]
+        public void Save_IgnoresPassives()
+        {
+            var battle = JsonNode.Parse(File.ReadAllText(BattleFile("skill")));
+            battle["player"]["skills"] = new JsonArray(new JsonObject { ["id"] = "passive_counter", ["source"] = "Character" });
+            var passiveOnly = Path.Combine(_tmp, "passive-only.json");
+            File.WriteAllText(passiveOnly, battle.ToJsonString());
+
+            var result = Play(new SaveStyle(), passiveOnly, 1, out var simulation);
+
+            Assert.That(result.Outcome, Is.EqualTo(Outcome.Win).Or.EqualTo(Outcome.Lose), result.Error);
+            Assert.That(PlayerActions(simulation).All(action => action.ChosenBy == Chooser.Manual && action.Action == ActionType.BasicAttack));
         }
 
         [Test]

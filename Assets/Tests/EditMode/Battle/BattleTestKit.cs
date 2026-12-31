@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using DungeonGO2.Battle;
 using NUnit.Framework;
@@ -21,9 +22,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public Action<BattleSimulation, BattleUnit> OnFilterTargets;
         /// <summary>주면 후보 대신 이 결과를 돌려준다.</summary>
         public Func<IReadOnlyList<BattleUnit>, IReadOnlyList<BattleUnit>> Filter;
-        /// <summary>판정 한 번이 임시 판정을 부르는 횟수.</summary>
-        public int Hits = 1;
-        public Action<BattleSimulation, BattleUnit> AfterResolve;
+        public Action<BattleUnit, BattleUnit, SkillInstance, ApplyStatusEffect> OnApplyStatus;
         /// <summary>주면 패턴이 있다고 답한다. 돌려준 null 은 일반 공격이다.</summary>
         public Func<BattleUnit, SkillInstance> Pattern;
 
@@ -48,11 +47,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return Filter != null ? Filter(candidates) : _base.FilterTargets(battle, actor, candidates);
         }
 
-        public void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, TargetSelection targets)
+        public void ApplyStatus(BattleSimulation battle, BattleUnit owner, BattleUnit target, SkillInstance skill, ApplyStatusEffect effect)
         {
-            _log.Add("Resolve " + actor.UnitId);
-            for (var hit = 0; hit < Hits; hit++) _base.ResolveAction(battle, actor, skill, targets);
-            AfterResolve?.Invoke(battle, actor);
+            _log.Add("ApplyStatus " + target.UnitId);
+            OnApplyStatus?.Invoke(owner, target, skill, effect);
         }
     }
 
@@ -127,6 +125,23 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         public EventType[] EventTypes() => Battle.State.Events.Select(e => e.Type).ToArray();
 
+        /// <summary>그 종류의 로그 줄에서 번호를 뺀 것. 주지 않으면 모든 이벤트다.</summary>
+        public string[] Lines(params EventType[] types)
+        {
+            return BattleLogText.Write(Battle.State).Split('\n').Reverse().Skip(1).Take(Battle.State.Events.Count).Reverse()
+                .Select(line => line.Substring(line.IndexOf(' ') + 1))
+                .Where(line => types.Length == 0 || types.Any(type => line.StartsWith(type + " ", StringComparison.Ordinal)))
+                .ToArray();
+        }
+
+        /// <summary>패시브가 발동한 순서대로 "유닛 스킬" 을.</summary>
+        public string[] Fired()
+        {
+            return Battle.State.Events.Where(e => e.Type == EventType.PassiveTriggered)
+                .Select(e => e.ActorId + " " + Unit(e.ActorId.Value).Skills.Single(skill => skill.InstanceId == ((PassiveTriggeredPayload)e.Payload).SkillInstanceId).Def.Id)
+                .ToArray();
+        }
+
         /// <summary>순서 기록에서 그 줄이 나온 횟수.</summary>
         public int Count(string entry) => Log.Count(line => line == entry);
 
@@ -158,7 +173,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 SourceId = "player",
                 BaseStats = Stats(hp, atk, spd, energy),
                 InitialEnergy = energy?.Initial ?? 0,
-                Skills = skills.ToList()
+                Skills = Own(SkillSource.Run, skills)
             };
         }
 
@@ -172,9 +187,24 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 SlotIndex = slot,
                 BaseStats = Stats(hp, atk, spd, energy),
                 InitialEnergy = energy?.Initial,
-                Skills = skills.ToList()
+                Skills = Own(SkillSource.Monster, skills)
             };
         }
+
+        /// <summary>전투가 시작될 때 쉴드를 받게 한다. 확률을 굴려 난수를 하나 쓴다. 0 이면 아무것도 하지 않는다.</summary>
+        public static void GiveShield(UnitSetup unit, int shield)
+        {
+            if (shield == 0) return;
+
+            var hp = unit.BaseStats[StatType.Hp].Whole;
+            Assert.AreEqual(0, shield * 1000 % hp, "the shield is not a tenth of a percent of the hp");
+            var effect = new ShieldEffect(maxHpPercent: Tenths(shield * 1000 / hp));
+            var source = unit.UnitType == UnitType.Player ? SkillSource.Talent : SkillSource.Monster;
+            unit.Skills.Add(new SkillSetup(Passive("start_shield", SkillTrigger.OnBattleStart, TargetType.Self, effect), source));
+        }
+
+        /// <summary>한 출처에서 얻은 스킬들.</summary>
+        public static List<SkillSetup> Own(SkillSource source, params SkillDef[] skills) => skills.Select(skill => new SkillSetup(skill, source)).ToList();
 
         /// <summary>
         /// 적지 않은 스탯은 보정이 없는 값이다. changes 는 그 위에 덮어쓴다.
@@ -200,23 +230,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return new StatBlock(stat => values.TryGetValue(stat, out var value) ? value : 0);
         }
 
-        /// <summary>battle-config.json 과 같은 상한과 하한.</summary>
+        /// <summary>battle-config.json 의 상한과 하한. changes 는 그 위에 덮어쓴다.</summary>
         public static StatLimits Limits(params (StatType Stat, StatRange Range)[] changes)
         {
-            var ranges = new Dictionary<StatType, StatRange>
-            {
-                { StatType.Hp, new StatRange(1, null) },
-                { StatType.Atk, new StatRange(1, null) },
-                { StatType.Def, new StatRange(1, null) },
-                { StatType.Spd, new StatRange(1, null) },
-                { StatType.CritRate, new StatRange(0, 100) },
-                { StatType.CritDmg, new StatRange(150, 500) },
-                { StatType.Dodge, new StatRange(0, 60) },
-                { StatType.Accuracy, new StatRange(0, 100) },
-                { StatType.DmgTaken, new StatRange(-70, null) }
-            };
-            foreach (var change in changes) ranges[change.Stat] = change.Range;
-            return new StatLimits(stat => ranges.TryGetValue(stat, out var range) ? range : new StatRange(0, null));
+            return new StatLimits(stat => changes.Where(change => change.Stat == stat).Select(change => change.Range).DefaultIfEmpty(BattleDataFile.Limit(stat)).First());
         }
 
         /// <summary>소수는 0.1 단위로 준다. 12.5 는 Tenths(125).</summary>
@@ -236,12 +253,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public static StatNumber Number(string text)
         {
             var parts = text.Split('.');
-            var tenths = long.Parse(parts[0]) * 10;
+            var tenths = Whole(parts[0]) * 10L;
             if (parts.Length == 1) return Tenths(tenths);
 
             Assert.AreEqual(1, parts[1].Length, text);
-            return Tenths(text.StartsWith("-") ? tenths - long.Parse(parts[1]) : tenths + long.Parse(parts[1]));
+            return Tenths(text.StartsWith("-") ? tenths - Whole(parts[1]) : tenths + Whole(parts[1]));
         }
+
+        /// <summary>지역 설정과 상관없이 읽는 정수.</summary>
+        public static int Whole(string text) => int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
         /// <summary>"+30 Equipment:1, -10% Buff" 를 한 스탯의 보정들로. 출처 번호를 적지 않으면 0 이다.</summary>
         public static StatModifier[] Modifiers(StatType stat, string text)
@@ -250,16 +270,31 @@ namespace DungeonGO2.Tests.EditMode.Battle
             {
                 var words = part.Split(' ');
                 var from = words[1].Split(':');
-                var source = new StatSource((StatSourceKind)Enum.Parse(typeof(StatSourceKind), from[0]), from.Length == 1 ? 0 : int.Parse(from[1]));
+                var source = new StatSource((StatSourceKind)Enum.Parse(typeof(StatSourceKind), from[0]), from.Length == 1 ? 0 : Whole(from[1]));
                 var kind = words[0].EndsWith("%") ? ModifierKind.Percent : ModifierKind.Flat;
                 return new StatModifier(stat, kind, Number(words[0].TrimEnd('%')), source);
             }).ToArray();
         }
 
-        public static SkillDef Skill(int cost, TargetType targetType = TargetType.SingleEnemy, int coefPercent = 100, string id = "skill")
+        /// <summary>효과 하나인 능동 스킬. Self 는 회복, 나머지는 피해다.</summary>
+        public static SkillDef Skill(int cost, TargetType targetType = TargetType.SingleEnemy, int coefPercent = 100, string id = "skill", int hits = 1)
         {
-            var effect = targetType == TargetType.Self ? EffectType.Heal : EffectType.Damage;
-            return new SkillDef(id, cost, targetType, effect, coefPercent);
+            var effect = targetType == TargetType.Self ? (EffectDef)new HealEffect(coefPercent) : new DamageEffect(coefPercent, hits);
+            return Active(cost, targetType, id, effect);
+        }
+
+        public static SkillDef Active(int cost, TargetType targetType, string id, params EffectDef[] effects)
+        {
+            return new SkillDef(id, SkillTrigger.OnSelect, targetType, effects, cost);
+        }
+
+        public static SkillDef Passive(SkillTrigger trigger, TargetType targetType, params EffectDef[] effects) => Passive("passive", trigger, targetType, effects);
+
+        /// <summary>OnEveryNRounds 는 매 라운드, OnHpBelow 는 50% 다.</summary>
+        public static SkillDef Passive(string id, SkillTrigger trigger, TargetType targetType, params EffectDef[] effects)
+        {
+            var param = trigger == SkillTrigger.OnEveryNRounds ? 1 : trigger == SkillTrigger.OnHpBelow ? 50 : (int?)null;
+            return new SkillDef(id, trigger, targetType, effects, triggerParam: param);
         }
 
         public static BattleSetup Setup(UnitSetup player, params UnitSetup[] enemies)
@@ -281,7 +316,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return new BattleConfig { MaxEnemies = 5, MaxRounds = 50, SpeedOptions = new[] { 1, 2, 3 }, StatLimits = Limits(), Damage = Damage(0) };
         }
 
-        /// <summary>편차 폭을 빼고 battle-config.json 과 같은 피해 설정.</summary>
+        /// <summary>K 가 100 인 피해 설정.</summary>
         public static DamageConfig Damage(StatNumber variancePercent, int minDamage = 1) => new DamageConfig(100, minDamage, variancePercent);
 
         public static AutoBattlePolicy Policy(SkillPriority priority = SkillPriority.HighestCost)
@@ -301,25 +336,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return setup;
         }
 
-        /// <summary>공격력 100, 코스트 1·2·3 스킬을 하나씩 가진 플레이어.</summary>
-        public static UnitSetup SamplePlayer()
-        {
-            return Player(atk: 100, energy: new EnergySetup(3, 2, 0, 1), skills: new[]
-            {
-                Skill(1, coefPercent: 130, id: "skill_smash"),
-                Skill(2, coefPercent: 150, id: "skill_fireball"),
-                Skill(3, TargetType.AllEnemies, id: "skill_cleave")
-            });
-        }
-
-        /// <summary>데이터 파일의 판에 나오는 플레이어와 슬라임의 스탯과 편차로 바꾼다. 나머지 값은 그대로다.</summary>
-        private static void UseDataFileStats(BattleSetup setup)
-        {
-            setup.Config.Damage = Damage(5);
-            setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.Def, 50), (StatType.CritRate, 5), (StatType.Dodge, 5), (StatType.DmgDealt, 0));
-            foreach (var enemy in setup.Enemies) enemy.BaseStats = Changed(enemy.BaseStats, (StatType.Def, 20), (StatType.DmgDealt, 0));
-        }
-
         /// <summary>플레이어의 공격이 언제나 빗나간다.</summary>
         public static BattleSetup WithZeroAccuracy(BattleSetup setup)
         {
@@ -332,94 +348,17 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return new StatBlock(stat => changes.Where(change => change.Stat == stat).Select(change => change.Value).DefaultIfEmpty(stats[stat]).First());
         }
 
-        /// <summary>sample-battle.json 과 같은 판.</summary>
-        public static BattleSetup SampleBattle()
-        {
-            var setup = Sample(918273);
-            setup.BattleId = "b_sample_001";
-            setup.Player = SamplePlayer();
-            UseDataFileStats(setup);
-            return setup;
-        }
+        public static BattleSetup SampleBattle() => BattleDataFile.Battle("sample-battle.json");
 
-        /// <summary>boss-battle.json 과 같은 판.</summary>
-        public static BattleSetup BossBattle()
-        {
-            var boss = Enemy(0, hp: 600, atk: 50, spd: 9, unitType: UnitType.Boss, energy: new EnergySetup(3, 0, 0, 1),
-                skills: new[] { Skill(2, coefPercent: 200, id: "skill_king_slam") });
-            boss.SourceId = "mon_slime_king";
-            var setup = Setup(SamplePlayer(), boss,
-                Enemy(1, hp: 300, atk: 40, spd: 8),
-                Enemy(2, hp: 300, atk: 40, spd: 8));
-            setup.Seed = 918273;
-            setup.BattleId = "b_boss_001";
-            UseDataFileStats(setup);
-            return setup;
-        }
+        public static BattleSetup BossBattle() => BattleDataFile.Battle("boss-battle.json");
 
-        /// <summary>stat-battle.json 과 같은 판.</summary>
-        public static BattleSetup StatBattle()
-        {
-            var setup = BossBattle();
-            setup.BattleId = "b_stat_001";
-            setup.Player.Modifiers = Modifiers(StatType.Hp, "+200 Equipment:2")
-                .Concat(Modifiers(StatType.Atk, "+30 Equipment:1, +20 Pet:1, +10% Equipment:3, +20% Run:1"))
-                .Concat(Modifiers(StatType.Def, "+12.5% Equipment:2"))
-                .Concat(Modifiers(StatType.Spd, "-3 Run:2"))
-                .Concat(Modifiers(StatType.CritRate, "+12.5 Equipment:3, +8 Pet:2"))
-                .Concat(Modifiers(StatType.Dodge, "+70 Equipment:4"))
-                .Concat(Modifiers(StatType.EnergyMax, "+1 Talent:1"))
-                .Concat(Modifiers(StatType.EnergyGainPerBasic, "+1 Talent:2"))
-                .ToList();
-            setup.Enemies[0].BaseStats = Stats(1000, 60, 9, new EnergySetup(3, 0, 0, 1));
-            setup.Enemies[1].BaseStats = Stats(400, 45, 8);
-            setup.Enemies[2].BaseStats = Stats(400, 45, 7);
-            UseDataFileStats(setup);
-            return setup;
-        }
+        public static BattleSetup TargetBattle() => BattleDataFile.Battle("target-battle.json");
 
-        /// <summary>damage-battle.json 과 같은 판.</summary>
-        public static BattleSetup DamageBattle()
-        {
-            var setup = BossBattle();
-            setup.BattleId = "b_damage_001";
-            setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.CritRate, 50), (StatType.Dodge, 30));
-            setup.Player.Modifiers = Modifiers(StatType.DmgDealt, "+10 Equipment:1")
-                .Concat(Modifiers(StatType.SkillDmg, "+20 Run:1"))
-                .Concat(Modifiers(StatType.BasicDmg, "+12.5 Talent:1"))
-                .ToList();
-            setup.Player.InitialShield = 60;
+        public static BattleSetup StatBattle() => BattleDataFile.Battle("stat-battle.json");
 
-            setup.Enemies[0].BaseStats = Changed(setup.Enemies[0].BaseStats, (StatType.Hp, 500), (StatType.Def, 50), (StatType.CritRate, 20));
-            setup.Enemies[0].Modifiers = Modifiers(StatType.DmgTaken, "-20 Equipment:2").ToList();
-            setup.Enemies[0].InitialShield = 30;
-            setup.Enemies[1].BaseStats = Changed(setup.Enemies[1].BaseStats, (StatType.Dodge, 30));
-            setup.Enemies[2].BaseStats = Changed(setup.Enemies[2].BaseStats, (StatType.Def, 100), (StatType.Accuracy, 80));
-            setup.Enemies[2].InitialShield = 40;
-            return setup;
-        }
+        public static BattleSetup DamageBattle() => BattleDataFile.Battle("damage-battle.json");
 
-        /// <summary>target-battle.json 과 같은 판.</summary>
-        public static BattleSetup TargetBattle()
-        {
-            var player = Player(atk: 100, energy: new EnergySetup(3, 2, 0, 1), skills: new[]
-            {
-                Skill(1, TargetType.RandomEnemy, 120, "skill_arrow"),
-                Skill(2, TargetType.LowestHpEnemy, 160, "skill_execute"),
-                Skill(3, TargetType.AllEnemies, id: "skill_cleave")
-            });
-            var guard = Enemy(1, hp: 260, atk: 45, spd: 9, unitType: UnitType.Elite, energy: new EnergySetup(3, 0, 0, 1),
-                skills: new[] { Skill(2, TargetType.AllEnemies, 150, "skill_guard_wave") });
-            guard.SourceId = "mon_slime_guard";
-            var setup = Setup(player,
-                Enemy(0, hp: 300, atk: 40, spd: 8),
-                guard,
-                Enemy(2, hp: 200, atk: 40, spd: 8));
-            setup.Seed = 918273;
-            setup.BattleId = "b_target_001";
-            UseDataFileStats(setup);
-            return setup;
-        }
+        public static BattleSetup SkillBattle() => BattleDataFile.Battle("skill-battle.json");
 
         /// <summary>플레이어 턴마다 actions 를 하나씩 넣고(null 은 일반 공격), 다 쓰면 자동전투를 켠다.</summary>
         public static BattleTestKit PlayManual(BattleSetup setup, params int?[] actions)
@@ -451,6 +390,26 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(actions.Length, used);
             return kit;
         }
+
+        /// <summary>플레이어가 첫 턴에 0 번 스킬을 쓴다. 패시브는 능동과 같은 출처로 뒤에 둔다.</summary>
+        public static BattleTestKit UseFirstSkill(BattleSetup setup, Action<BattleTestKit> subscribe = null)
+        {
+            var kit = Waiting(setup, subscribe);
+            Assert.IsTrue(kit.Battle.SubmitAction(ActionType.Skill, 0));
+            kit.Step();
+            return kit;
+        }
+
+        /// <summary>난수를 used 번 쓴 뒤 처음 나오는 값.</summary>
+        public static int RollAfter(int seed, int used, int max = 1000000)
+        {
+            var random = new BattleRandom(seed);
+            for (var i = 0; i < used; i++) random.Next();
+            return random.Range(0, max);
+        }
+
+        /// <summary>난수를 used 번 쓴 뒤의 0~99 가 roll 인 가장 작은 시드.</summary>
+        public static int SeedRolling(int roll, int used = 0) => Enumerable.Range(1, 100000).First(seed => RollAfter(seed, used, 99) == roll);
 
         /// <summary>수동 전투를 첫 입력 대기까지 돌린다.</summary>
         public static BattleTestKit Waiting(BattleSetup setup, Action<BattleTestKit> subscribe = null)
@@ -514,7 +473,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return new[]
             {
                 "TurnStart " + id, "CanAct " + id, "FilterTargets " + id, "BeforeAction " + id,
-                "Resolve " + id, "AfterAction " + id, "TurnEnd " + id
+                "AfterAction " + id, "TurnEnd " + id
             };
         }
 

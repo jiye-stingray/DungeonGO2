@@ -26,7 +26,7 @@ done
 
 # 자동전투 한 판은 BattleCli 와 같은 결과다.
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --seed 918273 --games 1 --format csv 2>/dev/null | sed -n 2p \
-  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,15,249,1000,0,0,"
+  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,15,157,1000,0,0,"
 
 # 탐색은 공개된 창구로는 미래 난수를 보지 않고 만들 수 없어 거절한다.
 status=0

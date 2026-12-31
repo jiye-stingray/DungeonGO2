@@ -27,6 +27,7 @@ namespace DungeonGO2.BattleLab
         {
             ["--battle"] = (request, value) => request.Options.Battles.Add(value),
             ["--config"] = (request, value) => request.Options.Config = value,
+            ["--skills"] = (request, value) => request.Options.Skills = value,
             ["--games"] = (request, value) => request.Options.Games = Int(value, 1),
             ["--seed"] = (request, value) => request.Options.Seed = Int(value, int.MinValue),
             ["--policy"] = (request, value) => AddPolicies(request.Options, value),

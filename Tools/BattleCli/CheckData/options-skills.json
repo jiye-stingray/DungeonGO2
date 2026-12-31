@@ -1,0 +1,106 @@
+[
+  {
+    "id": "sweep",
+    "name": "sweep",
+    "kind": "Active",
+    "trigger": "OnSelect",
+    "cost": 1,
+    "targetType": "AllEnemies",
+    "effects": [
+      {
+        "type": "Damage",
+        "coefPercent": 100,
+        "damageOptions": {
+          "unavoidable": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "pierce",
+    "name": "pierce",
+    "kind": "Active",
+    "trigger": "OnSelect",
+    "cost": 1,
+    "targetType": "SingleEnemy",
+    "effects": [
+      {
+        "type": "Damage",
+        "coefPercent": 40,
+        "hits": 3,
+        "damageOptions": {
+          "unavoidable": true,
+          "ignoreDefensePercent": 50,
+          "piercesShield": true
+        }
+      },
+      {
+        "type": "Damage",
+        "coefPercent": 20,
+        "damageKind": "True"
+      },
+      {
+        "type": "StatMod",
+        "targetType": "Self",
+        "statModifier": {
+          "stat": "Atk",
+          "kind": "Flat",
+          "value": 5
+        }
+      },
+      {
+        "type": "StatMod",
+        "targetType": "Self",
+        "statModifier": {
+          "stat": "Atk",
+          "kind": "Flat",
+          "value": 5
+        }
+      },
+      {
+        "type": "EnergyMod",
+        "targetType": "Self",
+        "energyAmount": 2
+      },
+      {
+        "type": "Heal",
+        "targetType": "Self",
+        "coefPercent": 30
+      },
+      {
+        "type": "Shield",
+        "targetType": "Self",
+        "maxHpPercent": 1.5
+      }
+    ]
+  },
+  {
+    "id": "kill_energy",
+    "name": "kill_energy",
+    "kind": "Passive",
+    "trigger": "OnKill",
+    "cost": 0,
+    "targetType": "Self",
+    "effects": [
+      {
+        "type": "EnergyMod",
+        "energyAmount": 1
+      }
+    ],
+    "maxTriggersPerTurn": 2
+  },
+  {
+    "id": "guard",
+    "name": "guard",
+    "kind": "Passive",
+    "trigger": "OnBattleStart",
+    "cost": 0,
+    "targetType": "Self",
+    "effects": [
+      {
+        "type": "Shield",
+        "maxHpPercent": 20
+      }
+    ]
+  }
+]

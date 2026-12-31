@@ -12,6 +12,7 @@ namespace DungeonGO2.BattleLab
     {
         public List<string> Battles { get; } = new List<string>();
         public string Config { get; set; } = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
+        public string Skills { get; set; } = Path.Combine(AppContext.BaseDirectory, "skills.json");
         public int Games { get; set; } = 1000;
         public int Seed { get; set; } = 1;
         /// <summary>첫 방식이 비교의 기준이다.</summary>
@@ -42,7 +43,7 @@ namespace DungeonGO2.BattleLab
         /// <summary>
         /// 전투마다, 방식마다 같은 시드 묶음을 돌린다. 판의 결과는 시드 순서의 자리에 넣으므로 병렬로 돌려도 같다.
         /// 전투 파일이 잘못되었으면 판을 돌리기 전에 ArgumentException 이다.
-        /// 판마다 파일을 다시 읽으므로, 시작할 때 설정과 전투 파일을 임시 폴더에 복사해 그것만 읽는다. 도는 중에 원본이 바뀌어도 섞이지 않는다.
+        /// 판마다 파일을 다시 읽으므로, 시작할 때 설정, 스킬, 전투 파일을 임시 폴더에 복사해 그것만 읽는다. 도는 중에 원본이 바뀌어도 섞이지 않는다.
         /// </summary>
         public static LabReport Run(Options options)
         {
@@ -51,12 +52,13 @@ namespace DungeonGO2.BattleLab
             {
                 // 판을 돌리기 전에 모든 입력을 확인하고 복사한다. 오류 문구에 원래 경로가 나오게 원본으로 먼저 확인한다.
                 var config = Copy(options.Config, snapshot, "config.json");
+                var skills = Copy(options.Skills, snapshot, "skills.json");
                 var inputs = new List<(string Name, Func<int, BattleSimulation> Create)>();
                 for (var i = 0; i < options.Battles.Count; i++)
                 {
-                    BattleFiles.Load(options.Config, options.Battles[i], options.Seed);
+                    BattleFiles.Load(options.Config, options.Skills, options.Battles[i], options.Seed);
                     var battlePath = Copy(options.Battles[i], snapshot, "battle-" + i + ".json");
-                    Func<int, BattleSimulation> create = seed => BattleFiles.Load(config, battlePath, seed);
+                    Func<int, BattleSimulation> create = seed => BattleFiles.Load(config, skills, battlePath, seed);
                     create(options.Seed);
                     inputs.Add((DisplayName(options.Battles[i]), create));
                 }
