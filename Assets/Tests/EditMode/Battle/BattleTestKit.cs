@@ -183,6 +183,54 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return setup;
         }
 
+        /// <summary>공격력 100, 코스트 1·2·3 스킬을 하나씩 가진 플레이어.</summary>
+        public static UnitSetup SamplePlayer()
+        {
+            return Player(atk: 100, energy: new EnergyConfig(3, 2, 0, 1), skills: new[]
+            {
+                Skill(1, coefPercent: 130, id: "skill_smash"),
+                Skill(2, coefPercent: 150, id: "skill_fireball"),
+                Skill(3, TargetType.AllEnemies, id: "skill_cleave")
+            });
+        }
+
+        /// <summary>boss-battle.json 과 같은 판.</summary>
+        public static BattleSetup BossBattle()
+        {
+            var boss = Enemy(0, hp: 600, atk: 50, spd: 9, unitType: UnitType.Boss, energy: new EnergyConfig(3, 0, 0, 1),
+                skills: new[] { Skill(2, coefPercent: 200, id: "skill_king_slam") });
+            boss.SourceId = "mon_slime_king";
+            var setup = Setup(SamplePlayer(), boss,
+                Enemy(1, hp: 300, atk: 40, spd: 8),
+                Enemy(2, hp: 300, atk: 40, spd: 8));
+            setup.Seed = 918273;
+            return setup;
+        }
+
+        /// <summary>플레이어 턴마다 actions 를 하나씩 넣고(null 은 일반 공격), 다 쓰면 자동전투를 켠다.</summary>
+        public static BattleTestKit PlayManual(BattleSetup setup, params int?[] actions)
+        {
+            setup.AutoBattle = false;
+            var kit = new BattleTestKit(setup, 5);
+            var used = 0;
+            StepResult result;
+            while ((result = kit.Step()) != StepResult.Ended)
+            {
+                if (result != StepResult.WaitingForInput) continue;
+                if (used == actions.Length)
+                {
+                    kit.Battle.SetAutoBattle(true);
+                    continue;
+                }
+
+                var skill = actions[used++];
+                Assert.IsTrue(kit.Battle.SubmitAction(skill == null ? ActionType.BasicAttack : ActionType.Skill, skill));
+            }
+
+            Assert.AreEqual(actions.Length, used);
+            return kit;
+        }
+
         /// <summary>전투를 만들 수 없고 오류가 field 를 가리킨다.</summary>
         public static void AssertRejected(BattleSetup setup, string field)
         {

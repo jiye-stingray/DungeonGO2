@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using DungeonGO2.Battle;
 using NUnit.Framework;
@@ -115,6 +116,36 @@ namespace DungeonGO2.Tests.EditMode.Battle
             } while (result != StepResult.Ended);
 
             Assert.AreEqual(BattleLogText.Write(live.Battle.State), BattleLogText.Write(replay.Battle.State));
+        }
+
+        [Test]
+        public void SkillBasicAndAutoInputs_ReplayToSameText()
+        {
+            // 화염구, 일반, 그 뒤는 자동전투
+            var live = PlayManual(BossBattle(), 1, null);
+            var replay = PlayManual(BossBattle(), 1, null);
+
+            Assert.Greater(live.PlayerChoices(Chooser.AutoBattle), 0);
+            Assert.AreEqual(BattleLogText.Write(live.Battle.State), BattleLogText.Write(replay.Battle.State));
+        }
+
+        [Test]
+        public void AutoChoices_EnteredByHand_GiveSameBattle()
+        {
+            var auto = Play(BossBattle());
+            var manual = PlayManual(BossBattle(),
+                auto.PlayerChoices().Select(choice => choice.SkillInstanceId).ToArray());
+
+            Assert.AreEqual(Result.Win, auto.Battle.State.Result);
+            Assert.AreEqual(11, auto.Battle.State.Round);
+            Assert.AreEqual(71, auto.Unit(0).CurrentHp);
+            Assert.AreEqual(0, manual.PlayerChoices(Chooser.AutoBattle));
+            Assert.AreEqual(WithoutChooser(auto), WithoutChooser(manual));
+        }
+
+        private static string WithoutChooser(BattleTestKit kit)
+        {
+            return Regex.Replace(BattleLogText.Write(kit.Battle.State), " by=[A-Za-z]+", "");
         }
 
         [TestCase("ar-SA")]
