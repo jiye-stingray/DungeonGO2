@@ -589,7 +589,7 @@ namespace DungeonGO2.Battle
 
             _inAction = true;
             Fire(TriggerType.BeforeAction, unit);
-            if (skill == null || skill.Def.DealsDamage) _passives.Fire(SkillTrigger.OnAttack, unit, Struck(unit, targets));
+            if (skill == null || skill.Def.DealsDamage) _passives.Fire(SkillTrigger.OnAttack, unit, LivingOpponents(unit, targets));
 
             var kills = 0;
             if (!IsOver && unit.IsAlive)
@@ -602,7 +602,7 @@ namespace DungeonGO2.Battle
             if (skill == null) ChangeEnergy(unit, unit.Stats[StatType.EnergyGainPerBasic].Whole, unit);
 
             Fire(TriggerType.AfterAction, unit);
-            _passives.Fire(SkillTrigger.OnAfterAction, unit, Struck(unit, targets));
+            _passives.Fire(SkillTrigger.OnAfterAction, unit, LivingOpponents(unit, targets));
             for (var kill = 0; kill < kills; kill++) _passives.Fire(SkillTrigger.OnKill, unit);
             _inAction = false;
 
@@ -610,7 +610,7 @@ namespace DungeonGO2.Battle
         }
 
         /// <summary>패시브의 ActionTarget 이 가리키는 유닛. 행동의 대상 중 살아 있는 상대다.</summary>
-        private static IReadOnlyList<BattleUnit> Struck(BattleUnit unit, TargetSelection targets)
+        private static IReadOnlyList<BattleUnit> LivingOpponents(BattleUnit unit, TargetSelection targets)
         {
             return targets.Remaining().Where(target => target.Side != unit.Side).ToArray();
         }

@@ -53,8 +53,8 @@ internal static class SkillFiles
         {
             case EffectType.Damage:
                 var options = Take("damageOptions", effect.DamageOptions) ?? new DamageOptionsFile();
-                def = new DamageEffect(Need("coefPercent", effect.CoefPercent), Take("hits", effect.Hits) ?? 1,
-                    Take("damageKind", effect.DamageKind) == null ? DamageKind.Skill : BattleFiles.Named<DamageKind>("damageKind", effect.DamageKind),
+                def = new DamageEffect(Need("coefPercent", effect.CoefPercent), Take("hits", effect.Hits),
+                    Take("damageKind", effect.DamageKind) == null ? (DamageKind?)null : BattleFiles.Named<DamageKind>("damageKind", effect.DamageKind),
                     options.Unavoidable, options.IgnoreDefensePercent, options.PiercesShield, targetType);
                 break;
             case EffectType.Heal:
@@ -65,14 +65,14 @@ internal static class SkillFiles
                 def = new ShieldEffect(Take("coefPercent", effect.CoefPercent), Take("maxHpPercent", effect.MaxHpPercent), targetType);
                 break;
             case EffectType.ApplyStatus:
-                def = new ApplyStatusEffect(Take("statusId", effect.StatusId), Take("chance", effect.Chance) ?? 100, Take("stacks", effect.Stacks) ?? 1,
+                def = new ApplyStatusEffect(Take("statusId", effect.StatusId), Take("chance", effect.Chance), Take("stacks", effect.Stacks),
                     Take("durationTurns", effect.DurationTurns), targetType);
                 break;
             case EffectType.StatMod:
                 NoDuration(type, Take("durationTurns", effect.DurationTurns));
                 var modifier = Take("statModifier", effect.StatModifier) ?? throw new ArgumentException(type + " needs statModifier");
                 def = new StatModEffect(BattleFiles.Named<StatType>("modifier stat", modifier.Stat), BattleFiles.Named<ModifierKind>("modifier kind", modifier.Kind),
-                    modifier.Value, Take("maxStacks", effect.MaxStacks) ?? 1, targetType);
+                    modifier.Value, Take("maxStacks", effect.MaxStacks), targetType);
                 break;
             case EffectType.EnergyMod:
                 def = new EnergyEffect(Need("energyAmount", effect.EnergyAmount), targetType);
@@ -119,8 +119,8 @@ internal static class SkillFiles
         public required int Cost { get; set; }
         public required string TargetType { get; set; }
         public required List<EffectFile> Effects { get; set; }
-        public int Chance { get; set; } = 100;
-        public int MaxTriggersPerTurn { get; set; } = 1;
+        public int? Chance { get; set; }
+        public int? MaxTriggersPerTurn { get; set; }
         public int CooldownTurns { get; set; }
         public Dictionary<int, LevelFile> LevelTable { get; set; }
         public string VfxKey { get; set; }

@@ -106,7 +106,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
                 Items(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
-                OptionalWhole(skill, "chance") ?? 100, OptionalWhole(skill, "maxTriggersPerTurn") ?? 1, Text(skill, "name"), Text(skill, "vfxKey"),
+                OptionalWhole(skill, "chance"), OptionalWhole(skill, "maxTriggersPerTurn"), Text(skill, "name"), Text(skill, "vfxKey"),
                 // 숫자로 시작하는 이름은 item 속성에 온다.
                 Items(skill, "levelTable").ToDictionary(level => BattleTestKit.Whole(level.Attribute("item").Value),
                     level => new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"))));
@@ -119,20 +119,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
             {
                 case EffectType.Damage:
                     var options = effect.Element("damageOptions") ?? new XElement("none");
-                    return new DamageEffect(Number(effect, "coefPercent"), OptionalWhole(effect, "hits") ?? 1,
-                        Has(effect, "damageKind") ? Named<DamageKind>(effect, "damageKind") : DamageKind.Skill, (string)options.Element("unavoidable") == "true",
+                    return new DamageEffect(Number(effect, "coefPercent"), OptionalWhole(effect, "hits"),
+                        Has(effect, "damageKind") ? Named<DamageKind>(effect, "damageKind") : (DamageKind?)null, (string)options.Element("unavoidable") == "true",
                         OptionalNumber(options, "ignoreDefensePercent") ?? 0, (string)options.Element("piercesShield") == "true", target);
                 case EffectType.Heal:
                     return new HealEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
                 case EffectType.Shield:
                     return new ShieldEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
                 case EffectType.ApplyStatus:
-                    return new ApplyStatusEffect(Text(effect, "statusId"), OptionalWhole(effect, "chance") ?? 100, OptionalWhole(effect, "stacks") ?? 1,
+                    return new ApplyStatusEffect(Text(effect, "statusId"), OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
                         OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.StatMod:
                     var modifier = effect.Element("statModifier");
                     return new StatModEffect(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"),
-                        OptionalWhole(effect, "maxStacks") ?? 1, target);
+                        OptionalWhole(effect, "maxStacks"), target);
                 case EffectType.EnergyMod:
                     return new EnergyEffect(Whole(effect, "energyAmount"), target);
                 default:

@@ -343,7 +343,7 @@ fails_def "StatMod needs statModifier" pet_freya_battle 'del e[1]["statModifier"
 fails_def "modifier kind of SkillDmg must be Flat" pet_freya_battle 'e[1]["statModifier"]["kind"] = "Percent"'
 fails_def "EnergyMod needs energyAmount" passive_kill_energy 'del e[0]["energyAmount"]'
 fails_def "statusId" skill_fireball 'del e[1]["statusId"]'
-fails_def "targetType of Damage cannot be Self" skill_smash 's["targetType"] = "Self"'
+fails_def "skill skill_smash: effects[0]: targetType of Damage cannot be Self" skill_smash 's["targetType"] = "Self"'
 fails_def "targetType Attacker is only for OnHitTaken" skill_smash 's["targetType"] = "Attacker"'
 fails_def "levelTable 1 has another coefPercent" skill_smash 's["levelTable"]["1"]["coefPercent"] = 131'
 fails_def "one decimal place: 1.25" skill_smash 'e[0]["coefPercent"] = 1.25'

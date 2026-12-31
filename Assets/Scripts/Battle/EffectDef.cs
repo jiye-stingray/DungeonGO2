@@ -2,7 +2,7 @@ using System;
 
 namespace DungeonGO2.Battle
 {
-    /// <summary>스킬이 하는 일 하나. 종류마다 자기 값만 갖는다.</summary>
+    /// <summary>스킬이 하는 일 하나. 종류마다 자기 값만 갖는다. 주지 않은 값의 기본값은 생성자가 정한다.</summary>
     public abstract class EffectDef
     {
         private protected EffectDef(TargetType? targetType)
@@ -21,17 +21,17 @@ namespace DungeonGO2.Battle
 
     public sealed class DamageEffect : EffectDef
     {
-        public DamageEffect(StatNumber coefPercent, int hits = 1, DamageKind kind = DamageKind.Skill, bool unavoidable = false,
+        public DamageEffect(StatNumber coefPercent, int? hits = null, DamageKind? kind = null, bool unavoidable = false,
             StatNumber ignoreDefensePercent = default, bool piercesShield = false, TargetType? targetType = null) : base(targetType)
         {
             DamageRequest.CheckCoef(coefPercent);
             DamageRequest.CheckIgnoreDefense(ignoreDefensePercent);
-            if (hits < 1) throw new ArgumentException("hits must be 1 or more");
-            if (kind != DamageKind.Skill && kind != DamageKind.True) throw new ArgumentException("damageKind of an effect must be Skill or True");
-
             CoefPercent = coefPercent;
-            Hits = hits;
-            Kind = kind;
+            Hits = hits ?? 1;
+            Kind = kind ?? DamageKind.Skill;
+            if (Hits < 1) throw new ArgumentException("hits must be 1 or more");
+            if (Kind != DamageKind.Skill && Kind != DamageKind.True) throw new ArgumentException("damageKind of an effect must be Skill or True");
+
             Unavoidable = unavoidable;
             IgnoreDefensePercent = ignoreDefensePercent;
             PiercesShield = piercesShield;
@@ -89,17 +89,17 @@ namespace DungeonGO2.Battle
     /// <summary>확률을 통과하면 IBattleRules.ApplyStatus 에 넘긴다.</summary>
     public sealed class ApplyStatusEffect : EffectDef
     {
-        public ApplyStatusEffect(string statusId, int chance = 100, int stacks = 1, int? durationTurns = null, TargetType? targetType = null)
+        public ApplyStatusEffect(string statusId, int? chance = null, int? stacks = null, int? durationTurns = null, TargetType? targetType = null)
             : base(targetType)
         {
-            SkillDef.CheckId("statusId", statusId);
-            SkillDef.CheckChance(chance);
-            if (stacks < 1) throw new ArgumentException("stacks must be 1 or more");
+            StatusId = statusId;
+            Chance = chance ?? 100;
+            Stacks = stacks ?? 1;
+            SkillDef.CheckId("statusId", StatusId);
+            SkillDef.CheckChance(Chance);
+            if (Stacks < 1) throw new ArgumentException("stacks must be 1 or more");
             if (durationTurns < 1) throw new ArgumentException("durationTurns must be 1 or more");
 
-            StatusId = statusId;
-            Chance = chance;
-            Stacks = stacks;
             DurationTurns = durationTurns;
         }
 
@@ -114,14 +114,13 @@ namespace DungeonGO2.Battle
     /// <summary>스탯 보정을 전투가 끝날 때까지 붙인다.</summary>
     public sealed class StatModEffect : EffectDef
     {
-        public StatModEffect(StatType stat, ModifierKind kind, StatNumber value, int maxStacks = 1, TargetType? targetType = null) : base(targetType)
+        public StatModEffect(StatType stat, ModifierKind kind, StatNumber value, int? maxStacks = null, TargetType? targetType = null) : base(targetType)
         {
-            if (maxStacks < 1) throw new ArgumentException("maxStacks must be 1 or more");
-
             Stat = stat;
             Kind = kind;
             Value = value;
-            MaxStacks = maxStacks;
+            MaxStacks = maxStacks ?? 1;
+            if (MaxStacks < 1) throw new ArgumentException("maxStacks must be 1 or more");
             ModifierFrom(0);
         }
 

@@ -48,13 +48,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("effects is empty or has a null", () => new SkillDef("s", SkillTrigger.OnSelect, TargetType.SingleEnemy, new EffectDef[] { null }, 1));
 
             yield return Wrong("targetType of Damage cannot be Self", () => Def(target: TargetType.Self));
-            yield return Wrong("targetType of Damage cannot be", () => Def(effect: new DamageEffect(100, targetType: TargetType.Self)));
+            yield return Wrong("effects[0]: targetType of Damage cannot be", () => Def(effect: new DamageEffect(100, targetType: TargetType.Self)));
             yield return Wrong("targetType of Heal cannot be SingleEnemy", () => Def(effect: new HealEffect(100)));
             yield return Wrong("targetType of Shield cannot be AllEnemies", () => Def(target: TargetType.AllEnemies, effect: new ShieldEffect(100)));
             yield return Wrong("targetType Attacker is only for OnHitTaken", () => Def(target: TargetType.Attacker));
             yield return Wrong("targetType Attacker is only", () => Def(SkillTrigger.OnKill, effect: new DamageEffect(100, targetType: TargetType.Attacker)));
             yield return Wrong("targetType ActionTarget is only for OnAttack and OnAfterAction", () => Def(SkillTrigger.OnHitTaken, TargetType.ActionTarget));
-            yield return Wrong("targetType ActionTarget is only", () => Def(target: TargetType.ActionTarget));
+            yield return Wrong("ActionTarget is only", () => Def(target: TargetType.ActionTarget));
 
             yield return Wrong("levelTable 1 has another coefPercent", () => Def(levels: Levels(1, new SkillLevel(coefPercent: 101))));
             yield return Wrong("levelTable 1 has another maxHpPercent", () => Def(levels: Levels(1, new SkillLevel(maxHpPercent: 10))));
@@ -98,6 +98,26 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1, Def(SkillTrigger.OnHitTaken, TargetType.Attacker).Effects.Count);
             Assert.AreEqual(1, Def(SkillTrigger.OnAttack, TargetType.ActionTarget).Effects.Count);
             Assert.AreEqual(1, Def(SkillTrigger.OnAfterAction, TargetType.ActionTarget).Effects.Count);
+        }
+
+        [Test]
+        public void ValuesNotGiven_HaveDefaults()
+        {
+            var def = new SkillDef("s", SkillTrigger.OnKill, TargetType.SingleEnemy, new[] { Hit });
+            var hit = (DamageEffect)Hit;
+            var status = new ApplyStatusEffect("status_burn");
+
+            Assert.AreEqual("100 1", def.Chance + " " + def.MaxTriggersPerTurn);
+            Assert.AreEqual("1 Skill", hit.Hits + " " + hit.Kind);
+            Assert.AreEqual("100 1", status.Chance + " " + status.Stacks);
+            Assert.AreEqual(1, new StatModEffect(StatType.Atk, ModifierKind.Flat, 1).MaxStacks);
+        }
+
+        [Test]
+        public void WrongTarget_NamesTheEffect()
+        {
+            var error = Assert.Throws<ArgumentException>(() => new SkillDef("s", SkillTrigger.OnSelect, TargetType.SingleEnemy, new[] { Hit, new HealEffect(100) }, 1));
+            StringAssert.StartsWith("effects[1]: ", error.Message);
         }
 
         [Test]

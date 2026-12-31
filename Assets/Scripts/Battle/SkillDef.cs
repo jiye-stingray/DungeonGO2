@@ -27,15 +27,12 @@ namespace DungeonGO2.Battle
         /// levels 의 1 은 기본값과 같아야 한다.
         /// </summary>
         public SkillDef(string id, SkillTrigger trigger, TargetType targetType, IEnumerable<EffectDef> effects, int cost = 0,
-            int? triggerParam = null, int chance = 100, int maxTriggersPerTurn = 1, string name = null, string vfxKey = null,
+            int? triggerParam = null, int? chance = null, int? maxTriggersPerTurn = null, string name = null, string vfxKey = null,
             IReadOnlyDictionary<int, SkillLevel> levels = null)
         {
             CheckId("id", id);
             if (!Enum.IsDefined(typeof(SkillTrigger), trigger)) throw new ArgumentException("trigger is unknown");
             if (!Enum.IsDefined(typeof(TargetType), targetType)) throw new ArgumentException("targetType is unknown");
-            CheckChance(chance);
-            if (maxTriggersPerTurn < 1) throw new ArgumentException("maxTriggersPerTurn must be 1 or more");
-
             Id = id;
             Name = name;
             Trigger = trigger;
@@ -43,11 +40,13 @@ namespace DungeonGO2.Battle
             Cost = cost;
             TargetType = targetType;
             Effects = effects?.ToReadOnlyView();
-            Chance = chance;
-            MaxTriggersPerTurn = maxTriggersPerTurn;
+            Chance = chance ?? 100;
+            MaxTriggersPerTurn = maxTriggersPerTurn ?? 1;
             VfxKey = vfxKey;
             Levels = new ReadOnlyDictionaryView<int, SkillLevel>((levels ?? new Dictionary<int, SkillLevel>()).ToDictionary(level => level.Key, level => level.Value));
 
+            CheckChance(Chance);
+            if (MaxTriggersPerTurn < 1) throw new ArgumentException("maxTriggersPerTurn must be 1 or more");
             CheckTrigger();
             CheckEffects();
             CheckLevels();
@@ -107,19 +106,23 @@ namespace DungeonGO2.Battle
         {
             if (Effects == null || Effects.Count == 0 || Effects.Contains(null)) throw new ArgumentException("effects is empty or has a null value");
 
-            foreach (var type in Effects.Select(effect => effect.TargetType ?? TargetType).Append(TargetType))
+            CheckGiven("", TargetType);
+            for (var i = 0; i < Effects.Count; i++)
             {
-                if (type == TargetType.Attacker && Trigger != SkillTrigger.OnHitTaken) throw new ArgumentException("targetType Attacker is only for OnHitTaken");
-                if (type == TargetType.ActionTarget && Trigger != SkillTrigger.OnAttack && Trigger != SkillTrigger.OnAfterAction)
-                {
-                    throw new ArgumentException("targetType ActionTarget is only for OnAttack and OnAfterAction");
-                }
+                var place = "effects[" + i + "]: ";
+                var type = Effects[i].TargetType ?? TargetType;
+                CheckGiven(place, type);
+                if (!Effects[i].CanTarget(type)) throw new ArgumentException(place + "targetType of " + Effects[i].Type + " cannot be " + type);
             }
+        }
 
-            foreach (var effect in Effects)
+        /// <summary>트리거가 대상을 주는 타입은 그 트리거에만 쓴다.</summary>
+        private void CheckGiven(string place, TargetType type)
+        {
+            if (type == TargetType.Attacker && Trigger != SkillTrigger.OnHitTaken) throw new ArgumentException(place + "targetType Attacker is only for OnHitTaken");
+            if (type == TargetType.ActionTarget && Trigger != SkillTrigger.OnAttack && Trigger != SkillTrigger.OnAfterAction)
             {
-                var type = effect.TargetType ?? TargetType;
-                if (!effect.CanTarget(type)) throw new ArgumentException("targetType of " + effect.Type + " cannot be " + type);
+                throw new ArgumentException(place + "targetType ActionTarget is only for OnAttack and OnAfterAction");
             }
         }
 
