@@ -236,7 +236,7 @@ flowchart LR
   - 능동 스킬에 `Attacker`(피해, 회복 모두), 피해에 `Self`, 회복에 적 대상 타입 → `ArgumentException`, 메시지에 `targetType`. CLI 의 JSON 으로도 종료 코드 1, 표준 출력 없음, 표준 오류 한 줄.
   - `--actions` 의 `basic@`, `basic@x`, `basic@-1`, `basic@+1`, `basic@0`(자기 자신), `basic@9`(없음), `basic@3@9`, `basic@3@`, 앞에서 죽은 적, `@1`(행동 없음) → 위와 같고 오류에 `--actions` 와 몇 번째 행동인지. 스킬 id 에 `@` 가 있음 → `--actions cannot name the skill`.
 - **AC-10 02 에서 남은 경고.**
-  - `TryGetPattern` 이나 `FilterTargets` 에서 예외가 난 전투 → `SetAutoBattle`, `SetSpeed` 가 `false` 이고 값 그대로. 효과의 `SelectTargets` 에서 난 예외를 콜백이 삼켜도 전투는 멈춘다. 고르는 중에 부르면 여전히 `InvalidOperationException`.
+  - `TryGetPattern` 이나 `FilterTargets` 에서 예외가 난 전투 → `SetAutoBattle`, `SetSpeed` 가 `false` 이고 값 그대로. 효과의 `SelectTargets` 가 부른 필터에서 난 예외(잘못된 필터 결과 포함)는 콜백이 삼켜도 전투가 멈춘다. 인자가 틀려 거절된 `SelectTargets` 는 `ApplyDamage` 처럼 아무것도 바꾸지 않으므로 콜백이 삼키면 전투가 이어진다(AC-7). 고르는 중에 부르면 여전히 `InvalidOperationException`.
   - 두 판의 플레이어 비교: 한쪽 JSON 의 들여쓰기나 `player` 의 자리만 바꿈 → 통과. 플레이어 값이 하나 다름 → 실패. 비교할 것을 찾지 못함 → 실패.
 - **AC-11 빌드와 테스트.** `Tools/check.sh`, PR 의 `Battle .NET Tests` 와 `Unity Tests` 통과. .NET 과 유니티의 전투 테스트 이름과 결과가 같다(코디네이터가 머지 전에 trx 와 유니티 결과 XML 을 비교해 남긴다). 규칙 어셈블리의 엔진 비참조 검사가 새 파일까지 본다.
 
@@ -266,6 +266,10 @@ Codex 검토(gpt-6.3-astra, 1회)의 지적은 아래를 빼고 모두 반영했
 - `ActionChosen` 과 함께 기록하라는 데이터 정의와 다르다는 지적, 무작위 대상의 `filterApplied` 가 실제 결과와 다를 수 있다는 지적: D1 과 D6 으로 정한 차이다. 보고에 적어 기획서를 고치게 한다.
 - 자동전투를 켠 직후 들어온 수동 행동을 거절하라는 지적: 02 의 입력 규칙이고 이번에 바꾸지 않는다. 지금은 받아서 Manual 로 처리하고, 그러면 대상도 포커스를 따른다.
 - 소환·퇴장 때의 포커스 유지, 행동의 타겟을 물려받는 효과: 그 기능을 만드는 기획서(06)의 완료조건이다.
+
+## 종합 검수에서 이슈로 남긴 것
+
+- 필터나 패턴이 유닛의 `Stats` 를 직접 바꾸거나 `Roll` 로 난수를 쓸 수 있다: `Stats` 의 쓰기 가능은 01 부터이고 04 가 스탯을 다시 만든다. 난수는 12 의 보스 패턴이 쓸 수 있어 지금 막지 않는다. 어느 쪽도 같은 시드와 입력의 결과를 바꾸지 않는다.
 
 ## 구조 판정에서 반영하지 않은 것
 
