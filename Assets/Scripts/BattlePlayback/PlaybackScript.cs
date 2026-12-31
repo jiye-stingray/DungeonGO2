@@ -77,13 +77,17 @@ namespace DungeonGO2.Battle.Playback
             /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             private int? _strikeActor;
-            /// <summary>유닛마다 마지막으로 상대를 고른 것이 히트마다 다시 고르는 대상(무작위, 최저 HP)인가.</summary>
-            private readonly Dictionary<int, bool> _repicks = new Dictionary<int, bool>();
+            /// <summary>유닛·스킬마다 마지막으로 상대를 고른 것이 히트마다 다시 고르는 대상(무작위, 최저 HP)인가.</summary>
+            private readonly Dictionary<(int, int?), bool> _repicks = new Dictionary<(int, int?), bool>();
+            /// <summary>유닛마다 TargetsResolved 가 속한 스킬. 행동을 고르거나 패시브가 발동하거나 그 스킬로 때리면 바뀐다.</summary>
+            private readonly Dictionary<int, int?> _skillOf = new Dictionary<int, int?>();
+            /// <summary>행동을 골랐고 그 대상을 아직 고르지 않은 유닛의 스킬과 고른 대상. 그사이 발동한 패시브(공격 시)가 고른 것과 가린다.</summary>
+            private readonly Dictionary<int, (int?, IReadOnlyList<int>)> _choosing = new Dictionary<int, (int?, IReadOnlyList<int>)>();
             private int? _strikeSkill;
             /// <summary>모으는 피격의 스킬과 마지막으로 맞힌 슬롯.</summary>
             private int _lastSlot;
-            /// <summary>피격을 모으는 도중 다른 유닛들이 상대를 대상으로 잡은 것. 그 유닛이 실제로 때릴 때 돌진으로 낸다. 다음 차례가 오면 버린다.</summary>
-            private readonly Dictionary<int, PlaybackCue> _pendingLunges = new Dictionary<int, PlaybackCue>();
+            /// <summary>피격을 모으는 도중 다른 유닛이나 다른 스킬이 상대를 대상으로 잡은 것. 그 유닛이 그 스킬로 실제로 때릴 때 돌진으로 낸다. 다음 차례가 오면 버린다.</summary>
+            private readonly Dictionary<(int, int?), PlaybackCue> _pendingLunges = new Dictionary<(int, int?), PlaybackCue>();
 
             public Builder(IReadOnlyList<UnitSnapshot> start)
             {
@@ -150,10 +154,17 @@ namespace DungeonGO2.Battle.Playback
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
                         break;
                     case EventType.ActionChosen:
+                        var chosen = (ActionChosenPayload)e.Payload;
+                        _skillOf[e.ActorId.Value] = chosen.SkillInstanceId;
+                        _choosing[e.ActorId.Value] = (chosen.SkillInstanceId, chosen.TargetIds);
+                        break;
+                    case EventType.PassiveTriggered:
+                        // 보이는 동작은 없고 그 효과의 이벤트가 보인다. 뒤따르는 대상 고름은 이 패시브의 것이다.
+                        if (e.ActorId.HasValue) _skillOf[e.ActorId.Value] = ((PassiveTriggeredPayload)e.Payload).SkillInstanceId;
+                        break;
                     case EventType.EnergyChanged:
                     case EventType.FocusChanged:
-                    case EventType.PassiveTriggered:
-                        // 화면이 보여 줄 동작이 없다. 에너지와 포커스는 HUD 가, 패시브는 그 효과의 이벤트가 보인다.
+                        // 화면이 보여 줄 동작이 없다. 에너지와 포커스는 HUD 의 일이다.
                         break;
                     default:
                         Skipped.Add(new SkippedEvent(e.Seq, e.Type.ToString()));
@@ -212,7 +223,7 @@ namespace DungeonGO2.Battle.Playback
 
             /// <summary>
             /// 상대 진영을 칠 때만 돌진하고 앞의 피격을 닫는다. 자기와 아군에게 거는 것은 제자리에서 하며 묶음을 나누지 않는다.
-            /// 다른 유닛의 피격을 모으는 중이면(맞은 적의 패시브가 때린 쪽을 대상으로 잡음) 그 유닛이 실제로 때릴 때까지 미루고,
+            /// 다른 유닛이나 다른 스킬의 피격을 모으는 중이면(맞은 적이나 때린 쪽의 패시브) 그 유닛이 그 스킬로 실제로 때릴 때까지 미루고,
             /// 때리지 않고 끝나면 돌진하지 않는다. 같은 공격의 피격은 갈라지지 않는다.
             /// </summary>
             private void AddLunge(BattleEvent e)
@@ -221,34 +232,43 @@ namespace DungeonGO2.Battle.Playback
 
                 var payload = (TargetsResolvedPayload)e.Payload;
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
+                if (_choosing.TryGetValue(actor.UnitId, out var choosing) && choosing.Item2.SequenceEqual(payload.RequestedIds))
+                {
+                    _choosing.Remove(actor.UnitId);
+                    _skillOf[actor.UnitId] = choosing.Item1;
+                }
+
                 if (opponents.Length == 0) return;
 
-                _repicks[actor.UnitId] = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
+                _skillOf.TryGetValue(actor.UnitId, out var skillId);
+                var key = (actor.UnitId, skillId);
+                _repicks[key] = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
 
                 var lunge = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
-                if (_strike.Count > 0 && _strikeActor != actor.UnitId) _pendingLunges[actor.UnitId] = lunge;
+                if (_strike.Count > 0 && (_strikeActor != actor.UnitId || _strikeSkill != skillId)) _pendingLunges[key] = lunge;
                 else Single(lunge);
             }
 
             /// <summary>
             /// 같은 유닛이 같은 스킬로 슬롯 순서대로 잇달아 맞히는 피격을 한 묶음으로 모은다(전체 공격은 함께 맞는다).
             /// 때린 유닛이나 스킬이 바뀌거나, 같은 적이나 앞 슬롯을 맞히거나(여러 번 때리기, 스킬의 다음 효과),
-            /// 그 유닛이 마지막으로 고른 상대가 히트마다 다시 고르는 대상이면 다음 묶음으로 넘긴다. 미뤄 둔 돌진이 그 유닛의 것이면 먼저 낸다.
+            /// 그 유닛이 그 스킬로 마지막으로 고른 상대가 히트마다 다시 고르는 대상이면 다음 묶음으로 넘긴다. 미뤄 둔 돌진이 그 유닛의 것이면 먼저 낸다.
             /// </summary>
             private void StartHit(BattleEvent e, int targetId)
             {
                 var actorId = e.ActorId;
                 var skillId = ((DamageResult)e.Payload).SkillInstanceId;
-                if (actorId.HasValue && _pendingLunges.TryGetValue(actorId.Value, out var lunge))
+                if (actorId.HasValue) _skillOf[actorId.Value] = skillId;
+                if (actorId.HasValue && _pendingLunges.TryGetValue((actorId.Value, skillId), out var lunge))
                 {
-                    _pendingLunges.Remove(actorId.Value);
+                    _pendingLunges.Remove((actorId.Value, skillId));
                     Single(lunge);
                 }
 
                 KeepOrder(targetId);
 
                 var slot = _units[targetId].SlotIndex;
-                var repicks = actorId.HasValue && _repicks.TryGetValue(actorId.Value, out var picked) && picked;
+                var repicks = actorId.HasValue && _repicks.TryGetValue((actorId.Value, skillId), out var picked) && picked;
                 var joins = _strike.Count > 0 && _strikeActor == actorId && _strikeSkill == skillId && slot > _lastSlot && !repicks;
                 if (!joins) Flush();
 

@@ -512,6 +512,51 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void OwnPassiveDuringRandomHits_DoesNotJoinThem()
+        {
+            var flurry = Active(1, TargetType.RandomEnemy, "flurry", new DamageEffect(10, hits: 3));
+            // 두 번째와 세 번째 히트가 슬롯 순서로 서로 다른 적을 맞히는 첫 시드.
+            BattleSetup setup = null;
+            BattleSimulation battle = null;
+            UnitSnapshot[] start = null;
+            BattleEvent[] turn = null;
+            BattleEvent[] hits = null;
+            for (var seed = 1; seed < 100; seed++)
+            {
+                setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: flurry), Enemy(0), Enemy(1), Enemy(2));
+                setup.Seed = seed;
+                battle = new BattleSimulation(setup, new TemporaryBattleRules());
+                start = battle.State.Units.Select(UnitSnapshot.Of).ToArray();
+                while (battle.Step() != StepResult.Ended) { }
+                turn = battle.State.Events.SkipWhile(e => e.Type != EventType.ActionChosen).TakeWhile(e => e.Type != EventType.TurnStarted).ToArray();
+                hits = turn.Where(e => e.Type == EventType.Damaged).ToArray();
+                if (hits.Length == 3 && start[hits[2].TargetId.Value].SlotIndex > start[hits[1].TargetId.Value].SlotIndex) break;
+            }
+
+            var damage = RecordWithState("damage").State.Events;
+            var passive = damage.First(e => e.Type == EventType.PassiveTriggered).Payload;
+            var single = damage.First(e => e.Type == EventType.TargetsResolved && e.ActorId == 0
+                && ((TargetsResolvedPayload)e.Payload).TargetType == TargetType.SingleEnemy).Payload;
+            var later = hits.Skip(1).ToArray();
+            Assert.IsTrue(start[later[1].TargetId.Value].SlotIndex > start[later[0].TargetId.Value].SlotIndex, "슬롯 순서로 이어지는 두 히트가 있다");
+            var events = turn.TakeWhile(e => e != hits[0]).Concat(new[]
+            {
+                hits[0],
+                NewEvent(9001, EventType.PassiveTriggered, 0, null, passive),
+                NewEvent(9002, EventType.TargetsResolved, 0, null, single),
+                later[0],
+                later[1],
+                battle.State.Events.Last()
+            });
+
+            var script = PlaybackScript.Build(start, events, start, Result.Win, setup.Config.SpeedOptions, 1);
+            var playerHits = script.Groups.Where(group => group.Cues.Any(cue => cue.Kind == CueKind.Hit)).ToArray();
+
+            Assert.IsTrue(playerHits.All(group => group.Cues.Count == 1), "자기 패시브가 끼어도 무작위 연타는 차례로 맞는다");
+            Assert.AreEqual(1, script.Groups.Count(group => group.Cues[0].Kind == CueKind.Lunge), "피해 없는 패시브는 돌진하지 않는다");
+        }
+
+        [Test]
         public void MultiHitAllEnemies_ShowsEachHitTogether()
         {
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies, hits: 2)), Enemy(0), Enemy(1), Enemy(2));
