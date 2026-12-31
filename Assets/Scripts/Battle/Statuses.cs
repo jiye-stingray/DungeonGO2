@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 namespace DungeonGO2.Battle
@@ -15,7 +16,12 @@ namespace DungeonGO2.Battle
             _battle = battle;
         }
 
-        public void StartTurn() => _turn++;
+        /// <summary>이 턴에 틱할 지속 피해를 붙은 순서로 준다. 이 뒤에 붙는 것은 다음 턴부터다.</summary>
+        public IReadOnlyList<StatusInstance> StartTurn(BattleUnit unit)
+        {
+            _turn++;
+            return unit.StatusList.Where(status => status.Def.Category == StatusCategory.Dot).ToArray();
+        }
 
         /// <summary>면역과 중첩을 보고 붙이거나 갱신한다. 무시되면 이벤트가 없다. 확률은 부르기 전에 굴린다.</summary>
         public void Apply(BattleUnit target, SkillInstance skill, StatusGrant grant)
@@ -40,10 +46,10 @@ namespace DungeonGO2.Battle
             if (def.StatModifier != null) _battle.Recalculate(target, def.StatModifier.Stat, owner, skill.SourceRef);
         }
 
-        /// <summary>턴이 시작될 때 붙어 있던 지속 피해를 붙은 순서로 준다. 죽거나 전투가 끝나면 멈춘다.</summary>
-        public void Tick(BattleUnit unit)
+        /// <summary>StartTurn 이 준 지속 피해를 차례로 준다. 죽거나 전투가 끝나면 멈춘다.</summary>
+        public void Tick(BattleUnit unit, IReadOnlyList<StatusInstance> dots)
         {
-            foreach (var status in unit.StatusList.Where(status => status.Def.Category == StatusCategory.Dot).ToArray())
+            foreach (var status in dots)
             {
                 if (_battle.IsOver || !unit.IsAlive) return;
                 _battle.DealTick(unit, status);
@@ -94,7 +100,7 @@ namespace DungeonGO2.Battle
                 case StatusCategory.StatMod:
                     return target.StatusList.FirstOrDefault(status => status.Def.Category == StatusCategory.StatMod && status.Skill == skill && status.Def.IsSameStatMod(def));
                 default:
-                    return target.StatusList.FirstOrDefault(status => status.Def.Id == def.Id);
+                    return target.StatusList.FirstOrDefault(status => status.Def == def);
             }
         }
 

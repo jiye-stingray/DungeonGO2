@@ -563,10 +563,10 @@ namespace DungeonGO2.Battle
         {
             State.Phase = Phase.TurnStart;
             Record(EventType.TurnStarted, unit.UnitId);
-            _statuses.StartTurn();
+            var dots = _statuses.StartTurn(unit);
             _passives.StartTurn();
             Fire(TriggerType.TurnStart, unit);
-            _statuses.Tick(unit);
+            _statuses.Tick(unit, dots);
             _passives.Fire(SkillTrigger.OnTurnStart, unit);
             if (IsOver || !unit.IsAlive) return;
 

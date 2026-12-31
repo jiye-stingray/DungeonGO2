@@ -312,14 +312,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(half, kit.Unit(0).Statuses.Single().Stacks);
         }
 
-        /// <summary>같은 상태인지는 이름으로 본다. 정의를 따로 만들었어도 하나로 합친다.</summary>
-        [Test]
-        public void SameId_IsTheSameStatus()
+        /// <summary>이름이 같은 상태는 정의도 하나다. 어디서 걸든 유닛과 펫의 스킬을 모두 본다.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TwoDefinitionsOfOneId_AreRejected(bool byThePet)
         {
-            var both = Active(1, TargetType.Self, "s", new ApplyStatusEffect(Dot("ache")), new ApplyStatusEffect(Dot("ache")));
-            var kit = Use(Setup(Hero(both), Enemy(0)), 0);
+            var ache = Dot("ache", 10);
+            var setup = Setup(Hero(Give("s", TargetType.SingleEnemy, ache)), Enemy(0));
+            var skill = Passive("p", SkillTrigger.OnEveryNRounds, TargetType.SingleEnemy, new ApplyStatusEffect(ache), new ApplyStatusEffect(Dot("ache", 20)));
+            if (byThePet) setup.Companions.Add(new CompanionSetup { PetId = "p", Skills = { skill } });
+            else setup.Enemies[0].Skills.Add(new SkillSetup(skill, SkillSource.Monster));
 
-            Assert.AreEqual("0:ache 1 - 0", Attached(kit, 0));
+            AssertRejected(setup, "status ache has two definitions");
         }
 
         [Test]
@@ -643,6 +647,19 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Battle.SubmitAction(ActionType.Skill, 0);
             kit.Step(2);
             Assert.AreEqual(3, kit.Lines(EventType.StatusTicked).Length);
+        }
+
+        /// <summary>턴 시작 구독이 부른 임계치 패시브가 건 지속 피해도 다음 턴부터다.</summary>
+        [Test]
+        public void StatusGivenByATurnStartSubscriber_StartsNextTurn()
+        {
+            var low = Passive("low", SkillTrigger.OnHpBelow, TargetType.Self, new ApplyStatusEffect(Burn, durationTurns: 1));
+            var kit = Waiting(Setup(Hero(low), Enemy(0)), k => k.On(TriggerType.TurnStart, 0, () => { if (k.Battle.State.Round == 1) k.DealPiercing(0, 600, 1); }));
+            Assert.AreEqual(400, kit.Unit(0).CurrentHp);
+            Assert.IsEmpty(Ticks(kit));
+
+            UseNext(kit);
+            Assert.AreEqual(30, Ticks(kit).Single().Damage.FinalDamage);
         }
 
         [Test]

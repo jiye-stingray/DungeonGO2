@@ -76,6 +76,17 @@ namespace DungeonGO2.Battle
                 var wrong = companion.Skills.FirstOrDefault(skill => skill.Trigger != SkillTrigger.OnEveryNRounds);
                 if (wrong != null) throw new ArgumentException("companion skills: the trigger of " + wrong.Id + " must be OnEveryNRounds");
             }
+
+            ValidateStatuses();
+        }
+
+        /// <summary>이름이 같은 상태는 하나로 합쳐지므로 정의도 하나여야 한다.</summary>
+        private void ValidateStatuses()
+        {
+            var statuses = Enemies.Prepend(Player).SelectMany(unit => unit.Skills.Select(skill => skill.Def)).Concat(Companions.SelectMany(companion => companion.Skills))
+                .SelectMany(skill => skill.Effects).OfType<ApplyStatusEffect>().Select(effect => effect.Grant.Status).Distinct();
+            var twice = statuses.GroupBy(status => status.Id).FirstOrDefault(group => group.Count() > 1);
+            if (twice != null) throw new ArgumentException("status " + twice.Key + " has two definitions");
         }
 
         private static void ValidateUnit(UnitSetup unit, UnitType unitType)
