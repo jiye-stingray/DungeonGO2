@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,7 +9,7 @@ using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
 
 namespace DungeonGO2.Tests.EditMode.Battle
 {
-    /// <summary>테스트에 적은 상한·하한과 판의 스탯, 보정, 초기 에너지가 데이터 파일과 같은지 본다.</summary>
+    /// <summary>테스트에 적은 상한·하한과 판의 값이 데이터 파일과 같은지 본다.</summary>
     public class BattleDataFileTests
     {
         private static string Read(string name) => File.ReadAllText(BattleGoldenLogTests.FindAsset("Data", "Battle", name));
@@ -24,26 +25,67 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(StatTypes.All.Select(stat => Key(stat) + " " + Limits()[stat].Min + " " + Limits()[stat].Max), ranges);
         }
 
-        [TestCase("boss-battle.json")]
-        [TestCase("target-battle.json")]
-        [TestCase("stat-battle.json")]
+        [Test]
+        public void Damage_MatchesTheConfigFile()
+        {
+            var damage = SampleBattle().Config.Damage;
+
+            StringAssert.Contains($"\"damage\": {{ \"defenseConstant\": {damage.DefenseConstant}, \"minDamage\": {damage.MinDamage}, \"variancePercent\": {damage.VariancePercent} }}", Read("battle-config.json"));
+        }
+
+        [TestCaseSource(nameof(Names))]
         public void Battle_MatchesTheDataFile(string name)
         {
-            var setup = name == "boss-battle.json" ? BossBattle() : name == "target-battle.json" ? TargetBattle() : StatBattle();
-            var units = new[] { setup.Player }.Concat(setup.Enemies).ToList();
+            var setup = Setups[name]();
             var file = Read(name);
 
-            var stats = Regex.Matches(file, "\"stats\": \\{([^}]*)\\}").Cast<Match>().Select(block => string.Join(" ",
-                Regex.Matches(block.Groups[1].Value, "\"(\\w+)\": (-?[0-9.]+)").Cast<Match>().Select(stat => stat.Groups[1].Value + "=" + stat.Groups[2].Value)));
-            CollectionAssert.AreEqual(units.Select(unit => string.Join(" ", StatTypes.All.Select(stat => Key(stat) + "=" + unit.BaseStats[stat]))), stats);
+            Assert.AreEqual(setup.BattleId, First(file, "\"battleId\": \"(\\w+)\""));
+            // 유닛의 sourceId 만 글자다. 보정의 sourceId 는 수라 유닛을 가르지 않는다.
+            var units = Regex.Split(file, "(?=\"sourceId\": \")").Skip(1);
+            CollectionAssert.AreEqual(new[] { setup.Player }.Concat(setup.Enemies).Select(Text), units.Select(Text));
+        }
 
-            var modifiers = Regex.Matches(file, "\"stat\": \"(\\w+)\", \"kind\": \"(\\w+)\", \"value\": (-?[0-9.]+), \"source\": \"(\\w+)\"").Cast<Match>()
-                .Select(modifier => string.Join(" ", modifier.Groups.Cast<Group>().Skip(1).Select(group => group.Value)));
-            CollectionAssert.AreEqual(units.SelectMany(unit => unit.Modifiers).Select(modifier =>
-                modifier.Stat + " " + modifier.Kind + " " + modifier.Value + " " + modifier.Source.Kind), modifiers);
+        private static readonly Dictionary<string, Func<BattleSetup>> Setups = new Dictionary<string, Func<BattleSetup>>
+        {
+            { "sample-battle.json", SampleBattle },
+            { "boss-battle.json", BossBattle },
+            { "target-battle.json", TargetBattle },
+            { "stat-battle.json", StatBattle },
+            { "damage-battle.json", DamageBattle }
+        };
 
-            CollectionAssert.AreEqual(units.Where(unit => unit.InitialEnergy != null).Select(unit => unit.InitialEnergy.ToString()),
-                Regex.Matches(file, "\"initialEnergy\": ([0-9]+)").Cast<Match>().Select(energy => energy.Groups[1].Value));
+        private static IEnumerable<string> Names => Setups.Keys;
+
+        /// <summary>유닛 하나를 데이터 파일에 적힌 모든 값으로.</summary>
+        private static string Text(UnitSetup unit)
+        {
+            var isPlayer = unit.UnitType == UnitType.Player;
+            return Lines(unit.SourceId, isPlayer ? "" : unit.UnitType.ToString(), isPlayer ? "" : unit.SlotIndex.ToString(), unit.InitialEnergy.ToString(), unit.InitialShield == 0 ? "" : unit.InitialShield.ToString(),
+                StatTypes.All.Select(stat => Key(stat) + " " + unit.BaseStats[stat]),
+                unit.Modifiers.Select(modifier => modifier.Stat + " " + modifier.Kind + " " + modifier.Value + " " + modifier.Source.Kind + " " + modifier.Source.Id),
+                unit.Skills.Select(skill => skill.Id + " " + skill.Cost + " " + skill.TargetType + " " + skill.Effect + " " + skill.CoefPercent));
+        }
+
+        /// <summary>파일에서 유닛 하나에 해당하는 부분을 같은 모습으로.</summary>
+        private static string Text(string unit)
+        {
+            return Lines(First(unit, "\"sourceId\": \"(\\w+)\""), First(unit, "\"unitType\": \"(\\w+)\""), First(unit, "\"slotIndex\": ([0-9]+)"), First(unit, "\"initialEnergy\": ([0-9]+)"), First(unit, "\"initialShield\": ([0-9]+)"),
+                All(First(unit, "\"stats\": \\{([^}]*)\\}"), "\"(\\w+)\": (-?[0-9.]+)"),
+                All(unit, "\"stat\": \"(\\w+)\", \"kind\": \"(\\w+)\", \"value\": (-?[0-9.]+), \"source\": \"(\\w+)\", \"sourceId\": ([0-9]+)"),
+                All(unit, "\"id\": \"(\\w+)\", \"cost\": ([0-9]+), \"targetType\": \"(\\w+)\", \"effect\": \"(\\w+)\", \"coefPercent\": ([0-9]+)"));
+        }
+
+        private static string Lines(string sourceId, string unitType, string slot, string energy, string shield, params IEnumerable<string>[] lists)
+        {
+            return sourceId + " type=" + unitType + " slot=" + slot + " energy=" + energy + " shield=" + shield + "\n" + string.Join("\n", lists.Select(list => string.Join("\n", list)));
+        }
+
+        /// <summary>첫 번째로 맞는 값. 없으면 빈 글이다.</summary>
+        private static string First(string text, string pattern) => Regex.Match(text, pattern).Groups[1].Value;
+
+        private static IEnumerable<string> All(string text, string pattern)
+        {
+            return Regex.Matches(text, pattern).Cast<Match>().Select(match => string.Join(" ", match.Groups.Cast<Group>().Skip(1).Select(group => group.Value)));
         }
     }
 }

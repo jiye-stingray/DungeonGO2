@@ -12,9 +12,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void SampleBattle_MatchesGoldenLog()
         {
-            var setup = Sample(918273);
-            setup.Player = SamplePlayer();
-            var kit = new BattleTestKit(setup, 5);
+            var kit = new BattleTestKit(SampleBattle());
             while (kit.Step() != StepResult.Ended) { }
 
             Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273.txt")), BattleLogText.Write(kit.Battle.State));
@@ -23,8 +21,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, ((RoundStartedPayload)state.Events.First(e => e.Type == EventType.RoundStarted).Payload).Queue);
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(EndReason.EnemiesDefeated, state.EndReason);
-            Assert.AreEqual(9, state.Round);
-            Assert.AreEqual(402, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(10, state.Round);
+            Assert.AreEqual(636, kit.Unit(0).CurrentHp);
         }
 
         [Test]
@@ -38,10 +36,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             var state = kit.Battle.State;
             Assert.AreEqual(Result.Win, state.Result);
-            Assert.AreEqual(8, state.Round);
-            Assert.AreEqual(182, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(11, state.Round);
+            Assert.AreEqual(293, kit.Unit(0).CurrentHp);
             CollectionAssert.AreEqual(
-                Enumerable.Repeat(Chooser.Manual, 6).Concat(Enumerable.Repeat(Chooser.AutoBattle, 2)),
+                Enumerable.Repeat(Chooser.Manual, 6).Concat(Enumerable.Repeat(Chooser.AutoBattle, 5)),
                 kit.PlayerChoices().Select(choice => choice.ChosenBy.Value));
         }
 
@@ -58,9 +56,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             var state = kit.Battle.State;
             Assert.AreEqual(Result.Win, state.Result);
-            Assert.AreEqual(7, state.Round);
-            Assert.AreEqual(520, kit.Unit(0).CurrentHp);
-            Assert.AreEqual(95, state.Events.Count);
+            Assert.AreEqual(9, state.Round);
+            Assert.AreEqual(625, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(127, state.Events.Count);
         }
 
         [Test]
@@ -75,25 +73,42 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var state = kit.Battle.State;
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(7, state.Round);
-            Assert.AreEqual(277, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(937, kit.Unit(0).CurrentHp);
             Assert.AreEqual(118, state.Events.Count);
         }
 
         [Test]
         public void StatBattle_Auto_Wins()
         {
-            var kit = new BattleTestKit(StatBattle(), 5);
+            var kit = new BattleTestKit(StatBattle());
             while (kit.Step() != StepResult.Ended) { }
 
             Assert.AreEqual(Result.Win, kit.Battle.State.Result);
             Assert.AreEqual(9, kit.Battle.State.Round);
-            Assert.AreEqual(171, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(905, kit.Unit(0).CurrentHp);
+        }
+
+        [Test]
+        public void DamageBattle_WithActions_MatchesGoldenLog()
+        {
+            // 화염구, 일반, 강타, 일반, 일반, 화염구
+            var kit = PlayManual(DamageBattle(), 1, null, 0, null, null, 1);
+
+            Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273-damage-actions.txt")),
+                BattleLogText.Write(kit.Battle.State));
+
+            var state = kit.Battle.State;
+            Assert.AreEqual(Result.Win, state.Result);
+            Assert.AreEqual(13, state.Round);
+            Assert.AreEqual(625, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(191, state.Events.Count);
+            foreach (var type in new[] { EventType.Miss, EventType.ShieldBroken }) Assert.IsTrue(state.Events.Any(e => e.Type == type), type.ToString());
         }
 
         [Test]
         public void WriteStats_ListsEveryStat()
         {
-            var kit = new BattleTestKit(StatBattle(), 5);
+            var kit = new BattleTestKit(StatBattle());
 
             var lines = BattleLogText.WriteStats(kit.Unit(0)).TrimEnd('\n').Split('\n');
 
@@ -106,21 +121,22 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void TargetBattle_Auto_Wins()
         {
-            var kit = new BattleTestKit(TargetBattle(), 5);
+            var kit = new BattleTestKit(TargetBattle());
             while (kit.Step() != StepResult.Ended) { }
 
             Assert.AreEqual(Result.Win, kit.Battle.State.Result);
-            Assert.AreEqual(8, kit.Battle.State.Round);
-            Assert.AreEqual(243, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(9, kit.Battle.State.Round);
+            Assert.AreEqual(549, kit.Unit(0).CurrentHp);
         }
 
         [Test]
-        public void BossBattle_TapThenCleave_Loses()
+        public void BossBattle_TapThenCleave_Wins()
         {
             var kit = PlayTaps(BossBattle(), (new[] { 3 }, null), (new int[0], 2));
 
-            Assert.AreEqual(Result.Lose, kit.Battle.State.Result);
-            Assert.AreEqual(8, kit.Battle.State.Round);
+            Assert.AreEqual(Result.Win, kit.Battle.State.Result);
+            Assert.AreEqual(12, kit.Battle.State.Round);
+            Assert.AreEqual(241, kit.Unit(0).CurrentHp);
         }
 
         [Test]
@@ -140,12 +156,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var setup = Sample(918273);
             for (var slot = 3; slot < 5; slot++) setup.Enemies.Add(Enemy(slot, hp: 300, atk: 40, spd: 8));
-            var kit = new BattleTestKit(setup, 5);
+            var kit = new BattleTestKit(setup);
             while (kit.Step() != StepResult.Ended) { }
 
             Assert.AreEqual(Result.Lose, kit.Battle.State.Result);
             Assert.AreEqual(EndReason.PlayerDied, kit.Battle.State.EndReason);
-            Assert.AreEqual(7, kit.Battle.State.Round);
+            Assert.AreEqual(6, kit.Battle.State.Round);
         }
 
         private static string FindGoldenLog(string name) => FindAsset("Tests", "EditMode", "Battle", "Golden", name);

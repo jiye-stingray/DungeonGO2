@@ -323,7 +323,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Assert.AreEqual("700/700", player.CurrentHp + "/" + player.MaxHp);
                 k.Battle.RemoveModifier(player, down);
                 Assert.AreEqual("700/1000", player.CurrentHp + "/" + player.MaxHp);
-                k.Battle.ApplyDamage(player, 200, null);
+                k.DealPiercing(0, 200, 1);
                 down = k.Battle.AddModifier(player, Flat(StatType.Hp, -300)).Value;
                 Assert.AreEqual("500/700", player.CurrentHp + "/" + player.MaxHp);
                 k.Battle.RemoveModifier(player, down);
@@ -442,7 +442,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var player = Player(energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1, TargetType.Self));
             var kit = AtStart(Setup(player, Enemy(0)), k =>
             {
-                k.Battle.ApplyDamage(k.Unit(0), 450, null);
+                k.DealPiercing(0, 450, 0);
                 k.Battle.AddModifier(k.Unit(0), Flat(StatType.Hp, moreHp));
             });
 

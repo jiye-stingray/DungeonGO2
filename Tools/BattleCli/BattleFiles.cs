@@ -39,11 +39,12 @@ internal static class BattleFiles
                 MaxEnemies = config.MaxEnemies,
                 MaxRounds = config.MaxRounds,
                 SpeedOptions = config.SpeedOptions,
-                StatLimits = ToLimits(config.StatLimits)
+                StatLimits = ToLimits(config.StatLimits),
+                Damage = config.Damage == null ? null : new DamageConfig(config.Damage.DefenseConstant, config.Damage.MinDamage, config.Damage.VariancePercent)
             }
         };
 
-        return new BattleSimulation(setup, new TemporaryBattleRules(config.TemporaryDamageSpreadPercent));
+        return new BattleSimulation(setup, new TemporaryBattleRules());
     }
 
     private static T Read<T>(string path) where T : class
@@ -76,6 +77,7 @@ internal static class BattleFiles
             BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => value)),
             Modifiers = unit.Modifiers?.Select(ToModifier).ToList(),
             InitialEnergy = unit.InitialEnergy,
+            InitialShield = unit.InitialShield,
             Skills = unit.Skills?.Select(ToSkill).ToList()
         };
     }
@@ -153,9 +155,16 @@ internal static class BattleFiles
         public required int MaxEnemies { get; set; }
         public required int MaxRounds { get; set; }
         public required int[] SpeedOptions { get; set; }
-        public required int TemporaryDamageSpreadPercent { get; set; }
+        public required DamageFile Damage { get; set; }
         public required PolicyFile AutoBattlePolicy { get; set; }
         public required Dictionary<string, RangeFile> StatLimits { get; set; }
+    }
+
+    private sealed class DamageFile
+    {
+        public required StatNumber DefenseConstant { get; set; }
+        public required int MinDamage { get; set; }
+        public required StatNumber VariancePercent { get; set; }
     }
 
     private sealed class RangeFile
@@ -186,6 +195,7 @@ internal static class BattleFiles
         public required Dictionary<string, StatNumber> Stats { get; set; }
         public List<ModifierFile> Modifiers { get; set; } = new List<ModifierFile>();
         public int? InitialEnergy { get; set; }
+        public int InitialShield { get; set; }
         public List<SkillFile> Skills { get; set; } = new List<SkillFile>();
     }
 

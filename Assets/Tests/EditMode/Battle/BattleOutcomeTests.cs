@@ -90,8 +90,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = new BattleTestKit(Setup(Player(hp: 100), Enemy(0, spd: 20)));
             kit.On(TriggerType.TurnStart, 1, () => kit.Kill(1));
-            kit.On(TriggerType.UnitDied, 1, () => kit.Battle.ApplyDamage(kit.Unit(0), 60, kit.Unit(1)));
-            kit.On(TriggerType.UnitDied, 1, () => kit.Battle.ApplyDamage(kit.Unit(0), 60, kit.Unit(1)));
+            kit.On(TriggerType.UnitDied, 1, () => kit.DealPiercing(0, 60, 1));
+            kit.On(TriggerType.UnitDied, 1, () => kit.DealPiercing(0, 60, 1));
 
             kit.Step();
 
@@ -128,7 +128,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             {
                 seen = kit.Battle.State.Result;
                 eventsAtEnd = kit.Battle.State.Events.Count;
-                kit.Battle.ApplyDamage(kit.Unit(0), 99999, kit.Unit(1));
+                kit.DealPiercing(0, 99999, 1);
             });
 
             kit.Step();

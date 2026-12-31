@@ -8,6 +8,7 @@ namespace DungeonGO2.Battle
     {
         private readonly IBattleRules _rules;
         private readonly BattleRandom _random;
+        private readonly DamageCalculator _damage;
         private readonly AutoBattlePolicy _policy;
         private readonly int[] _speedOptions;
         private readonly Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>> _subscribers =
@@ -34,6 +35,7 @@ namespace DungeonGO2.Battle
 
             _speedOptions = (int[])setup.Config.SpeedOptions.Clone();
             _random = new BattleRandom(setup.Seed);
+            _damage = new DamageCalculator(setup.Config.Damage, _random);
             _policy = setup.AutoBattlePolicy;
             State = new BattleState
             {
@@ -247,35 +249,56 @@ namespace DungeonGO2.Battle
             Record(EventType.TargetsResolved, targets.Owner.UnitId, null, sourceRef, payload);
         }
 
-        /// <summary>피해로 HP 를 깎는 단 하나의 창구. 최대 HP 가 줄어 잘리는 것은 보정이 맡고 StatChanged 에 남는다. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
-        public void ApplyDamage(BattleUnit target, int amount, BattleUnit actor, SourceRef? sourceRef = null)
+        /// <summary>
+        /// 피해로 쉴드와 HP 를 깎는 단 하나의 창구. 최대 HP 가 줄어 잘리는 것은 보정이 맡고 StatChanged 에 남는다.
+        /// 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않고 null 이다.
+        /// </summary>
+        public DamageResult DealDamage(DamageRequest request)
         {
-            if (!_inStep) throw new InvalidOperationException("ApplyDamage is allowed only from a trigger or a rule");
+            if (!_inStep) throw new InvalidOperationException("DealDamage is allowed only from a trigger or a rule");
             ThrowIfBroken();
             ThrowIfSelecting();
-            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
-            ThrowIfForeign(target, actor);
-            if (IsOver || !target.IsAlive) return;
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            request.Validate();
+            var target = request.Target;
+            var attacker = request.Attacker;
+            ThrowIfForeign(target, attacker);
+            if (IsOver || !target.IsAlive) return null;
+
+            var result = _damage.Calculate(request);
+            if (result.IsMiss)
+            {
+                Record(EventType.Miss, attacker.UnitId, target.UnitId, request.SourceRef, result);
+                return result;
+            }
 
             _damageDepth++;
-            target.CurrentHp = Math.Max(0, target.CurrentHp - amount);
-            Record(EventType.Damaged, actor?.UnitId, target.UnitId, sourceRef, new DamagedPayload(amount, target.CurrentHp));
+            target.Shield -= result.ShieldAbsorbed;
+            if (result.ShieldAbsorbed > 0 && target.Shield == 0)
+            {
+                Record(EventType.ShieldBroken, attacker.UnitId, target.UnitId, request.SourceRef);
+            }
+
+            target.CurrentHp = result.TargetHpAfter;
+            Record(EventType.Damaged, attacker.UnitId, target.UnitId, request.SourceRef, result);
 
             if (target.CurrentHp == 0)
             {
                 target.IsAlive = false;
-                Record(EventType.UnitDied, actor?.UnitId, target.UnitId, sourceRef);
+                Record(EventType.UnitDied, attacker.UnitId, target.UnitId, request.SourceRef);
                 if (target.UnitId == State.Focus.UnitId) ChangeFocus(DefaultTargetId(), FocusSource.Default);
-                Fire(TriggerType.UnitDied, target, actor);
+                Fire(TriggerType.UnitDied, target, attacker);
             }
+            else Fire(TriggerType.HitTaken, target, attacker);
 
             _damageDepth--;
 
-            if (IsOver) return;
+            if (IsOver) return result;
 
             // 패배는 HP 가 바뀔 때마다, 승리는 가장 바깥 변경이 끝나고 행동 밖일 때 본다.
             if (!Player.IsAlive) End(Result.Lose, EndReason.PlayerDied);
             else if (_damageDepth == 0 && !_inAction) CheckVictory();
+            return result;
         }
 
         /// <summary>
@@ -570,7 +593,10 @@ namespace DungeonGO2.Battle
             Record(EventType.BattleEnded, null, null, null, new BattleEndedPayload(result, reason, State.Round));
         }
 
-        /// <summary>결과가 정해지면 BattleEnd 가 아닌 시점의 남은 콜백은 부르지 않는다.</summary>
+        /// <summary>
+        /// 결과가 정해지면 BattleEnd 가 아닌 시점의 남은 콜백은 부르지 않는다.
+        /// 피격 시는 살아 있는 유닛의 일이라, 앞의 콜백이 그 유닛을 죽이면 남은 콜백도 부르지 않는다.
+        /// </summary>
         private void Fire(TriggerType trigger, BattleUnit unit = null, BattleUnit source = null)
         {
             if (!_subscribers.TryGetValue(trigger, out var list)) return;
@@ -578,6 +604,7 @@ namespace DungeonGO2.Battle
             foreach (var callback in list)
             {
                 if (_broken || (IsOver && trigger != TriggerType.BattleEnd)) break;
+                if (trigger == TriggerType.HitTaken && !unit.IsAlive) break;
                 try
                 {
                     callback(trigger, unit, source);

@@ -16,6 +16,8 @@ namespace DungeonGO2.Battle
             StartStats = new StatSheet(setup.BaseStats, setup.Modifiers, limits);
             CurrentStats = StartStats;
             CurrentHp = MaxHp;
+            InitialShield = setup.InitialShield;
+            Shield = InitialShield;
             InitialEnergy = setup.InitialEnergy.HasValue ? Math.Min(setup.InitialEnergy.Value, MaxEnergy) : (int?)null;
             Energy = InitialEnergy;
             Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillInstanceId + i, unitId, def)).ToReadOnlyView();
@@ -39,6 +41,9 @@ namespace DungeonGO2.Battle
         public int MaxHp => Stats[StatType.Hp].Whole;
         public int MaxEnergy => Stats[StatType.EnergyMax].Whole;
         public int CurrentHp { get; internal set; }
+        /// <summary>전투를 시작할 때의 쉴드.</summary>
+        public int InitialShield { get; }
+        /// <summary>피해를 HP 보다 먼저 받는다.</summary>
         public int Shield { get; internal set; }
         /// <summary>전투를 시작할 때의 에너지. 에너지가 없는 유닛은 null 이다.</summary>
         public int? InitialEnergy { get; }
