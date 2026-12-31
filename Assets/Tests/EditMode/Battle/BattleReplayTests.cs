@@ -185,14 +185,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 new[]
                 {
                     "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "Damaged 0 1",
-                    "TurnStarted 1 -", "ActionChosen 1 -", "Damaged 1 0",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1",
+                    "TurnStarted 1 -", "ActionChosen 1 -", "TargetsResolved 1 -", "Damaged 1 0",
                     "TurnStarted 2 -",
                     "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "Damaged 0 1", "UnitDied 0 1",
-                    "TurnStarted 2 -", "ActionChosen 2 -", "Damaged 2 0",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1", "UnitDied 0 1",
+                    "TurnStarted 2 -", "ActionChosen 2 -", "TargetsResolved 2 -", "Damaged 2 0",
                     "RoundStarted - -",
-                    "TurnStarted 0 -", "ActionChosen 0 -", "Damaged 0 2", "UnitDied 0 2",
+                    "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 2", "UnitDied 0 2",
                     "BattleEnded - -"
                 },
                 events.Select(e => e.Type + " " + (e.ActorId?.ToString() ?? "-") + " " + (e.TargetId?.ToString() ?? "-")));

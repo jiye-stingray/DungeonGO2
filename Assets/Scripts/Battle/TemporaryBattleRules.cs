@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace DungeonGO2.Battle
 {
-    /// <summary>03·05·06·07 기획이 채우기 전까지 쓰는 규칙.</summary>
+    /// <summary>05·06·07 기획이 채우기 전까지 쓰는 규칙.</summary>
     public sealed class TemporaryBattleRules : IBattleRules
     {
         private readonly int _spread;
@@ -27,21 +26,15 @@ namespace DungeonGO2.Battle
             return false;
         }
 
-        public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, SkillInstance skill)
-        {
-            var targetType = skill?.Def.TargetType ?? TargetType.SingleEnemy;
-            if (targetType == TargetType.Self) return new[] { actor };
+        public IReadOnlyList<BattleUnit> FilterTargets(BattleSimulation battle, BattleUnit actor,
+            IReadOnlyList<BattleUnit> candidates) => candidates;
 
-            var opponents = battle.State.Units.Where(unit => unit.Side != actor.Side && unit.IsAlive).OrderBy(unit => unit.SlotIndex);
-            return targetType == TargetType.AllEnemies ? opponents.ToArray() : opponents.Take(1).ToArray();
-        }
-
-        public void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, IReadOnlyList<BattleUnit> targets)
+        public void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, TargetSelection targets)
         {
             if (skill?.Def.Effect == EffectType.Heal) return;
 
             var coefPercent = skill?.Def.CoefPercent ?? 100;
-            foreach (var target in targets)
+            foreach (var target in targets.NextHit())
             {
                 if (battle.State.Result != Result.None || !target.IsAlive) continue;
 

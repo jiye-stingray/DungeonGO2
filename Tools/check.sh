@@ -153,6 +153,8 @@ fails_battle unitType "[$(enemy 0 Normal,Elite)]"
 fails_skill id 'a b' 1 SingleEnemy Damage 100
 fails_skill targetType s 1 Self Damage 100
 fails_skill targetType s 1 SingleEnemy Heal 100
+fails_skill targetType s 1 Attacker Damage 100
+fails_skill targetType s 1 Attacker Heal 100
 
 fails_skill id 'a\u0000b' 1 SingleEnemy Damage 100
 

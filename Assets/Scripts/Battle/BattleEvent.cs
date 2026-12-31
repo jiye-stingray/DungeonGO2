@@ -51,6 +51,29 @@ namespace DungeonGO2.Battle
         public Chooser? ChosenBy { get; }
     }
 
+    public sealed class TargetsResolvedPayload
+    {
+        internal TargetsResolvedPayload(TargetType targetType, IReadOnlyList<int> requestedIds, IReadOnlyList<int> resolvedIds,
+            bool fallbackApplied, bool filterApplied)
+        {
+            TargetType = targetType;
+            RequestedIds = requestedIds;
+            ResolvedIds = resolvedIds;
+            FallbackApplied = fallbackApplied;
+            FilterApplied = filterApplied;
+        }
+
+        public TargetType TargetType { get; }
+        /// <summary>타겟 지정 단계의 대상.</summary>
+        public IReadOnlyList<int> RequestedIds { get; }
+        /// <summary>판정 직전의 대상.</summary>
+        public IReadOnlyList<int> ResolvedIds { get; }
+        /// <summary>죽은 단일 대상을 다른 적으로 바꿨는가.</summary>
+        public bool FallbackApplied { get; }
+        /// <summary>필터 때문에 대상이 달라졌는가.</summary>
+        public bool FilterApplied { get; }
+    }
+
     public sealed class DamagedPayload
     {
         internal DamagedPayload(int amount, int hp)

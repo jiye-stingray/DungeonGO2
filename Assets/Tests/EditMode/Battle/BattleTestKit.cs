@@ -19,7 +19,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         public Func<BattleUnit, bool> CanActOverride;
-        public Action<BattleSimulation, BattleUnit> OnSelectTargets;
+        public Action<BattleSimulation, BattleUnit> OnFilterTargets;
+        /// <summary>주면 후보 대신 이 결과를 돌려준다.</summary>
+        public Func<IReadOnlyList<BattleUnit>, IReadOnlyList<BattleUnit>> Filter;
+        /// <summary>판정 한 번이 임시 판정을 부르는 횟수.</summary>
+        public int Hits = 1;
         public Action<BattleSimulation, BattleUnit> AfterResolve;
         /// <summary>주면 패턴이 있다고 답한다. 돌려준 null 은 일반 공격이다.</summary>
         public Func<BattleUnit, SkillInstance> Pattern;
@@ -39,17 +43,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return Pattern != null;
         }
 
-        public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, SkillInstance skill)
+        public IReadOnlyList<BattleUnit> FilterTargets(BattleSimulation battle, BattleUnit actor,
+            IReadOnlyList<BattleUnit> candidates)
         {
-            _log.Add("SelectTargets " + actor.UnitId);
-            OnSelectTargets?.Invoke(battle, actor);
-            return _base.SelectTargets(battle, actor, skill);
+            _log.Add("FilterTargets " + actor.UnitId);
+            OnFilterTargets?.Invoke(battle, actor);
+            return Filter != null ? Filter(candidates) : _base.FilterTargets(battle, actor, candidates);
         }
 
-        public void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, IReadOnlyList<BattleUnit> targets)
+        public void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, TargetSelection targets)
         {
             _log.Add("Resolve " + actor.UnitId);
-            if (!Miss) _base.ResolveAction(battle, actor, skill, targets);
+            for (var hit = 0; hit < Hits && !Miss; hit++) _base.ResolveAction(battle, actor, skill, targets);
             AfterResolve?.Invoke(battle, actor);
         }
     }
@@ -116,6 +121,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public ActionChosenPayload[] PlayerChoices() => Choices(0);
 
         public int PlayerChoices(Chooser chooser) => PlayerChoices().Count(choice => choice.ChosenBy == chooser);
+
+        /// <summary>남은 TargetsResolved 를 순서대로.</summary>
+        public TargetsResolvedPayload[] Resolved()
+        {
+            return Battle.State.Events.Select(e => e.Payload).OfType<TargetsResolvedPayload>().ToArray();
+        }
 
         /// <summary>energy 를 주지 않으면 상한과 충전이 0 이라 에너지가 바뀌지 않는다.</summary>
         public static UnitSetup Player(int hp = 1000, int atk = 1, int spd = 10, EnergyConfig energy = null, params SkillDef[] skills)
@@ -231,6 +242,24 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return kit;
         }
 
+        /// <summary>전투의 지금 모습. 두 번 찍어 바뀐 것이 없는지 본다.</summary>
+        public string Snapshot()
+        {
+            var state = Battle.State;
+            var units = state.Units.Select(unit => unit.CurrentHp + ":" + unit.Energy + ":" + unit.IsAlive);
+            return string.Join(" ", units) + " queue=" + string.Join(",", state.TurnQueue) + " index=" + state.TurnIndex +
+                " round=" + state.Round + " phase=" + state.Phase + " auto=" + state.AutoBattle + " speed=" + state.Speed +
+                " calls=" + Log.Count + "\n" + BattleLogText.Write(state);
+        }
+
+        /// <summary>예외를 던지고 전투는 그대로여야 한다.</summary>
+        public static void AssertRejected<T>(BattleTestKit kit, Action call) where T : Exception
+        {
+            var before = kit.Snapshot();
+            Assert.Throws<T>(() => call());
+            Assert.AreEqual(before, kit.Snapshot());
+        }
+
         /// <summary>전투를 만들 수 없고 오류가 field 를 가리킨다.</summary>
         public static void AssertRejected(BattleSetup setup, string field)
         {
@@ -243,7 +272,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             return new[]
             {
-                "TurnStart " + id, "CanAct " + id, "SelectTargets " + id, "BeforeAction " + id,
+                "TurnStart " + id, "CanAct " + id, "FilterTargets " + id, "BeforeAction " + id,
                 "Resolve " + id, "AfterAction " + id, "TurnEnd " + id
             };
         }

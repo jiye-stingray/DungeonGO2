@@ -63,7 +63,7 @@ namespace DungeonGO2.Battle
         private BattleUnit Player => State.UnitList[0];
 
         /// <summary>결과가 정해졌거나 예외로 멈췄다. 어느 쪽이든 더 나아가지 않는다.</summary>
-        private bool IsOver => _broken || State.Result != Result.None;
+        internal bool IsOver => _broken || State.Result != Result.None;
 
         /// <summary>첫 Step 전에만 등록한다. 콜백은 시점, 유닛, 원인 유닛을 받는다.</summary>
         public void Subscribe(TriggerType trigger, Action<TriggerType, BattleUnit, BattleUnit> callback)
@@ -129,8 +129,8 @@ namespace DungeonGO2.Battle
 
         public bool SetAutoBattle(bool autoBattle)
         {
-            ThrowIfSelecting();
             if (IsOver) return false;
+            ThrowIfSelecting();
 
             State.AutoBattle = autoBattle;
             return true;
@@ -138,8 +138,9 @@ namespace DungeonGO2.Battle
 
         public bool SetSpeed(int speed)
         {
+            if (IsOver) return false;
             ThrowIfSelecting();
-            if (IsOver || Array.IndexOf(_speedOptions, speed) < 0) return false;
+            if (Array.IndexOf(_speedOptions, speed) < 0) return false;
 
             State.Speed = speed;
             return true;
@@ -151,6 +152,84 @@ namespace DungeonGO2.Battle
             if (!_inStep) throw new InvalidOperationException("Roll is allowed only from a trigger or a rule");
             ThrowIfBroken();
             return _random.Range(min, max);
+        }
+
+        /// <summary>
+        /// 효과가 대상을 묻는다. 트리거와 규칙 안에서만 부른다. 바로 확정해 TargetsResolved 를 남긴다.
+        /// attacker 는 Attacker 타입에만 준다. 끝난 전투에는 빈 대상을 주고 이벤트가 없다.
+        /// </summary>
+        public TargetSelection SelectTargets(BattleUnit owner, TargetType type, BattleUnit attacker = null, SourceRef? sourceRef = null)
+        {
+            ThrowIfCannotTarget(nameof(SelectTargets));
+            if (!Enum.IsDefined(typeof(TargetType), type)) throw new ArgumentException("type is unknown");
+            if ((type == TargetType.Attacker) != (attacker != null))
+            {
+                throw new ArgumentException("attacker is required for Attacker and not allowed otherwise");
+            }
+
+            ThrowIfForeign(owner, attacker);
+
+            var targets = new TargetSelection(this, owner, type, attacker);
+            if (IsOver) return targets;
+
+            targets.Choose();
+            Confirm(targets, sourceRef);
+            return targets;
+        }
+
+        /// <summary>대상을 묻는 일은 트리거와 규칙 안에서만, 고르는 중이 아닐 때만 된다.</summary>
+        internal void ThrowIfCannotTarget(string name)
+        {
+            if (!_inStep) throw new InvalidOperationException(name + " is allowed only from a trigger or a rule");
+            ThrowIfBroken();
+            ThrowIfSelecting();
+        }
+
+        /// <summary>살아 있는 상대를 슬롯 순으로 모은 living 과, 그중 필터를 거친 candidates.</summary>
+        internal void Candidates(BattleUnit actor, out IReadOnlyList<BattleUnit> living, out IReadOnlyList<BattleUnit> candidates)
+        {
+            var opponents = State.UnitList.Where(unit => unit.Side != actor.Side && unit.IsAlive).ToList().AsReadOnly();
+            living = opponents;
+            candidates = opponents;
+            if (opponents.Count == 0) return;
+
+            var kept = Ask(() =>
+            {
+                var filtered = _rules.FilterTargets(this, actor, opponents)?.ToList();
+                if (filtered == null || filtered.Any(unit => !opponents.Contains(unit)))
+                {
+                    throw new ArgumentException("FilterTargets must return units from the candidates");
+                }
+
+                return opponents.Where(filtered.Contains).ToList();
+            });
+            if (kept.Count > 0) candidates = kept;
+        }
+
+        /// <summary>고르기만 하는 규칙을 부른다. 그동안 전투를 바꿀 수 없고, 예외가 나면 전투가 멈춘다.</summary>
+        private T Ask<T>(Func<T> rule)
+        {
+            _selecting = true;
+            try
+            {
+                return rule();
+            }
+            catch
+            {
+                // 부른 콜백이 예외를 삼켜도 전투는 멈춘다.
+                _broken = true;
+                throw;
+            }
+            finally
+            {
+                _selecting = false;
+            }
+        }
+
+        private void Confirm(TargetSelection targets, SourceRef? sourceRef = null)
+        {
+            var payload = targets.Confirm();
+            Record(EventType.TargetsResolved, targets.Owner.UnitId, null, sourceRef, payload);
         }
 
         /// <summary>HP 를 바꾸는 단 하나의 창구. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
@@ -319,7 +398,6 @@ namespace DungeonGO2.Battle
 
         private void Act(BattleUnit unit)
         {
-            _selecting = true;
             var skill = Choose(unit, out var chosenBy);
             var action = skill == null ? ActionType.BasicAttack : ActionType.Skill;
 
@@ -327,10 +405,8 @@ namespace DungeonGO2.Battle
             if (skill != null) unit.Energy -= skill.Def.Cost;
 
             State.Phase = Phase.Targeting;
-            var targets = _rules.SelectTargets(this, unit, skill);
-            _selecting = false;
-
-            var targetIds = targets.Select(target => target.UnitId).ToList().AsReadOnly();
+            var targets = new TargetSelection(this, unit, skill?.Def.TargetType ?? TargetType.SingleEnemy, null);
+            var targetIds = targets.Choose();
             Record(EventType.ActionChosen, unit.UnitId, null, null,
                 new ActionChosenPayload(action, skill?.InstanceId, targetIds, energyBefore, unit.Energy, chosenBy));
 
@@ -339,6 +415,7 @@ namespace DungeonGO2.Battle
             if (!IsOver && unit.IsAlive)
             {
                 State.Phase = Phase.Resolve;
+                Confirm(targets);
                 _rules.ResolveAction(this, unit, skill, targets);
             }
 
@@ -368,7 +445,8 @@ namespace DungeonGO2.Battle
                 return null;
             }
 
-            if (unit != Player && _rules.TryGetPattern(this, unit, out var pattern))
+            SkillInstance pattern = null;
+            if (unit != Player && Ask(() => _rules.TryGetPattern(this, unit, out pattern)))
             {
                 if (pattern != null && !unit.Skills.Contains(pattern))
                 {

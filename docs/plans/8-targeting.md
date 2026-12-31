@@ -107,7 +107,7 @@ flowchart LR
 | Self, Attacker | 죽었으면 없음 | 확정한 대상 | 살아 있으면 같은 대상 |
 
 약속
-- `NextHit()` 이 주는 목록에는 부른 순간 살아 있는 유닛만 있다. 전투가 끝났으면 빈 목록이고 난수를 쓰지 않는다. 트리거와 규칙 안에서만 부른다(밖이면 `InvalidOperationException`). 목록을 받은 뒤에 죽은 유닛은 때리는 쪽이 건너뛴다.
+- `NextHit()` 이 주는 목록에는 부른 순간 살아 있는 유닛만 있다. 전투가 끝났으면 빈 목록이고 난수를 쓰지 않는다. 트리거와 규칙 안에서만 부른다(밖이거나 `FilterTargets` 안이면 `InvalidOperationException`). 목록을 받은 뒤에 죽은 유닛은 때리는 쪽이 건너뛴다.
 - 뽑을 후보가 없으면 난수를 쓰지 않는다.
 - `FilterTargets` 는 고르기만 한다. 그 안에서 전투를 바꾸면(`ApplyDamage`, `ChangeEnergy`, `SetAutoBattle`, `SetSpeed`) `InvalidOperationException` 이다. 결과가 null 이거나 후보에 없는 유닛이 있으면 `ArgumentException`. 순서와 겹침은 무시하고 후보의 슬롯 순을 쓴다. Self 와 Attacker 에는 부르지 않는다.
 - `SelectTargets` 는 트리거와 규칙 안에서만 부른다. 바로 확정해 `TargetsResolved`(행위자는 소유자, 발동 주체는 `sourceRef`)를 남긴다. 끝난 전투면 빈 대상을 주고 이벤트가 없다. `Attacker` 에는 `attacker` 가 꼭 있어야 하고 다른 타입에는 주지 않는다. 어긋나거나 다른 전투의 유닛이면 `ArgumentException`.
@@ -209,7 +209,7 @@ flowchart LR
 
   - 무작위 두 줄은 뒤이은 난수도 비교한다(차례로 12개, 6개를 쓴 뒤의 값).
   - AllEnemies 의 1 이 맞아 죽을 때 `UnitDied` 콜백이 2 를 죽임 → 같은 히트에서 2 는 맞지 않고 피해 난수도 쓰지 않으며 3 이 맞는다.
-  - `NextHit()` 사이에 전투가 끝남(반사로 플레이어 사망) → 빈 목록. `Step()` 밖에서 부름 → `InvalidOperationException` 이고 다음 결과가 그대로다(난수를 쓰지 않음).
+  - `NextHit()` 사이에 전투가 끝남(반사로 플레이어 사망) → 빈 목록. `Step()` 밖이나 필터 안에서 부름 → `InvalidOperationException` 이고 다음 결과가 그대로다(난수를 쓰지 않음).
 - **AC-6 필터. (5-1, 5-2)**
   - 후보로 넘어오는 것이 생존 상대뿐이고 슬롯 순이다. 1 이 죽은 뒤에는 2,3.
   - "3 만" 필터 → SingleEnemy 1 → 3, AllEnemies → 3, LowestHpEnemy(300, 200, 250) → 3, RandomEnemy → 3. 모두 `filter` 참. 결과가 필터 없이도 같은 경우(SingleEnemy 에 "1,3 만") → 거짓. RandomEnemy 는 후보가 줄면 참.
@@ -234,7 +234,7 @@ flowchart LR
   - 능동 스킬에 `Attacker`(피해, 회복 모두), 피해에 `Self`, 회복에 적 대상 타입 → `ArgumentException`, 메시지에 `targetType`. CLI 의 JSON 으로도 종료 코드 1, 표준 출력 없음, 표준 오류 한 줄.
   - `--actions` 의 `basic@`, `basic@x`, `basic@-1`, `basic@+1`, `basic@0`(자기 자신), `basic@9`(없음), `basic@3@9`, `basic@3@`, 앞에서 죽은 적, `@1`(행동 없음) → 위와 같고 오류에 `--actions` 와 몇 번째 행동인지. 스킬 id 에 `@` 가 있음 → `--actions cannot name the skill`.
 - **AC-10 02 에서 남은 경고.**
-  - `TryGetPattern` 이나 `FilterTargets` 에서 예외가 난 전투 → `SetAutoBattle`, `SetSpeed` 가 `false` 이고 값 그대로. 고르는 중에 부르면 여전히 `InvalidOperationException`.
+  - `TryGetPattern` 이나 `FilterTargets` 에서 예외가 난 전투 → `SetAutoBattle`, `SetSpeed` 가 `false` 이고 값 그대로. 효과의 `SelectTargets` 에서 난 예외를 콜백이 삼켜도 전투는 멈춘다. 고르는 중에 부르면 여전히 `InvalidOperationException`.
   - 두 판의 플레이어 비교: 한쪽 JSON 의 들여쓰기만 바꿈 → 통과. 플레이어 값이 하나 다름 → 실패. 비교할 것을 찾지 못함 → 실패.
 - **AC-11 빌드와 테스트.** `Tools/check.sh`, PR 의 `Battle .NET Tests` 와 `Unity Tests` 통과. .NET 과 유니티의 전투 테스트 이름과 결과가 같다(코디네이터가 머지 전에 trx 와 유니티 결과 XML 을 비교해 남긴다). 규칙 어셈블리의 엔진 비참조 검사가 새 파일까지 본다.
 

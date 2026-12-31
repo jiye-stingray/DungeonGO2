@@ -12,10 +12,13 @@ namespace DungeonGO2.Battle
         /// </summary>
         bool TryGetPattern(BattleSimulation battle, BattleUnit unit, out SkillInstance skill);
 
-        /// <summary>대상을 고르기만 한다. skill 이 null 이면 일반 공격이다.</summary>
-        IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, SkillInstance skill);
+        /// <summary>
+        /// 살아 있는 상대(슬롯 순) 중 대상이 될 수 있는 유닛을 고르기만 한다. 돌려준 순서와 겹침은 무시하고,
+        /// 비어 있으면 후보를 그대로 쓴다.
+        /// </summary>
+        IReadOnlyList<BattleUnit> FilterTargets(BattleSimulation battle, BattleUnit actor, IReadOnlyList<BattleUnit> candidates);
 
-        /// <summary>판정·피격 단계 전체.</summary>
-        void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, IReadOnlyList<BattleUnit> targets);
+        /// <summary>판정·피격 단계 전체. 히트마다 targets.NextHit() 을 한 번 부른다.</summary>
+        void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, TargetSelection targets);
     }
 }
