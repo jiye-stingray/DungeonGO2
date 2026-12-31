@@ -49,5 +49,8 @@ namespace DungeonGO2.Battle
 
     public enum SourceKind { Unit, Companion, Equipment }
 
+    /// <summary>이벤트를 낸 발동의 종류. Status 는 상태 하나의 틱이나 만료, Trigger 는 Subscribe 로 등록한 콜백 한 번이다.</summary>
+    public enum ActivationKind { Action, Passive, Status, Trigger }
+
     public enum StepResult { Advanced, WaitingForInput, Ended }
 }

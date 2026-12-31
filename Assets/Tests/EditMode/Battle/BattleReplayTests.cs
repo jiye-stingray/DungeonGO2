@@ -264,7 +264,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             AssertLogRebuildsHpAndShield(kit);
         }
 
-        private static IEnumerable<TestCaseData> DataBattles()
+        /// <summary>데이터 파일의 모든 판과 시드. 판 파일을 더하면 여기에 적는다.</summary>
+        internal static IEnumerable<TestCaseData> DataBattles()
         {
             foreach (var name in new[] { "sample", "boss", "target", "stat", "damage", "skill", "status" })
             {
