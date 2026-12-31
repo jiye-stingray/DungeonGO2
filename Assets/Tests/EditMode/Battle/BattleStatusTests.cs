@@ -91,6 +91,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("statModifier is null", () => new StatModEffect(null));
             yield return Wrong("durationTurns must be 1 or more", () => new StatModEffect(atk, durationTurns: 0));
             yield return Wrong("durationTurns must be 1 or more", () => new ShieldEffect(100, durationTurns: 0));
+            yield return Wrong("status_stat_mod is made only by its own effect", () => new ApplyStatusEffect(new StatModEffect(atk).Grant.Status));
+            yield return Wrong("status_shield is made only by its own effect", () => new ApplyStatusEffect(Use(Setup(Hero(Active(1, TargetType.Self, "guard", new ShieldEffect(50, durationTurns: 9))), Enemy(0)), 0).Unit(0).Statuses.Single().Def));
             yield return Wrong("stacks of status_poison must be between 1 and 5", () => new ApplyStatusEffect(Poison, stacks: 6));
         }
 

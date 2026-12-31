@@ -118,6 +118,7 @@ namespace DungeonGO2.Battle
             MaxStacks = maxStacks;
             StatModifier = statModifier;
             Dispellable = true;
+            IsBuiltIn = true;
         }
 
         public string Id { get; }
@@ -136,6 +137,8 @@ namespace DungeonGO2.Battle
         public StatChange StatModifier { get; }
         public bool Dispellable { get; }
         public string IconKey { get; }
+        /// <summary>쉴드와 StatMod 효과가 직접 만드는 상태다. ApplyStatus 로는 붙일 수 없다.</summary>
+        internal bool IsBuiltIn { get; }
 
         /// <summary>스킬의 StatMod 효과가 붙이는 상태. 줄이는 보정이 디버프이고, 받는 피해만 늘리는 쪽이 디버프다.</summary>
         internal static StatusDef ForStatMod(StatChange change, int maxStacks)

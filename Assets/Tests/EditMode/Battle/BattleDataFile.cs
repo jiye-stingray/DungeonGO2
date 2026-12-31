@@ -110,9 +110,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static StatusDef ToStatus(XElement status)
         {
             return new StatusDef(Text(status, "id"), Named<StatusCategory>(status, "category"), Text(status, "isDebuff") == "true", Named<RefreshMode>(status, "refreshMode"),
-                Whole(status, "maxStacks"), OptionalWhole(status, "defaultDurationTurns"), OptionalNumber(status, "tickCoefPercent"),
+                OptionalWhole(status, "maxStacks"), OptionalWhole(status, "defaultDurationTurns"), OptionalNumber(status, "tickCoefPercent"),
                 Has(status, "controlType") ? Named<ControlType>(status, "controlType") : (ControlType?)null,
-                Has(status, "statModifier") ? ToChange(status.Element("statModifier")) : null, Text(status, "dispellable") == "true", Text(status, "name"), Text(status, "iconKey"));
+                Has(status, "statModifier") ? ToChange(status.Element("statModifier")) : null,
+                Has(status, "dispellable") ? Text(status, "dispellable") == "true" : (bool?)null, Text(status, "name"), Has(status, "iconKey") ? Text(status, "iconKey") : null);
         }
 
         private static StatChange ToChange(XElement modifier)

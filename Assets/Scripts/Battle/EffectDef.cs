@@ -100,6 +100,7 @@ namespace DungeonGO2.Battle
             : base(targetType)
         {
             if (status == null) throw new ArgumentException("status is null");
+            if (status.IsBuiltIn) throw new ArgumentException(status.Id + " is made only by its own effect");
             Chance = chance ?? 100;
             Grant = new StatusGrant(status, stacks ?? 1, durationTurns ?? status.DefaultDurationTurns);
             SkillDef.CheckChance(Chance);
