@@ -79,8 +79,10 @@ namespace DungeonGO2.Battle.Playback
             private int? _strikeActor;
             /// <summary>유닛마다 마지막으로 상대를 고른 대상. 효과마다 새로 고르면 바뀐다.</summary>
             private readonly Dictionary<int, Selection> _latest = new Dictionary<int, Selection>();
-            /// <summary>유닛마다 이번 행동이 고른 대상. 대상을 따로 고르지 않는 효과가 쓴다.</summary>
+            /// <summary>유닛마다 이번 행동이 고른 대상. ActionChosen 바로 뒤의 TargetsResolved 다. 대상을 따로 고르지 않는 효과가 쓴다.</summary>
             private readonly Dictionary<int, Selection> _action = new Dictionary<int, Selection>();
+            /// <summary>행동을 골랐고 그 대상의 TargetsResolved 를 아직 받지 않은 유닛과 고른 대상. 그사이 패시브가 고른 것과 가린다.</summary>
+            private readonly Dictionary<int, IReadOnlyList<int>> _choosing = new Dictionary<int, IReadOnlyList<int>>();
             /// <summary>모으는 피격이 맞히는 대상과 마지막으로 맞힌 슬롯.</summary>
             private Selection _strikeSelection;
             private int _lastSlot;
@@ -152,9 +154,9 @@ namespace DungeonGO2.Battle.Playback
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
                         break;
                     case EventType.ActionChosen:
-                        var chosen = ((ActionChosenPayload)e.Payload).TargetIds;
                         _latest.Remove(e.ActorId.Value);
-                        _action[e.ActorId.Value] = new Selection(chosen, false);
+                        _action.Remove(e.ActorId.Value);
+                        _choosing[e.ActorId.Value] = ((ActionChosenPayload)e.Payload).TargetIds;
                         break;
                     case EventType.PassiveTriggered:
                     case EventType.EnergyChanged:
@@ -228,10 +230,17 @@ namespace DungeonGO2.Battle.Playback
 
                 var payload = (TargetsResolvedPayload)e.Payload;
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
+                var repicks = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
+                var selection = new Selection(opponents, repicks);
+                if (_choosing.TryGetValue(actor.UnitId, out var chosen) && chosen.SequenceEqual(payload.ResolvedIds))
+                {
+                    _choosing.Remove(actor.UnitId);
+                    _action[actor.UnitId] = selection;
+                }
+
                 if (opponents.Length == 0) return;
 
-                var repicks = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
-                _latest[actor.UnitId] = new Selection(opponents, repicks);
+                _latest[actor.UnitId] = selection;
 
                 var lunge = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
                 if (_strike.Count > 0 && _strikeActor != actor.UnitId) _pendingLunge = lunge;
@@ -278,36 +287,42 @@ namespace DungeonGO2.Battle.Playback
             }
 
             /// <summary>
-            /// 이 피격이 어느 대상에서 나왔나. 마지막으로 고른 대상에 있고 아직 안 맞았으면 그 대상이다.
-            /// 한 번에 여럿을 치는 대상을 다 맞혔으면 같은 효과의 다음 히트다.
-            /// 그 밖에는 이번 행동이 고른 대상(대상을 따로 고르지 않는 효과)이고, 거기에도 없으면 혼자 맞는다.
-            /// 무작위·최저 HP 로 고른 뒤의 다른 피격은 히트마다 다시 고른 것으로 보고 혼자 맞는다.
-            /// 이벤트에 효과의 경계가 없어서, 그 뒤에 대상을 따로 고르지 않는 전체 효과가 와도 하나씩 보인다.
+            /// 이 피격이 어느 대상에서 나왔나. 차례로 본다.
+            /// 1. 마지막으로 고른 대상에 있고 아직 안 맞았으면 그 대상이다.
+            /// 2. 마지막으로 고른 대상이 히트마다 다시 고르면(무작위, 최저 HP) 혼자 맞는다.
+            /// 3. 행동이 고른 대상이 따로 있으면 대상을 따로 고르지 않는 효과로 보고 그 대상을 쓴다. 그 대상이 다시 고르면 혼자 맞는다.
+            /// 4. 마지막으로 고른 대상이 여럿을 함께 치면 같은 효과의 다음 히트다.
+            /// 그 밖에는 혼자 맞는다. 이벤트에 효과의 경계가 없어서 2 는 다시 고르는 효과 뒤에 온 전체 효과도 하나씩 보인다.
             /// </summary>
             private Selection SelectionOf(int? actorId, int targetId)
             {
-                if (!actorId.HasValue) return new Selection(new[] { targetId }, false);
+                if (!actorId.HasValue) return Alone(targetId);
 
-                if (_latest.TryGetValue(actorId.Value, out var latest))
+                _latest.TryGetValue(actorId.Value, out var latest);
+                _action.TryGetValue(actorId.Value, out var action);
+                if (latest != null && latest.Ids.Contains(targetId) && !latest.Hit.Contains(targetId)) return latest;
+                if (latest != null && latest.Repicks) return Alone(targetId);
+
+                if (action != null && action != latest && (action.Repicks || action.Ids.Contains(targetId)))
                 {
-                    if (latest.Ids.Contains(targetId) && !latest.Hit.Contains(targetId)) return latest;
-                    if (latest.Ids.Contains(targetId) && latest.HitsTogether)
+                    if (action.Repicks) return Alone(targetId);
+                    if (action.HitsTogether)
                     {
-                        latest.Hit.Clear();
-                        return latest;
+                        _latest[actorId.Value] = action;
+                        return action.Hit.Contains(targetId) ? Restart(action) : action;
                     }
-
-                    if (latest.Repicks) return new Selection(new[] { targetId }, false);
                 }
 
-                if (_action.TryGetValue(actorId.Value, out var action) && action.HitsTogether && action.Ids.Contains(targetId))
-                {
-                    if (action.Hit.Contains(targetId)) action.Hit.Clear();
-                    _latest[actorId.Value] = action;
-                    return action;
-                }
+                if (latest != null && latest.HitsTogether && latest.Ids.Contains(targetId)) return Restart(latest);
+                return Alone(targetId);
+            }
 
-                return new Selection(new[] { targetId }, false);
+            private static Selection Alone(int targetId) => new Selection(new[] { targetId }, false);
+
+            private static Selection Restart(Selection selection)
+            {
+                selection.Hit.Clear();
+                return selection;
             }
 
             /// <summary>고른 대상. Hit 은 이 대상에서 이미 맞은 유닛이다.</summary>

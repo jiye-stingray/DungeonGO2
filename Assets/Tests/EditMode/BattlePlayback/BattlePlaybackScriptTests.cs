@@ -480,6 +480,20 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void RandomHits_AfterASweep_AreShownOneByOne()
+        {
+            var skill = Active(1, TargetType.RandomEnemy, "sweep_then_flurry",
+                new DamageEffect(10, targetType: TargetType.AllEnemies),
+                new DamageEffect(20, hits: 6));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var hits = HitGroups(script).Take(7).ToArray();
+
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[0], "전체 효과는 함께 맞는다");
+            Assert.IsTrue(hits.Skip(1).All(ids => ids.Length == 1), "스킬이 무작위로 고르는 연타는 차례로 맞는다");
+        }
+
+        [Test]
         public void MultiHitAllEnemies_ShowsEachHitTogether()
         {
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies, hits: 2)), Enemy(0), Enemy(1), Enemy(2));

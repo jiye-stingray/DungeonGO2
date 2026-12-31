@@ -94,7 +94,7 @@ namespace DungeonGO2.Battle.View
                 }
             }
 
-            _renderer.sprite = frames.Length == 0 ? null : frames[(int)(positionMs / 1000.0 * _settings.frameFps) % frames.Length];
+            _renderer.sprite = frames.Length == 0 ? null : frames[(int)(System.Math.Max(0, positionMs) / 1000.0 * System.Math.Max(0, _settings.frameFps)) % frames.Length];
             _renderer.enabled = visible;
             _renderer.sortingOrder = 1000 - _home.y;
             transform.localPosition = PixelSnap.ToWorld(_home + offset);
