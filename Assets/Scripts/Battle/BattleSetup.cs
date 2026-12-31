@@ -17,6 +17,8 @@ namespace DungeonGO2.Battle
         public int? InitialEnergy { get; set; }
         /// <summary>얻은 순서. 펫이 주는 스킬은 여기 적지 않는다.</summary>
         public List<SkillSetup> Skills { get; set; } = new List<SkillSetup>();
+        /// <summary>붙지 않는 상태의 종류. Dot, Control, StatMod 만 적는다.</summary>
+        public List<StatusCategory> ImmuneCategories { get; set; } = new List<StatusCategory>();
     }
 
     public sealed class CompanionSetup
@@ -85,6 +87,13 @@ namespace DungeonGO2.Battle
                 throw new ArgumentException("modifier source cannot be Buff before the battle");
             }
 
+            if (unit.ImmuneCategories == null) throw new ArgumentException("immuneCategories is null");
+            if (unit.ImmuneCategories.Any(category => category < StatusCategory.Dot || category > StatusCategory.StatMod))
+            {
+                throw new ArgumentException("immuneCategories can only have Dot, Control and StatMod");
+            }
+
+            if (unit.ImmuneCategories.Distinct().Count() != unit.ImmuneCategories.Count) throw new ArgumentException("immuneCategories has a duplicate");
             if (unit.SlotIndex < 0) throw new ArgumentException("slotIndex is negative");
 
             if (unit.Skills == null || unit.Skills.Contains(null)) throw new ArgumentException("skills has a null value");

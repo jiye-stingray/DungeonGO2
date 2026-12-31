@@ -36,7 +36,7 @@ namespace DungeonGO2.Battle
             var layers = new Dictionary<DamageLayer, StatNumber>();
             var damage = request.FlatDamage.HasValue
                 ? new Fraction(request.FlatDamage.Value, 1)
-                : new Fraction(attacker[StatType.Atk].Whole, 1) * Fraction.Percent(request.CoefPercent.Tenths);
+                : new Fraction(request.SnapshotAtk ?? attacker[StatType.Atk].Whole, 1) * Fraction.Percent(request.CoefPercent.Tenths);
             var baseDamage = damage.CutToTenths();
 
             void Apply(DamageLayer layer, Fraction factor)

@@ -24,6 +24,7 @@ namespace DungeonGO2.Battle
                     Append(text, $" energy={unit.InitialEnergy.Value}/{stats[StatType.EnergyMax]} gainPerTurn={stats[StatType.EnergyGainPerTurn]} gainPerBasicAttack={stats[StatType.EnergyGainPerBasic]}");
                 }
 
+                if (unit.ImmuneCategories.Length > 0) Append(text, $" immune={string.Join(",", unit.ImmuneCategories)}");
                 text.Append('\n');
 
                 foreach (var stat in StatTypes.All)
@@ -47,6 +48,7 @@ namespace DungeonGO2.Battle
                 Line(text, $"companion {companion.CompanionId} {companion.PetId} slot={companion.Slot} owner={companion.OwnerUnitId} skills={string.Join(",", skills.DefaultIfEmpty("-"))}");
             }
 
+            var statuses = new Dictionary<int, string>();
             foreach (var e in state.Events)
             {
                 Append(text, $"{e.Seq} {e.Type}");
@@ -102,6 +104,25 @@ namespace DungeonGO2.Battle
                     case ShieldChangedPayload shield:
                         AppendSkill(text, state, e.ActorId.Value, shield.SkillInstanceId);
                         Append(text, $" amount={shield.Amount} applied={shield.Applied} shield={shield.Shield}");
+                        break;
+                    case StatusAppliedPayload applied:
+                        statuses[applied.InstanceId] = applied.DefId;
+                        Append(text, $" status={applied.InstanceId}:{applied.DefId} stacks={applied.Stacks} turns={Id(applied.RemainingTurns)}");
+                        if (applied.WasRefreshed) text.Append(" refreshed=True");
+                        break;
+                    case StatusTickedPayload ticked:
+                        Append(text, $" status={ticked.InstanceId}:{statuses[ticked.InstanceId]} kind={ticked.Damage.Kind}");
+                        AppendSkill(text, state, e.ActorId.Value, ticked.Damage.SkillInstanceId);
+                        AppendDamage(text, ticked.Damage);
+                        break;
+                    case StatusExpiredPayload expired:
+                        Append(text, $" status={expired.InstanceId}:{expired.DefId}");
+                        break;
+                    case StatusRemovedPayload removed:
+                        Append(text, $" status={removed.InstanceId}:{removed.DefId} reason={removed.Reason}");
+                        break;
+                    case ActionSkippedPayload skipped:
+                        Append(text, $" cause={skipped.CauseDefId}");
                         break;
                     case BattleEndedPayload ended:
                         Append(text, $" result={ended.Result} reason={ended.Reason} round={ended.Round}");

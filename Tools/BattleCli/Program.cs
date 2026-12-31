@@ -11,6 +11,7 @@ try
     string actions = null;
     int? statsOf = null;
     var config = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
+    var statusesFile = Path.Combine(AppContext.BaseDirectory, "statuses.json");
     var skillsFile = Path.Combine(AppContext.BaseDirectory, "skills.json");
     var battleFile = Path.Combine(AppContext.BaseDirectory, "sample-battle.json");
 
@@ -18,12 +19,13 @@ try
     for (var i = 0; i < args.Length; i += 2)
     {
         var name = args[i];
-        if (!new[] { "--seed", "--config", "--skills", "--battle", "--actions", "--stats" }.Contains(name)) throw new ArgumentException("unknown argument: " + name);
+        if (!new[] { "--seed", "--config", "--statuses", "--skills", "--battle", "--actions", "--stats" }.Contains(name)) throw new ArgumentException("unknown argument: " + name);
         if (i + 1 == args.Length) throw new ArgumentException(name + " needs a value");
         if (!given.Add(name)) throw new ArgumentException(name + " is given twice");
 
         var value = args[i + 1];
         if (name == "--config") config = value;
+        else if (name == "--statuses") statusesFile = value;
         else if (name == "--skills") skillsFile = value;
         else if (name == "--battle") battleFile = value;
         else if (name == "--actions") actions = value;
@@ -35,7 +37,7 @@ try
     if (seed == null) throw new ArgumentException("--seed is required");
     if (statsOf != null && actions != null) throw new ArgumentException("--stats does not run the battle, so it cannot be used with --actions");
 
-    var battle = BattleFiles.Load(config, skillsFile, battleFile, seed.Value);
+    var battle = BattleFiles.Load(config, statusesFile, skillsFile, battleFile, seed.Value);
     if (statsOf != null)
     {
         var unit = battle.State.Units.FirstOrDefault(unit => unit.UnitId == statsOf) ?? throw new ArgumentException("--stats has no unit: " + statsOf);

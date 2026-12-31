@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DungeonGO2.Battle;
 
-/// <summary>설정, 스킬, 전투 JSON 을 읽어 전투를 만든다. 잘못된 값은 ArgumentException 이다.</summary>
+/// <summary>설정, 상태, 스킬, 전투 JSON 을 읽어 전투를 만든다. 잘못된 값은 ArgumentException 이다.</summary>
 internal static class BattleFiles
 {
     private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
@@ -21,10 +21,10 @@ internal static class BattleFiles
         Converters = { new StatNumberConverter() }
     };
 
-    public static BattleSimulation Load(string configPath, string skillsPath, string battlePath, int seed)
+    public static BattleSimulation Load(string configPath, string statusesPath, string skillsPath, string battlePath, int seed)
     {
         var config = Read<ConfigFile>(configPath);
-        var skills = SkillFiles.Load(skillsPath);
+        var skills = SkillFiles.Load(skillsPath, StatusFiles.Load(statusesPath));
         var battle = Read<SetupFile>(battlePath);
         var setup = new BattleSetup
         {
@@ -79,7 +79,8 @@ internal static class BattleFiles
             BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => value)),
             Modifiers = unit.Modifiers?.Select(ToModifier).ToList(),
             InitialEnergy = unit.InitialEnergy,
-            Skills = unit.Skills?.Select(skill => ToSkill(skill, skills)).ToList()
+            Skills = unit.Skills?.Select(skill => ToSkill(skill, skills)).ToList(),
+            ImmuneCategories = unit.ImmuneCategories?.Select(name => Named<StatusCategory>("immuneCategories", name)).ToList()
         };
     }
 
@@ -134,6 +135,19 @@ internal static class BattleFiles
     {
         if (!Enum.GetNames<T>().Contains(name)) throw new ArgumentException(field + " is unknown: " + name);
         return Enum.Parse<T>(name);
+    }
+
+    /// <summary>안에서 난 오류의 앞에 자리를 붙인다.</summary>
+    internal static T At<T>(string place, Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (ArgumentException e)
+        {
+            throw new ArgumentException(place + ": " + e.Message);
+        }
     }
 
     private static UnitSetup ToEnemy(EnemyFile enemy, Dictionary<string, SkillDef> skills)
@@ -212,6 +226,7 @@ internal static class BattleFiles
         public List<ModifierFile> Modifiers { get; set; } = new List<ModifierFile>();
         public int? InitialEnergy { get; set; }
         public List<OwnedSkillFile> Skills { get; set; } = new List<OwnedSkillFile>();
+        public List<string> ImmuneCategories { get; set; } = new List<string>();
     }
 
     private sealed class EnemyFile : UnitFile
