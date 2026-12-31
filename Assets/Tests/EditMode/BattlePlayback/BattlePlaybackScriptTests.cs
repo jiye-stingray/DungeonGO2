@@ -424,19 +424,54 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             AssertSame(script.Final, model.Units);
         }
 
-        [Test]
-        public void EffectsOfOneSkill_DoNotShareTheirHits()
+        [TestCase(TargetType.LowestHpEnemy, 2, false)]
+        [TestCase(TargetType.SingleEnemy, 1, false)]
+        [TestCase(TargetType.LowestHpEnemy, 2, true)]
+        public void EffectsOfOneSkill_DoNotShareTheirHits(TargetType first, int firstTarget, bool shieldOnAttack)
         {
             var skill = Active(1, TargetType.AllEnemies, "pick_then_sweep",
-                new DamageEffect(50, targetType: TargetType.LowestHpEnemy),
+                new DamageEffect(50, targetType: first),
                 new DamageEffect(100));
-            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1, hp: 500), Enemy(2));
+            var skills = shieldOnAttack
+                ? new[] { skill, Passive(SkillTrigger.OnAttack, TargetType.Self, new ShieldEffect(null, 5)) }
+                : new[] { skill };
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skills), Enemy(0), Enemy(1, hp: 500), Enemy(2));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
-            var hits = script.Groups.Select(group => group.Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId.Value).OrderBy(id => id).ToArray())
-                .Where(ids => ids.Length > 0).Take(2).ToArray();
+            var hits = HitGroups(script).Take(2).ToArray();
 
-            CollectionAssert.AreEqual(new[] { 2 }, hits[0], "가장 약한 적을 고른 효과");
+            CollectionAssert.AreEqual(new[] { firstTarget }, hits[0], "대상을 따로 고른 효과");
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[1], "스킬의 대상 전체를 치는 효과는 함께 맞는다");
+        }
+
+        [Test]
+        public void RandomHits_AreShownOneByOne()
+        {
+            var skill = Active(1, TargetType.RandomEnemy, "flurry", new DamageEffect(10, hits: 6));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var flurry = HitGroups(script).Take(6).ToArray();
+
+            Assert.AreEqual(6, flurry.Length);
+            Assert.IsTrue(flurry.All(ids => ids.Length == 1), "히트마다 다시 고른 대상은 차례로 맞는다");
+            Assert.Greater(flurry.SelectMany(ids => ids).Distinct().Count(), 1, "여러 적을 맞힌다");
+        }
+
+        [Test]
+        public void MultiHitAllEnemies_ShowsEachHitTogether()
+        {
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies, hits: 2)), Enemy(0), Enemy(1), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var hits = HitGroups(script).Take(2).ToArray();
+
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[0]);
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[1]);
+        }
+
+        /// <summary>피격이 든 묶음마다 맞은 유닛 번호.</summary>
+        private static IEnumerable<int[]> HitGroups(PlaybackScript script)
+        {
+            return script.Groups.Select(group => group.Cues.Where(cue => cue.Kind == CueKind.Hit || cue.Kind == CueKind.Miss).Select(cue => cue.UnitId.Value).OrderBy(id => id).ToArray())
+                .Where(ids => ids.Length > 0);
         }
 
         [Test]
