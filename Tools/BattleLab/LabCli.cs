@@ -15,24 +15,31 @@ namespace DungeonGO2.BattleLab
     /// </summary>
     internal static class LabCli
     {
-        /// <summary>인자 이름과 그 값을 옵션에 넣는 일. 여러 번 줄 수 있는 것은 --battle 뿐이다.</summary>
-        private static readonly Dictionary<string, Action<Options, string>> Arguments = new Dictionary<string, Action<Options, string>>
+        /// <summary>터미널이 받은 것: 무엇을 돌릴지와 결과를 어떻게 쓸지.</summary>
+        internal sealed class Request
         {
-            ["--battle"] = (options, value) => options.Battles.Add(value),
-            ["--config"] = (options, value) => options.Config = value,
-            ["--games"] = (options, value) => options.Games = Int("--games", value, 1),
-            ["--seed"] = (options, value) => options.Seed = Int("--seed", value, int.MinValue),
-            ["--policy"] = AddPolicies,
-            ["--threads"] = (options, value) => options.Threads = Int("--threads", value, 1),
-            ["--format"] = (options, value) =>
+            public Options Options { get; } = new Options();
+            public Func<LabReport, string> Write { get; set; } = WriteTable;
+        }
+
+        /// <summary>인자 이름과 그 값을 요청에 넣는 일. 여러 번 줄 수 있는 것은 --battle 뿐이다.</summary>
+        private static readonly Dictionary<string, Action<Request, string>> Arguments = new Dictionary<string, Action<Request, string>>
+        {
+            ["--battle"] = (request, value) => request.Options.Battles.Add(value),
+            ["--config"] = (request, value) => request.Options.Config = value,
+            ["--games"] = (request, value) => request.Options.Games = Int("--games", value, 1),
+            ["--seed"] = (request, value) => request.Options.Seed = Int("--seed", value, int.MinValue),
+            ["--policy"] = (request, value) => AddPolicies(request.Options, value),
+            ["--threads"] = (request, value) => request.Options.Threads = Int("--threads", value, 1),
+            ["--format"] = (request, value) =>
             {
-                if (!Formats.ContainsKey(value)) throw new ArgumentException("--format is unknown: " + value + " (use " + string.Join(", ", Formats.Keys) + ")");
-                options.Format = value;
+                if (!Formats.TryGetValue(value, out var write)) throw new ArgumentException("--format is unknown: " + value + " (use " + string.Join(", ", Formats.Keys) + ")");
+                request.Write = write;
             },
-            ["--step-limit"] = (options, value) => options.StepLimit = Int("--step-limit", value, 1)
+            ["--step-limit"] = (request, value) => request.Options.StepLimit = Int("--step-limit", value, 1)
         };
 
-        private static readonly Dictionary<string, Func<LabReport, string>> Formats = new Dictionary<string, Func<LabReport, string>>
+        internal static readonly Dictionary<string, Func<LabReport, string>> Formats = new Dictionary<string, Func<LabReport, string>>
         {
             ["table"] = WriteTable,
             ["csv"] = WriteCsv,
@@ -43,12 +50,13 @@ namespace DungeonGO2.BattleLab
         {
             try
             {
-                var options = Parse(args);
+                var request = Parse(args);
+                var options = request.Options;
                 var watch = Stopwatch.StartNew();
                 var report = Experiment.Run(options);
                 watch.Stop();
 
-                output.Write(Formats[options.Format](report));
+                output.Write(request.Write(report));
                 var seconds = Math.Max(watch.Elapsed.TotalSeconds, 1e-9);
                 error.WriteLine(string.Format(CultureInfo.InvariantCulture, "speed: {0} games in {1:F2} s, {2:F0} games/s, threads={3}",
                     report.TotalGames, seconds, report.TotalGames / seconds, options.Threads));
@@ -61,9 +69,10 @@ namespace DungeonGO2.BattleLab
             }
         }
 
-        internal static Options Parse(string[] args)
+        internal static Request Parse(string[] args)
         {
-            var options = new Options();
+            var request = new Request();
+            var options = request.Options;
             var given = new HashSet<string>();
             for (var i = 0; i < args.Length; i += 2)
             {
@@ -72,15 +81,15 @@ namespace DungeonGO2.BattleLab
                 if (i + 1 == args.Length) throw new ArgumentException(name + " needs a value");
                 if (name != "--battle" && !given.Add(name)) throw new ArgumentException(name + " is given twice");
 
-                apply(options, args[i + 1]);
+                apply(request, args[i + 1]);
             }
 
             if (options.Battles.Count == 0) throw new ArgumentException("--battle is required");
             var repeated = options.Battles.GroupBy(Experiment.DisplayName).FirstOrDefault(group => group.Count() > 1);
             if (repeated != null) throw new ArgumentException("--battle has two files named " + repeated.Key);
-            if (options.Policies.Count == 0) options.Policies.Add("auto");
+            if (options.Policies.Count == 0) AddPolicies(options, "auto");
             if ((long)options.Seed + options.Games - 1 > int.MaxValue) throw new ArgumentException("--seed plus --games goes past the largest seed");
-            return options;
+            return request;
         }
 
         private static void AddPolicies(Options options, string value)
@@ -93,9 +102,9 @@ namespace DungeonGO2.BattleLab
                         "so a search could only look ahead with the real future rolls");
                 }
 
-                if (!PlayStyles.Exists(policy)) throw new ArgumentException("--policy is unknown: " + policy + " (use " + string.Join(", ", PlayStyles.Names) + ")");
-                if (options.Policies.Contains(policy)) throw new ArgumentException("--policy has " + policy + " twice");
-                options.Policies.Add(policy);
+                if (!PlayStyles.TryGet(policy, out var create)) throw new ArgumentException("--policy is unknown: " + policy + " (use " + string.Join(", ", PlayStyles.Names) + ")");
+                if (options.Policies.Any(chosen => chosen.Name == policy)) throw new ArgumentException("--policy has " + policy + " twice");
+                options.Policies.Add(new PolicyChoice(policy, create));
             }
         }
 

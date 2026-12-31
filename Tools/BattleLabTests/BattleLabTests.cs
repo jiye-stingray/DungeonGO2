@@ -35,13 +35,23 @@ namespace DungeonGO2.BattleLabTests
             throw new DirectoryNotFoundException("Assets/Data/Battle is not above the test folder");
         }
 
-        private static (int Code, string Out, string Err) Run(params string[] args)
+        /// <summary>터미널로 한 번 부른 결과.</summary>
+        private sealed class CliRun
+        {
+            public int Code { get; set; }
+            public string Out { get; set; }
+            public string Err { get; set; }
+        }
+
+        private static CliRun Run(params string[] args)
         {
             var output = new StringWriter();
             var error = new StringWriter();
             var code = LabCli.Run(args, output, error);
-            return (code, output.ToString(), error.ToString());
+            return new CliRun { Code = code, Out = output.ToString(), Err = error.ToString() };
         }
+
+        private static string AllPolicies => string.Join(",", PlayStyles.Names);
 
         private static GameResult Play(PlayStyle style, string battle, int seed, out BattleSimulation simulation, string config = null)
         {
@@ -71,20 +81,21 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void Output_IsTheSameForAnyThreadCount()
         {
-            foreach (var format in new[] { "table", "csv", "json" })
+            foreach (var format in LabCli.Formats.Keys)
             {
                 var args = AllBattles.SelectMany(name => new[] { "--battle", BattleFile(name) })
-                    .Concat(new[] { "--config", Config, "--games", "300", "--seed", "-40", "--policy", "auto,save,random", "--format", format }).ToArray();
+                    .Concat(new[] { "--config", Config, "--games", "300", "--seed", "-40", "--policy", AllPolicies, "--format", format }).ToArray();
                 var one = Run(args.Concat(new[] { "--threads", "1" }).ToArray());
                 var many = Run(args.Concat(new[] { "--threads", "8" }).ToArray());
 
                 Assert.That(one.Code, Is.Zero, one.Err);
                 Assert.That(many.Out, Is.EqualTo(one.Out), format);
-                Assert.That(one.Err, Does.StartWith("speed: 4500 games in "));
+                var runs = AllBattles.Length * PlayStyles.Names.Count;
+                Assert.That(one.Err, Does.StartWith("speed: " + runs * 300 + " games in "));
                 if (format == "csv")
                 {
                     var seeds = one.Out.Split('\n').Skip(1).Where(line => line.Length > 0).Select(line => int.Parse(line.Split(',')[2])).ToList();
-                    var expected = Enumerable.Range(0, 15).SelectMany(_ => Enumerable.Range(-40, 300)).ToList();
+                    var expected = Enumerable.Range(0, runs).SelectMany(_ => Enumerable.Range(-40, 300)).ToList();
                     Assert.That(seeds, Is.EqualTo(expected));
                 }
             }
@@ -172,7 +183,7 @@ namespace DungeonGO2.BattleLabTests
             var renamed = Path.Combine(_tmp, "boss-battle.json");
             File.WriteAllText(renamed, battle.ToJsonString());
 
-            foreach (var policy in new[] { "auto", "save", "random" })
+            foreach (var policy in PlayStyles.Names)
             {
                 var original = Run("--battle", BattleFile("boss"), "--games", "50", "--policy", policy, "--format", "csv");
                 var other = Run("--battle", renamed, "--config", Config, "--games", "50", "--policy", policy, "--format", "csv");
@@ -216,7 +227,8 @@ namespace DungeonGO2.BattleLabTests
         {
             var options = new Options { Games = games, Config = config ?? Config, Threads = 4 };
             options.Battles.Add(battle);
-            options.Policies.Add("auto");
+            PlayStyles.TryGet("auto", out var auto);
+            options.Policies.Add(new PolicyChoice("auto", auto));
             return options;
         }
 
@@ -333,8 +345,14 @@ namespace DungeonGO2.BattleLabTests
 
             Assert.That((c.BothWin, c.OnlyA, c.OnlyB, c.Neither), Is.EqualTo((1, 1, 1, 1)));
             Assert.That(c.WinDiff, Is.Zero);
-            // 차이 -1, 0, 1, 0 의 표본 분산은 2/3, 표준 오차는 sqrt(2/3/4).
-            Assert.That(c.WinDiffHigh, Is.EqualTo(Summary.Z95 * Math.Sqrt(2.0 / 3 / 4)).Within(1e-12));
+            // 네 칸에 0.5 씩 더하면 6판 중 한쪽만 이긴 판이 1.5 씩이다. 분산은 3/36.
+            Assert.That(c.WinDiffHigh, Is.EqualTo(Summary.Z95 * Math.Sqrt(3.0 / 36)).Within(1e-12));
+            Assert.That(c.WinDiffLow, Is.EqualTo(-c.WinDiffHigh).Within(1e-12));
+
+            // 두 판 모두 같아도 구간은 0 폭이 아니다.
+            var same = new Comparison(new Summary("b", "a", new[] { Game(1, true), Game(2, true) }), new Summary("b", "b", new[] { Game(1, true), Game(2, true) }));
+            Assert.That(same.WinDiff, Is.Zero);
+            Assert.That(same.WinDiffHigh, Is.EqualTo(Summary.Z95 * Math.Sqrt(1.0 / 16)).Within(1e-12));
             Assert.That(c.HpDiffWhenBothWin, Is.EqualTo(30));
             Assert.That(c.RoundDiffWhenBothWin, Is.EqualTo(-1));
 
@@ -396,7 +414,7 @@ namespace DungeonGO2.BattleLabTests
             AssertFails(Run("--battle", bad, "--config", Config), "bad.json");
         }
 
-        private static void AssertFails((int Code, string Out, string Err) run, string message)
+        private static void AssertFails(CliRun run, string message)
         {
             Assert.That(run.Code, Is.EqualTo(1));
             Assert.That(run.Out, Is.Empty);

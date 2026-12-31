@@ -121,21 +121,19 @@ namespace DungeonGO2.BattleLab
             OnlyB = pairs.Count(pair => pair.A.Outcome != Outcome.Win && pair.B.Outcome == Outcome.Win);
             Neither = pairs.Count - BothWin - OnlyA - OnlyB;
 
-            // 시드마다의 차이(-1, 0, 1)의 평균과 그 95% 구간.
+            // 승률 차는 시드마다의 차이(-1, 0, 1)의 평균이다. 95% 구간은 Agresti-Min 방식으로, 네 칸에 0.5 씩 더해
+            // 정규 근사한다. 두 방식의 승패가 모두 같아도 판 수가 적으면 구간이 넓게 나온다.
             var n = pairs.Count;
             if (n > 0)
             {
-                var diff = (double)(OnlyB - OnlyA) / n;
-                WinDiff = diff;
-                WinDiffLow = -1;
-                WinDiffHigh = 1;
-                if (n > 1)
-                {
-                    var sumSquares = OnlyA * Math.Pow(-1 - diff, 2) + OnlyB * Math.Pow(1 - diff, 2) + (BothWin + Neither) * Math.Pow(diff, 2);
-                    var half = Summary.Z95 * Math.Sqrt(sumSquares / (n - 1) / n);
-                    WinDiffLow = diff - half;
-                    WinDiffHigh = diff + half;
-                }
+                WinDiff = (double)(OnlyB - OnlyA) / n;
+                var adjusted = n + 2.0;
+                var onlyA = OnlyA + 0.5;
+                var onlyB = OnlyB + 0.5;
+                var center = (onlyB - onlyA) / adjusted;
+                var half = Summary.Z95 * Math.Sqrt((onlyA + onlyB - adjusted * center * center) / (adjusted * adjusted));
+                WinDiffLow = Math.Max(-1, center - half);
+                WinDiffHigh = Math.Min(1, center + half);
             }
 
             var bothWon = pairs.Where(pair => pair.A.Outcome == Outcome.Win && pair.B.Outcome == Outcome.Win).ToList();
@@ -151,7 +149,7 @@ namespace DungeonGO2.BattleLab
         public int OnlyA { get; }
         public int OnlyB { get; }
         public int Neither { get; }
-        /// <summary>짝이 없으면 null 이다. 짝이 하나면 구간은 -1~1 이다.</summary>
+        /// <summary>짝이 없으면 null 이다.</summary>
         public double? WinDiff { get; }
         public double? WinDiffLow { get; }
         public double? WinDiffHigh { get; }
