@@ -425,6 +425,21 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void EffectsOfOneSkill_DoNotShareTheirHits()
+        {
+            var skill = Active(1, TargetType.AllEnemies, "pick_then_sweep",
+                new DamageEffect(50, targetType: TargetType.LowestHpEnemy),
+                new DamageEffect(100));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1, hp: 500), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var hits = script.Groups.Select(group => group.Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId.Value).OrderBy(id => id).ToArray())
+                .Where(ids => ids.Length > 0).Take(2).ToArray();
+
+            CollectionAssert.AreEqual(new[] { 2 }, hits[0], "가장 약한 적을 고른 효과");
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[1], "스킬의 대상 전체를 치는 효과는 함께 맞는다");
+        }
+
+        [Test]
         public void CycleSpeed_StepsThroughRepeatedOptions()
         {
             var script = Record("damage");

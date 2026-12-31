@@ -59,6 +59,7 @@ namespace DungeonGO2.Tests.PlayMode.BattlePlayback
             var finished = 0;
             director.Finished += () => finished++;
             // 3배속이면 판 하나가 수십 초다. 프레임 시간을 늘려 기다리는 시간을 줄인다.
+            var captureDeltaTime = Time.captureDeltaTime;
             Time.captureDeltaTime = 0.1f;
             try
             {
@@ -66,7 +67,7 @@ namespace DungeonGO2.Tests.PlayMode.BattlePlayback
             }
             finally
             {
-                Time.captureDeltaTime = 0;
+                Time.captureDeltaTime = captureDeltaTime;
             }
 
             Assert.IsTrue(director.IsFinished, "끝까지 재생된다");

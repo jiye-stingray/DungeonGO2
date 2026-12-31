@@ -77,6 +77,10 @@ namespace DungeonGO2.Battle.Playback
             /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             private int? _strikeActor;
+            /// <summary>유닛마다 지금 행동(스킬, 패시브)이 처음 고른 대상과 지금 효과의 대상. 효과가 바뀐 것을 알아보는 데 쓴다.</summary>
+            private readonly Dictionary<int, IReadOnlyList<int>> _actionTargets = new Dictionary<int, IReadOnlyList<int>>();
+            private readonly Dictionary<int, IReadOnlyList<int>> _effectTargets = new Dictionary<int, IReadOnlyList<int>>();
+            private readonly HashSet<int> _newAction = new HashSet<int>();
             /// <summary>피격을 모으는 도중 다른 유닛이 상대를 대상으로 잡은 것. 그 유닛이 실제로 때릴 때 돌진으로 낸다.</summary>
             private PlaybackCue _pendingLunge;
 
@@ -143,9 +147,11 @@ namespace DungeonGO2.Battle.Playback
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
                         break;
                     case EventType.ActionChosen:
+                    case EventType.PassiveTriggered:
+                        if (e.ActorId.HasValue) _newAction.Add(e.ActorId.Value);
+                        break;
                     case EventType.EnergyChanged:
                     case EventType.FocusChanged:
-                    case EventType.PassiveTriggered:
                         // 화면이 보여 줄 동작이 없다. 에너지와 포커스는 HUD 가, 패시브는 그 효과의 이벤트가 보인다.
                         break;
                     default:
@@ -213,6 +219,8 @@ namespace DungeonGO2.Battle.Playback
                 if (!e.ActorId.HasValue || !_units.TryGetValue(e.ActorId.Value, out var actor)) return;
 
                 var resolved = ((TargetsResolvedPayload)e.Payload).ResolvedIds;
+                if (_newAction.Remove(actor.UnitId) || !_actionTargets.ContainsKey(actor.UnitId)) _actionTargets[actor.UnitId] = resolved;
+                _effectTargets[actor.UnitId] = resolved;
                 var opponents = resolved.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
                 if (opponents.Length == 0) return;
 
@@ -224,10 +232,18 @@ namespace DungeonGO2.Battle.Playback
             /// <summary>
             /// 때린 유닛이 바뀌거나, 같은 유닛을 한 묶음 안에서 두 번 맞히면 다음 묶음으로 넘긴다.
             /// 반격과 여러 번 때리는 스킬이 한 번에 겹치지 않는다. 미뤄 둔 돌진이 그 유닛의 것이면 먼저 낸다.
+            /// 지금 효과의 대상이 아닌 유닛을 맞히면 다음 효과로 보고 묶음을 넘긴다.
             /// </summary>
             private void StartHit(int? actorId, int targetId)
             {
                 if (_pendingLunge != null && _pendingLunge.UnitId == actorId) Single(_pendingLunge);
+                if (actorId.HasValue && _effectTargets.TryGetValue(actorId.Value, out var current) && !current.Contains(targetId))
+                {
+                    // 새 대상을 고르지 않은 효과는 행동이 처음 고른 대상을 쓴다. 앞 효과의 피격과 섞지 않는다.
+                    if (_strikeActor == actorId) Flush();
+                    _effectTargets[actorId.Value] = _actionTargets[actorId.Value];
+                }
+
 
                 KeepOrder(targetId);
                 var again = _strike.Any(cue => cue.UnitId == targetId && (cue.Kind == CueKind.Hit || cue.Kind == CueKind.Miss));
