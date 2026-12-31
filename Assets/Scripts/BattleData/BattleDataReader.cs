@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Runtime.Serialization.Json;
 using System.Xml;
@@ -23,10 +24,11 @@ namespace DungeonGO2.Battle.Data
         {
             _config = Parse(configJson);
             _skills = Parse(skillsJson).Elements().Select(ToSkill).ToDictionary(skill => skill.Id);
+            Skills = new ReadOnlyDictionary<string, SkillDef>(_skills);
         }
 
         /// <summary>파일에 적힌 스킬.</summary>
-        public IReadOnlyDictionary<string, SkillDef> Skills => _skills;
+        public IReadOnlyDictionary<string, SkillDef> Skills { get; }
 
         /// <summary>판 하나를 주어진 시드의 자동전투로.</summary>
         public BattleSetup Battle(byte[] battleJson, int seed)
@@ -151,16 +153,19 @@ namespace DungeonGO2.Battle.Data
         }
 
         /// <summary>지역 설정과 상관없이 읽는 정수.</summary>
-        private static int Whole(string text) => int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        public static int Whole(string text) => int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
-        /// <summary>"12.5" 를 스탯 값으로. 소수는 한 자리까지다.</summary>
-        private static StatNumber Number(string text)
+        /// <summary>"12.5" 를 스탯 값으로. 소수는 한 자리까지이고 뒤에 붙은 0 은 값이 같아 받는다("5.50").</summary>
+        public static StatNumber Number(string text)
         {
             var parts = text.Split('.');
             var tenths = Whole(parts[0]) * 10L;
             if (parts.Length == 1) return StatNumber.FromTenths(tenths);
-            if (parts.Length != 2 || parts[1].Length != 1) throw new ArgumentException("a stat number has one decimal place: " + text);
-            return StatNumber.FromTenths(text.StartsWith("-") ? tenths - Whole(parts[1]) : tenths + Whole(parts[1]));
+
+            var fraction = parts[1].TrimEnd('0');
+            if (parts.Length != 2 || parts[1].Length == 0 || fraction.Length > 1) throw new ArgumentException("a stat number has one decimal place: " + text);
+            if (fraction.Length == 0) return StatNumber.FromTenths(tenths);
+            return StatNumber.FromTenths(text.StartsWith("-") ? tenths - Whole(fraction) : tenths + Whole(fraction));
         }
 
         private static string Key(StatType stat) => stat.ToString().Substring(0, 1).ToLowerInvariant() + stat.ToString().Substring(1);
