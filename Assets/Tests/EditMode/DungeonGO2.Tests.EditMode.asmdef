@@ -4,6 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
+        "Unity.2D.Aseprite.Editor",
+        "Unity.2D.Psdimporter.Editor",
         "DungeonGO2.Battle"
     ],
     "includePlatforms": [

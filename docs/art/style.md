@@ -22,7 +22,8 @@ UI, 디자인, 그림, 이펙트를 만들거나 바꾸기 전에 읽는다. 끝
 | 플레이어 캐릭터 (기사, 엘프, 마법사, 드워프, 도마뱀) | 16×28 | 폭 14~16, 높이 13~22 |
 | 큰 몬스터 (big_demon, big_zombie, ogre) | 32×36 | 폭 18~26, 높이 24~34 |
 | 무기 | 폭 5~16, 높이 13~37 | 캔버스와 거의 같다 |
-| 물약, 상자, 폭탄 | 16×16 | 작은 물약 8×11, 큰 물약 10×11 |
+| 물약, 보물 상자 `chest`, 폭탄 | 16×16 | 작은 물약 8×11, 큰 물약 10×11 |
+| 나무 궤짝 `crate` | 16×24 | 14×20 |
 | 문짝 | 32×32 | 타일 2×2칸 |
 
 ### 외곽선
@@ -166,16 +167,30 @@ UI, 디자인, 그림, 이펙트를 만들거나 바꾸기 전에 읽는다. 끝
 | Texture Type | Sprite (2D and UI) |
 | Pixels Per Unit | 16 (타일 한 칸 = 1 유닛) |
 | Filter Mode | Point (no filter) |
-| Compression | None. 플랫폼별 덮어쓰기에서도 압축하지 않는다 |
+| Compression | None. 플랫폼별로 덮어쓸 때도 압축하지 않고, 형식을 직접 고르면 색과 투명도를 줄이지 않는 RGBA32 를 쓴다 |
 | Generate Mip Maps | 끔 |
 | Mesh Type | 9분할과 타일 반복은 Full Rect |
-| 스프라이트 영역 | 투명 여백을 잘라내지 않고 프레임 캔버스 전체 |
-| Pivot | 캐릭터는 Bottom. 홀수 폭이면 Custom 으로 픽셀 경계에 맞춘다 |
+| Sprite Mode | 낱장 그림과 애니메이션 프레임은 Single (캔버스 전체, 투명 여백을 자르지 않는다). 여러 조각이 든 시트는 Multiple |
+| Max Size | 원본의 긴 변 이상. 줄어들면 픽셀이 뭉개진다 |
+| Pivot | 캐릭터와 몬스터는 Bottom 이고 캔버스 폭을 짝수로 잡는다. 그 밖은 Center 이고, 폭이나 높이가 홀수면 Custom 으로 픽셀 경계에 맞춘다 |
 
 - 월드 카메라에 URP Pixel Perfect Camera 를 쓰면 Assets Pixels Per Unit 도 16 으로 맞춘다.
 - 스프라이트 아틀라스를 만들면 아틀라스에도 Point 필터와 압축 없음을 넣는다. 회전 배치(Allow Rotation)는 끈다.
 - 투명 여백을 자르면 안 되는 이유는 달리기 프레임의 발밑 여백(최대 4px)이 뛰는 높이이기 때문이다. 자르면 발이 바닥에 붙고 프레임마다 몸이 흔들린다.
-- **2026-12-31 에 확인한 상태**: 팩의 PNG 메타 374개가 모두 Bilinear, 압축 켬, Pixels Per Unit 100 이다. `frames/` 370장 가운데 278장은 스프라이트 영역이 캔버스 전체가 아니다. 화면에 쓰기 전에 위 표대로 고친다. 고친 뒤 이 줄을 지운다.
+- `ArtImportSettingsTests` 가 `Assets/` 아래(TextMesh Pro 가 만드는 폴더는 뺀다) 모든 그림의 필터, 압축, PPU, 밉맵, Max Size 와 프레임의 Sprite Mode 를 검사한다. 어긋나면 "Unity Tests" 가 실패한다. 프레임은 파일 이름 끝의 `_f<번호>` 로 알아보므로 새 애니메이션 프레임도 그렇게 이름 짓는다.
+- 압축과 Max Size 는 PC, Android, iOS, WebGL 에서 실제로 쓰일 값을 검사한다. `.aseprite` 와 `.psb` 도 같은 규칙으로 검사하지만 Max Size 는 빠진다.
+- Mesh Type 과 Pivot, `.aseprite` 와 `.psb` 의 Max Size 는 자동으로 검사하지 않으니 직접 본다.
+
+팩의 시트 4장은 조각이 여러 개라서 Multiple 이고, 쓰임에 맞춰 이렇게 나눠 두었다.
+
+| 파일 | 나눈 방법 | 쓰임 |
+|---|---|---|
+| `0x72_DungeonTilesetII_v1.7.png` | `tile_list_v1.7.txt` 의 이름과 좌표 370개. 이름과 크기가 `frames/` 와 같다 | 한 텍스처로 묶어 쓰고 싶을 때 |
+| `atlas_floor-16x16.png` | 16×16 격자 | 바닥 타일맵 |
+| `atlas_walls_low-16x16.png` | 16×16 격자 | 낮은 벽 타일맵 |
+| `atlas_walls_high-16x32.png` | 16×32 격자 | 높은 벽 타일맵. 놓을 때의 세로 위치 조정은 `README_0x72.txt` 를 따른다 |
+
+격자 조각의 이름은 `<파일 이름>_r<행>_c<열>` 이고 왼쪽 위가 `r0_c0` 이다. 완전히 빈 칸은 조각으로 만들지 않았다.
 
 ## 팩에 없는 것을 만들 때
 
