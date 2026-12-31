@@ -25,6 +25,11 @@ for _ in 1 2; do
   "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic,skill_cleave,basic,basic,basic,skill_cleave | diff "$boss_golden" -
 done
 
+# 두 판의 플레이어는 같다.
+player_json() { sed -n '/"player"/,/^    },/p' "$1"; }
+diff <(player_json Assets/Data/Battle/sample-battle.json) <(player_json "$boss")
+[[ $(player_json "$boss" | wc -l) -gt 5 ]]
+
 # 자동전투가 고른 행동을 그대로 넣으면 고른 주체만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
 tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=11"

@@ -9,13 +9,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
     public class BattleAutoChoiceTests
     {
         /// <summary>
-        /// HP 100 인 플레이어의 첫 턴에 자동으로 고른 행동의 스킬 번호. 번호는 목록 순으로 0 부터다.
+        /// 플레이어의 첫 턴에 자동으로 고른 행동의 스킬 번호. 번호는 목록 순으로 0 부터다.
         /// 턴이 시작하면 damage 만큼 다치고 적은 dead 마리가 죽는다.
         /// </summary>
         private static int? FirstChoice(int energy, SkillDef[] skills, SkillPriority priority = SkillPriority.HighestCost,
-            int damage = 0, int enemies = 1, int dead = 0)
+            int hp = 100, int damage = 0, int enemies = 1, int dead = 0)
         {
-            var player = Player(hp: 100, energy: new EnergyConfig(3, energy, 0, 0), skills: skills);
+            var player = Player(hp: hp, energy: new EnergyConfig(3, energy, 0, 0), skills: skills);
             var setup = Setup(player, Enumerable.Range(0, enemies).Select(slot => Enemy(slot)).ToArray());
             setup.AutoBattlePolicy = Policy(priority);
             var kit = new BattleTestKit(setup);
@@ -84,6 +84,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Heal_AtThreshold_IsACandidate()
         {
             Assert.AreEqual(1, FirstChoice(3, Skills(Skill(1), Heal(2)), damage: 50));
+        }
+
+        [TestCase(1000, 495)]
+        [TestCase(30000000, 5000000)]
+        public void Heal_AboveThreshold_IsComparedWithoutRounding(int hp, int damage)
+        {
+            Assert.AreEqual(0, FirstChoice(3, Skills(Skill(1), Heal(2)), hp: hp, damage: damage));
         }
 
         [Test]
