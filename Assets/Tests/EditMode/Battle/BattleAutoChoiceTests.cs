@@ -21,7 +21,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var kit = new BattleTestKit(setup);
             kit.On(TriggerType.TurnStart, 0, () =>
             {
-                if (damage > 0) kit.Hit(0, damage, 1);
+                if (damage > 0) kit.DealPiercing(0, damage, 1);
                 for (var unitId = 1; unitId <= dead; unitId++) kit.Kill(unitId);
             });
             kit.Step();

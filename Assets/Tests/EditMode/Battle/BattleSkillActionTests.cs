@@ -181,7 +181,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Cost_IsNotRefundedOnMiss()
         {
-            var kit = BattleTestKit.Waiting(Missing(Setup(Player(energy: new EnergySetup(3, 2, 0, 1), skills: Skill(2)), Enemy(0))));
+            var kit = BattleTestKit.Waiting(WithZeroAccuracy(Setup(Player(energy: new EnergySetup(3, 2, 0, 1), skills: Skill(2)), Enemy(0))));
 
             kit.Battle.SubmitAction(ActionType.Skill, 0);
             kit.Step();
@@ -212,7 +212,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void DamageInFilterTargets_Throws()
         {
-            AssertFilterTargetsCannot(kit => kit.Hit(1, 1, 0));
+            AssertFilterTargetsCannot(kit => kit.DealPiercing(1, 1, 0));
         }
 
         [Test]
@@ -261,7 +261,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void HealSkill_SpendsEnergyAndKeepsHp()
         {
             var kit = Waiting(2,
-                k => k.On(TriggerType.BeforeAction, 0, () => k.Hit(0, 100, 1)),
+                k => k.On(TriggerType.BeforeAction, 0, () => k.DealPiercing(0, 100, 1)),
                 Skill(2, TargetType.Self));
 
             kit.Battle.SubmitAction(ActionType.Skill, 0);

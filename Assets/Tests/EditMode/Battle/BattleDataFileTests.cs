@@ -33,11 +33,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             StringAssert.Contains($"\"damage\": {{ \"defenseConstant\": {damage.DefenseConstant}, \"minDamage\": {damage.MinDamage}, \"variancePercent\": {damage.VariancePercent} }}", Read("battle-config.json"));
         }
 
-        [TestCase("sample-battle.json")]
-        [TestCase("boss-battle.json")]
-        [TestCase("target-battle.json")]
-        [TestCase("stat-battle.json")]
-        [TestCase("damage-battle.json")]
+        [TestCaseSource(nameof(Names))]
         public void Battle_MatchesTheDataFile(string name)
         {
             var setup = Setups[name]();
@@ -57,6 +53,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             { "stat-battle.json", StatBattle },
             { "damage-battle.json", DamageBattle }
         };
+
+        private static IEnumerable<string> Names => Setups.Keys;
 
         /// <summary>유닛 하나를 데이터 파일에 적힌 모든 값으로.</summary>
         private static string Text(UnitSetup unit)

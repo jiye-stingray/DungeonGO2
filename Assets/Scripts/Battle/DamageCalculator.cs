@@ -23,23 +23,21 @@ namespace DungeonGO2.Battle
         {
             var attacker = request.Attacker.Stats;
             var target = request.Target.Stats;
-            var layers = new Dictionary<DamageLayer, StatNumber>();
-            var result = new DamageResult(request, layers);
 
             // Dot 와 True 는 명중, 치명타, 방어, 공격 측 피해, 편차를 거치지 않는다.
             var isAttack = request.Kind == DamageKind.Basic || request.Kind == DamageKind.Skill;
             if (isAttack && !request.Unavoidable && !Succeeds(attacker[StatType.Accuracy].Tenths - target[StatType.Dodge].Tenths))
             {
-                result.IsMiss = true;
-                return result;
+                return new DamageResult(request);
             }
 
-            result.IsCrit = isAttack && Succeeds(attacker[StatType.CritRate].Tenths);
+            var isCrit = isAttack && Succeeds(attacker[StatType.CritRate].Tenths);
 
+            var layers = new Dictionary<DamageLayer, StatNumber>();
             var damage = request.FlatDamage.HasValue
                 ? new Fraction(request.FlatDamage.Value, 1)
                 : new Fraction(attacker[StatType.Atk].Whole, 1) * Percent(request.CoefPercent.Tenths);
-            result.BaseDamage = damage.CutToTenths();
+            var baseDamage = damage.CutToTenths();
 
             void Apply(DamageLayer layer, Fraction factor)
             {
@@ -48,7 +46,7 @@ namespace DungeonGO2.Battle
             }
 
             if (isAttack) Apply(DamageLayer.Defense, Defense(target[StatType.Def], request.IgnoreDefensePercent));
-            result.AfterDefense = damage.CutToTenths();
+            var afterDefense = damage.CutToTenths();
 
             if (isAttack)
             {
@@ -57,10 +55,10 @@ namespace DungeonGO2.Battle
             }
 
             if (request.Kind != DamageKind.True) Apply(DamageLayer.Target, Percent(1000 + target[StatType.DmgTaken].Tenths));
-            result.AfterBonus = damage.CutToTenths();
+            var afterBonus = damage.CutToTenths();
 
-            if (isAttack) Apply(DamageLayer.Crit, Percent(result.IsCrit ? attacker[StatType.CritDmg].Tenths : 1000));
-            result.AfterCrit = damage.CutToTenths();
+            if (isAttack) Apply(DamageLayer.Crit, Percent(isCrit ? attacker[StatType.CritDmg].Tenths : 1000));
+            var afterCrit = damage.CutToTenths();
 
             if (isAttack)
             {
@@ -68,11 +66,8 @@ namespace DungeonGO2.Battle
                 Apply(DamageLayer.Variance, Percent(1000 + _random.Range(-width, width)));
             }
 
-            result.FinalDamage = Math.Max(_config.MinDamage, damage.CutToInt());
-            result.ShieldAbsorbed = request.PiercesShield ? 0 : Math.Min(request.Target.Shield, result.FinalDamage);
-            result.HpDamage = result.FinalDamage - result.ShieldAbsorbed;
-            result.TargetHpAfter = Math.Max(0, request.Target.CurrentHp - result.HpDamage);
-            return result;
+            var finalDamage = Math.Max(_config.MinDamage, damage.CutToInt());
+            return new DamageResult(request, isCrit, baseDamage, afterDefense, afterBonus, afterCrit, finalDamage, layers);
         }
 
         /// <summary>0.1% 단위의 확률로 성공하는가.</summary>

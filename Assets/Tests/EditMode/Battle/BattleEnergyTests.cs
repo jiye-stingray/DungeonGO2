@@ -146,7 +146,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void MissedBasicAttack_Charges()
         {
-            var kit = new BattleTestKit(Missing(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0))));
+            var kit = new BattleTestKit(WithZeroAccuracy(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0))));
 
             kit.Step();
 

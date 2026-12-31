@@ -96,10 +96,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         public BattleUnit Unit(int unitId) => Battle.State.Units[unitId];
 
-        public void Kill(int unitId) => Hit(unitId, 99999, 0);
+        public void Kill(int unitId) => DealPiercing(unitId, 99999, 0);
 
         /// <summary>쉴드와 스탯에 상관없이 HP 를 amount 만큼 깎는다.</summary>
-        public DamageResult Hit(int targetId, int amount, int attackerId)
+        public DamageResult DealPiercing(int targetId, int amount, int attackerId)
         {
             return Battle.DealDamage(new DamageRequest(Unit(attackerId), Unit(targetId), DamageKind.True) { FlatDamage = amount, PiercesShield = true });
         }
@@ -222,14 +222,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>소수는 0.1 단위로 준다. 12.5 는 Tenths(125).</summary>
         public static StatNumber Tenths(long tenths) => StatNumber.FromTenths(tenths);
 
-        public static StatModifier Flat(StatType stat, StatNumber value, StatSourceKind source = StatSourceKind.Buff, int sourceId = 0)
+        public static StatModifier Flat(StatType stat, StatNumber value, StatSourceKind source = StatSourceKind.Buff)
         {
-            return new StatModifier(stat, ModifierKind.Flat, value, new StatSource(source, sourceId));
+            return new StatModifier(stat, ModifierKind.Flat, value, new StatSource(source, 0));
         }
 
-        public static StatModifier Percent(StatType stat, StatNumber value, StatSourceKind source = StatSourceKind.Buff, int sourceId = 0)
+        public static StatModifier Percent(StatType stat, StatNumber value)
         {
-            return new StatModifier(stat, ModifierKind.Percent, value, new StatSource(source, sourceId));
+            return new StatModifier(stat, ModifierKind.Percent, value, new StatSource(StatSourceKind.Buff, 0));
         }
 
         /// <summary>"12.5" 를 스탯 값으로.</summary>
@@ -250,11 +250,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             {
                 var words = part.Split(' ');
                 var from = words[1].Split(':');
-                var source = (StatSourceKind)Enum.Parse(typeof(StatSourceKind), from[0]);
-                var sourceId = from.Length == 1 ? 0 : int.Parse(from[1]);
-                return words[0].EndsWith("%")
-                    ? Percent(stat, Number(words[0].TrimEnd('%')), source, sourceId)
-                    : Flat(stat, Number(words[0]), source, sourceId);
+                var source = new StatSource((StatSourceKind)Enum.Parse(typeof(StatSourceKind), from[0]), from.Length == 1 ? 0 : int.Parse(from[1]));
+                var kind = words[0].EndsWith("%") ? ModifierKind.Percent : ModifierKind.Flat;
+                return new StatModifier(stat, kind, Number(words[0].TrimEnd('%')), source);
             }).ToArray();
         }
 
@@ -323,7 +321,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         /// <summary>플레이어의 공격이 언제나 빗나간다.</summary>
-        public static BattleSetup Missing(BattleSetup setup)
+        public static BattleSetup WithZeroAccuracy(BattleSetup setup)
         {
             setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.Accuracy, 0));
             return setup;

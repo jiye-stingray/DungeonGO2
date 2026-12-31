@@ -484,7 +484,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsNotInstanceOf<ICollection<KeyValuePair<DamageLayer, StatNumber>>>(layers);
             foreach (var type in new[] { typeof(DamageResult), typeof(DamageConfig), typeof(BattleUnit) })
             {
-                CollectionAssert.IsEmpty(type.GetProperties().Where(property => property.GetSetMethod() != null).Select(property => type.Name + "." + property.Name));
+                CollectionAssert.IsEmpty(type.GetProperties().Where(property => property.GetSetMethod(type == typeof(DamageResult)) != null).Select(property => type.Name + "." + property.Name));
             }
         }
 
@@ -523,7 +523,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var hits = new List<string>();
             var kit = WithHits(Setup(Player(hp: 10), Enemy(0)), hits, (k, unit, source) =>
             {
-                if (unit.UnitId == 1) k.Hit(source.UnitId, 99999, unit.UnitId);
+                if (unit.UnitId == 1) k.DealPiercing(source.UnitId, 99999, unit.UnitId);
             });
 
             var later = 0;
@@ -546,7 +546,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = WithHits(Setup(Player(), Enemy(0, spd: 20)), new List<string>(), (k, unit, source) =>
             {
-                if (unit.UnitId == 0) k.Hit(source.UnitId, 99999, unit.UnitId);
+                if (unit.UnitId == 0) k.DealPiercing(source.UnitId, 99999, unit.UnitId);
             });
 
             Assert.AreEqual(StepResult.Ended, kit.Step());
@@ -559,8 +559,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void CounterThatKillsTheLastEnemyOutsideAnAction_WinsAtOnce()
         {
-            var kit = WithHits(Setup(Player(), Enemy(0)), new List<string>(), (k, unit, source) => k.Hit(source.UnitId, 99999, unit.UnitId));
-            kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) => kit.Hit(0, 1, 1));
+            var kit = WithHits(Setup(Player(), Enemy(0)), new List<string>(), (k, unit, source) => k.DealPiercing(source.UnitId, 99999, unit.UnitId));
+            kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) => kit.DealPiercing(0, 1, 1));
 
             Assert.AreEqual(StepResult.Ended, kit.Step());
 
@@ -616,12 +616,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
             {
                 if (!attackerDies)
                 {
-                    kit.Hit(1, 1, 0);
+                    kit.DealPiercing(1, 1, 0);
                     return;
                 }
 
                 kit.Kill(1);
-                kit.Hit(0, 1, 1);
+                kit.DealPiercing(0, 1, 1);
             });
 
             kit.Step();
@@ -629,31 +629,42 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(expected, aimed);
         }
 
-        [TestCase("coef 0", "coefPercent")]
-        [TestCase("coef 10000.1", "coefPercent")]
-        [TestCase("ignore -0.1", "ignoreDefensePercent")]
-        [TestCase("ignore 100.1", "ignoreDefensePercent")]
-        [TestCase("flat 0", "flatDamage")]
-        [TestCase("flat on Skill", "flatDamage")]
-        [TestCase("skill of other", "skill")]
-        public void InvalidRequest_ChangesNothing(string wrong, string field)
+        [TestCase(0)]
+        [TestCase(100001)]
+        public void CoefOutOfRange_IsRejected(int tenths)
+        {
+            AssertInvalid("coefPercent", kit => new DamageRequest(kit.Unit(0), kit.Unit(1), DamageKind.Skill) { CoefPercent = Tenths(tenths) });
+        }
+
+        [TestCase(-1)]
+        [TestCase(1001)]
+        public void IgnoreDefenseOutOfRange_IsRejected(int tenths)
+        {
+            AssertInvalid("ignoreDefensePercent", kit => new DamageRequest(kit.Unit(0), kit.Unit(1), DamageKind.Skill) { IgnoreDefensePercent = Tenths(tenths) });
+        }
+
+        [TestCase(DamageKind.True, 0)]
+        [TestCase(DamageKind.Skill, 10)]
+        public void InvalidFlatDamage_IsRejected(DamageKind kind, int amount)
+        {
+            AssertInvalid("flatDamage", kit => new DamageRequest(kit.Unit(0), kit.Unit(1), kind) { FlatDamage = amount });
+        }
+
+        [Test]
+        public void SkillOfAnotherUnit_IsRejected()
+        {
+            AssertInvalid("skill", kit => new DamageRequest(kit.Unit(1), kit.Unit(0), DamageKind.Skill) { Skill = kit.Unit(0).Skills[0] });
+        }
+
+        /// <summary>요청을 이름을 대고 거절하고, 상태와 이벤트와 이어지는 난수가 그대로다.</summary>
+        private static void AssertInvalid(string field, Func<BattleTestKit, DamageRequest> request)
         {
             var kit = new BattleTestKit(Setup(Player(energy: new EnergySetup(3, 0, 0, 0), skills: Skill(1)), Enemy(0)));
             var next = -1;
             kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) =>
             {
-                var request = new DamageRequest(kit.Unit(0), kit.Unit(1), wrong == "flat 0" ? DamageKind.True : DamageKind.Skill);
-                var words = wrong.Split(' ');
-                if (words[0] == "coef") request.CoefPercent = Number(words[1]);
-                else if (words[0] == "ignore") request.IgnoreDefensePercent = words[1] == "-0.1" ? Tenths(-1) : Number(words[1]);
-                else if (words[0] == "flat") request.FlatDamage = wrong == "flat 0" ? 0 : 10;
-                else
-                {
-                    request = new DamageRequest(kit.Unit(1), kit.Unit(0), DamageKind.Skill) { Skill = kit.Unit(0).Skills[0] };
-                }
-
                 var before = kit.Snapshot();
-                StringAssert.Contains(field, Assert.Throws<ArgumentException>(() => kit.Battle.DealDamage(request)).Message);
+                StringAssert.Contains(field, Assert.Throws<ArgumentException>(() => kit.Battle.DealDamage(request(kit))).Message);
                 Assert.AreEqual(before, kit.Snapshot());
                 next = kit.Battle.Roll(0, 1000000);
             });

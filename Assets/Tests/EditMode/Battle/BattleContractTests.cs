@@ -23,7 +23,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void NegativeDamage_Throws()
         {
-            AtFirstTurn(Valid(), kit => AssertRejected<ArgumentException>(kit, () => kit.Hit(1, -1, 0)));
+            AtFirstTurn(Valid(), kit => AssertRejected<ArgumentException>(kit, () => kit.DealPiercing(1, -1, 0)));
         }
 
         [Test]
@@ -255,7 +255,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             AtFirstTurn(Valid(), kit =>
             {
-                kit.Hit(0, 1, 2);
+                kit.DealPiercing(0, 1, 2);
 
                 var damaged = kit.Battle.State.Events.Last();
                 Assert.AreEqual(SourceKind.Unit, damaged.SourceRef.Value.Kind);

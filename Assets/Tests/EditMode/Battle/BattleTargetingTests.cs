@@ -104,7 +104,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void LowestHpEnemy_ComparesHpNotRatio()
         {
             var kit = Kit(TargetType.LowestHpEnemy, new[] { 1000, 200 });
-            kit.On(TriggerType.TurnStart, 0, () => kit.Hit(1, 700, 1));
+            kit.On(TriggerType.TurnStart, 0, () => kit.DealPiercing(1, 700, 1));
 
             kit.Step();
 
@@ -266,7 +266,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void LowestHpEnemy_IsPickedAgainBeforeResolve()
         {
             var kit = Kit(TargetType.LowestHpEnemy, new[] { 300, 200, 250 });
-            kit.On(TriggerType.BeforeAction, 0, () => kit.Hit(3, 150, 3));
+            kit.On(TriggerType.BeforeAction, 0, () => kit.DealPiercing(3, 150, 3));
 
             kit.Step();
 
@@ -816,7 +816,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             public IEnumerator<BattleUnit> GetEnumerator()
             {
-                _kit.Hit(1, 1, 1);
+                _kit.DealPiercing(1, 1, 1);
                 return _units.GetEnumerator();
             }
 
