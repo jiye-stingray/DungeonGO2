@@ -37,6 +37,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
             StringAssert.EndsWith("hp=" + kit.Unit(0).CurrentHp, expected);
         }
 
+        [Test]
+        public void Heal_UsesTheHealPowerOfTheMoment()
+        {
+            var kit = Use(Active(1, TargetType.Self, "s", new StatModEffect(StatType.HealPower, ModifierKind.Flat, 20), new HealEffect(100)));
+
+            StringAssert.Contains("amount=120 ", kit.Lines(EventType.Healed).Single());
+        }
+
         // 쉴드: 내림(기준 × (1 + ShieldPower/100)). 상한은 최대 HP
         [TestCase("60", null, 0, "amount=75 applied=75 shield=75")]
         [TestCase("60", null, 60, "amount=75 applied=75 shield=135")]
@@ -215,6 +223,44 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsEmpty(kit.Lines(EventType.ShieldChanged));
         }
 
+        /// <summary>반격에 죽은 유닛은 다음 히트의 대상도, 다음 효과의 대상도 고르지 않는다.</summary>
+        [Test]
+        public void AttackerThatDies_PicksNoMoreTargets()
+        {
+            var next = 0;
+            var slam = Active(1, TargetType.RandomEnemy, "slam", new DamageEffect(100, 3), new ShieldEffect(100, targetType: TargetType.Self));
+            var counter = new SkillDef("counter", SkillTrigger.OnHitTaken, TargetType.Attacker, new[] { new DamageEffect(100) });
+            var kit = new BattleTestKit(Setup(Player(atk: 100, spd: 1, skills: counter),
+                Enemy(0, hp: 50, unitType: UnitType.Boss, energy: new EnergySetup(3, 1, 0, 0), skills: slam), Enemy(1)));
+            kit.On(TriggerType.AfterAction, 1, () => next = kit.Battle.Roll(0, 1000000));
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { TargetType.RandomEnemy, TargetType.Attacker }, kit.Resolved().Select(resolved => resolved.TargetType));
+            // 대상 하나, 판정 셋, 반격의 확률 하나와 판정 셋
+            Assert.AreEqual(RollAfter(1, 8), next);
+        }
+
+        [Test]
+        public void EffectOfAPassive_MayNameTheAttacker()
+        {
+            var back = new SkillDef("back", SkillTrigger.OnHitTaken, TargetType.Self, new EffectDef[] { new ShieldEffect(10), new DamageEffect(10, targetType: TargetType.Attacker) });
+            var kit = new BattleTestKit(Setup(Player(atk: 100, spd: 1, skills: back), Enemy(0)));
+            kit.Step();
+
+            Assert.AreEqual(990, kit.Unit(1).CurrentHp);
+        }
+
+        [Test]
+        public void EffectsOfAPassive_ShareItsTarget()
+        {
+            var passive = Passive(SkillTrigger.OnTurnStart, TargetType.RandomEnemy, new DamageEffect(10), new StatModEffect(StatType.Spd, ModifierKind.Flat, -1));
+            var kit = new BattleTestKit(Setup(Player(atk: 100, skills: passive), Enemy(0), Enemy(1), Enemy(2)));
+            kit.Step();
+
+            Assert.AreEqual(1, kit.Resolved().Count(resolved => resolved.TargetType == TargetType.RandomEnemy));
+            Assert.AreEqual(Targets(kit, EventType.Damaged)[0], Targets(kit, EventType.StatChanged)[0]);
+        }
+
         [Test]
         public void DamageOptions_ReachTheCalculation()
         {
@@ -334,6 +380,17 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Battle.SubmitAction(ActionType.Skill, 0);
 
             Assert.Throws<NotSupportedException>(() => kit.Step());
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
+        }
+
+        [Test]
+        public void StatusRuleThatThrows_StopsTheBattleEvenWhenSwallowed()
+        {
+            var passive = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new ApplyStatusEffect("status_burn"));
+            var kit = new BattleTestKit(Setup(Player(spd: 1, skills: passive), Enemy(0)));
+            kit.Rules.OnApplyStatus = (owner, target, skill, effect) => throw new NotSupportedException();
+            kit.On(TriggerType.BeforeAction, 1, () => Assert.Throws<NotSupportedException>(() => kit.DealPiercing(0, 1, 1)));
+
             Assert.Throws<InvalidOperationException>(() => kit.Step());
         }
 

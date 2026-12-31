@@ -70,16 +70,22 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         /// <summary>시점의 구독이 먼저이고 패시브가 뒤다. 턴 종료만 반대다.</summary>
+        [TestCase(SkillTrigger.OnBattleStart, TriggerType.BattleStart, false)]
+        [TestCase(SkillTrigger.OnRoundStart, TriggerType.RoundStart, false)]
+        [TestCase(SkillTrigger.OnEveryNRounds, TriggerType.RoundEnd, false)]
         [TestCase(SkillTrigger.OnTurnStart, TriggerType.TurnStart, false)]
         [TestCase(SkillTrigger.OnAttack, TriggerType.BeforeAction, false)]
         [TestCase(SkillTrigger.OnAfterAction, TriggerType.AfterAction, false)]
         [TestCase(SkillTrigger.OnTurnEnd, TriggerType.TurnEnd, true)]
         public void PassiveRuns_AfterTheSubscribersExceptAtTurnEnd(SkillTrigger trigger, TriggerType moment, bool passiveFirst)
         {
-            var kit = Auto(Player(skills: On(trigger)), Enemy(0));
+            var kit = Auto(Player(skills: Passive("p", trigger, TargetType.Self, Mark)), Enemy(0));
             var fired = -1;
-            kit.On(moment, 0, () => fired = kit.Fired().Length);
-            kit.Step();
+            kit.Battle.Subscribe(moment, (type, unit, source) =>
+            {
+                if (fired < 0) fired = kit.Fired().Length;
+            });
+            kit.Step(trigger == SkillTrigger.OnEveryNRounds ? 3 : 1);
 
             Assert.AreEqual(passiveFirst ? 1 : 0, fired);
             Assert.AreEqual(1, kit.Fired().Length);
@@ -97,6 +103,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "ActionChosen 0", "PassiveTriggered 0", "StatChanged 0", "Damaged 0" }, Around(kit, EventType.ActionChosen, EventType.StatChanged, EventType.Damaged));
             Assert.AreEqual(850, kit.Unit(2).CurrentHp);
             Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
+        }
+
+        [Test]
+        public void OnAttack_ReachesEveryTargetOfTheAction()
+        {
+            var weaken = new SkillDef("weaken", SkillTrigger.OnAttack, TargetType.ActionTarget, new[] { new StatModEffect(StatType.DmgTaken, ModifierKind.Flat, 5) });
+            var kit = UseFirstSkill(Setup(Player(energy: new EnergySetup(3, 1, 0, 0), skills: new[] { Skill(1, TargetType.AllEnemies), weaken }), Enemy(0), Enemy(1)));
+
+            Assert.AreEqual(2, kit.Lines(EventType.StatChanged).Length);
         }
 
         [TestCase(true, true)]
@@ -126,11 +141,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void ActionTarget_IsNeverTheOwner()
         {
+            // 스킬의 대상은 자신이고 피해 효과만 적을 고른다. 행동의 대상은 스킬의 대상이다.
+            var skill = Active(1, TargetType.Self, "s", new DamageEffect(10, targetType: TargetType.SingleEnemy));
+            var before = new SkillDef("before", SkillTrigger.OnAttack, TargetType.ActionTarget, new[] { Strike });
             var after = new SkillDef("after", SkillTrigger.OnAfterAction, TargetType.ActionTarget, new[] { Strike });
-            var kit = UseFirstSkill(Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: new[] { Skill(1, TargetType.Self), after }), Enemy(0)));
+            var kit = UseFirstSkill(Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: new[] { skill, before, after }), Enemy(0)));
 
-            CollectionAssert.AreEqual(new[] { "0 after" }, kit.Fired());
-            Assert.IsEmpty(kit.Lines(EventType.Damaged));
+            CollectionAssert.AreEqual(new[] { "0 before", "0 after" }, kit.Fired());
+            Assert.AreEqual(1, kit.Lines(EventType.Damaged).Length);
+            Assert.AreEqual(1000, kit.Unit(0).CurrentHp);
         }
 
         [TestCase(0, 0, 1000, 1)]
@@ -159,6 +178,31 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "0 after" }.Concat(Enumerable.Repeat("0 p", times)), kit.Fired());
         }
 
+        [Test]
+        public void OnKill_CountsEveryDamageEffectButNoMiss()
+        {
+            var skill = Active(1, TargetType.SingleEnemy, "s", new DamageEffect(100), new DamageEffect(1, targetType: TargetType.AllEnemies));
+            var kit = UseFirstSkill(Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: new[] { skill, On(SkillTrigger.OnKill) }), Enemy(0, hp: 100), Enemy(1)));
+            CollectionAssert.AreEqual(new[] { "0 p" }, kit.Fired());
+
+            var missed = new BattleTestKit(WithZeroAccuracy(Setup(Player(atk: 100, skills: On(SkillTrigger.OnKill)), Enemy(0))));
+            missed.Step();
+            Assert.AreEqual(1, missed.Lines(EventType.Miss).Length);
+            Assert.IsEmpty(missed.Fired());
+        }
+
+        /// <summary>처치 패시브가 마지막 적을 죽여도 그 발동을 마친 뒤에 이긴다.</summary>
+        [Test]
+        public void OnKill_ThatWins_FinishesItsEffects()
+        {
+            var kill = On(SkillTrigger.OnKill, "kill", null, 1, 100, new DamageEffect(100, targetType: TargetType.SingleEnemy), new ShieldEffect(10));
+            var kit = Auto(Player(atk: 100, skills: kill), Enemy(0, hp: 100), Enemy(1, hp: 100));
+            kit.Step();
+
+            Assert.AreEqual(Result.Win, kit.Battle.State.Result);
+            Assert.AreEqual(10, kit.Unit(0).Shield);
+        }
+
         /// <summary>행동에 맞고 살아남은 적이 뒤따른 일로 죽으면 처치로 세지 않는다.</summary>
         [Test]
         public void OnKill_CountsOnlyTheActionsOwnHits()
@@ -183,6 +227,27 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             Assert.AreEqual(times, kit.Fired().Length);
+        }
+
+        [Test]
+        public void OnHpBelow_WorksForHugeHp()
+        {
+            var kit = Auto(Player(hp: 100000000, spd: 1, skills: On(SkillTrigger.OnHpBelow, param: 50)), Enemy(0));
+            kit.On(TriggerType.TurnStart, 1, () => kit.DealPiercing(0, 80000000, 1));
+            kit.Step();
+
+            Assert.AreEqual(1, kit.Fired().Length);
+        }
+
+        [Test]
+        public void OnHpBelow_FiresBeforeTheHitTakenSubscribers()
+        {
+            var kit = Auto(Player(spd: 1, skills: On(SkillTrigger.OnHpBelow, param: 100)), Enemy(0));
+            var fired = -1;
+            kit.On(TriggerType.HitTaken, 0, () => fired = kit.Fired().Length);
+            kit.Step();
+
+            Assert.AreEqual(1, fired);
         }
 
         [Test]
@@ -288,7 +353,114 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "0 aa" }, last.Fired());
         }
 
+        [Test]
+        public void DeadUnit_HasNoRoundPassiveInTheNextRound()
+        {
+            var kit = Auto(Player(atk: 100), Enemy(0, hp: 100, skills: On(SkillTrigger.OnRoundStart, "r")), Enemy(1));
+            kit.Step(4);
+
+            CollectionAssert.AreEqual(new[] { "1 r" }, kit.Fired());
+        }
+
+        /// <summary>이긴 뒤에는 같은 시점의 다음 패시브도, 행동도, 라운드도 없다.</summary>
+        [TestCase(SkillTrigger.OnBattleStart)]
+        [TestCase(SkillTrigger.OnTurnStart)]
+        public void PassiveThatWins_EndsTheBattleThere(SkillTrigger trigger)
+        {
+            var sweep = On(trigger, "sweep", null, 1, 100, new DamageEffect(100, targetType: TargetType.AllEnemies));
+            var kit = Auto(Player(atk: 100, skills: new[] { sweep, On(trigger, "next") }), Enemy(0, hp: 10));
+
+            Assert.AreEqual(StepResult.Ended, kit.Step());
+            CollectionAssert.AreEqual(new[] { "0 sweep" }, kit.Fired());
+            Assert.AreEqual(EventType.BattleEnded, kit.EventTypes().Last());
+            Assert.AreEqual(0, kit.Count("CanAct 0"));
+        }
+
+        [Test]
+        public void UnitThatDiesInItsTurnEndPassive_HasNoTurnEndMoment()
+        {
+            var poke = new SkillDef("poke", SkillTrigger.OnTurnEnd, TargetType.SingleEnemy, new[] { new DamageEffect(1) });
+            var kit = Auto(Player(atk: 100, spd: 1), Enemy(0, hp: 100, skills: poke), Enemy(1));
+            kit.On(TriggerType.HitTaken, 0, () =>
+            {
+                if (kit.Fired().Length == 1 && kit.Unit(1).IsAlive) kit.Kill(1);
+            });
+            kit.Step();
+
+            Assert.IsFalse(kit.Unit(1).IsAlive);
+            Assert.AreEqual(0, kit.Count("TurnEnd 1"));
+        }
+
         // ---- 발동 규칙
+
+        /// <summary>앞의 패시브가 조건이나 확률에 걸려도 같은 트리거의 다음 패시브는 발동한다.</summary>
+        [Test]
+        public void PassiveThatDoesNotFire_LeavesTheNextOne()
+        {
+            var kit = Auto(Player(skills: new[]
+            {
+                On(SkillTrigger.OnTurnStart, "never", chance: 0), On(SkillTrigger.OnTurnStart, "always"),
+                On(SkillTrigger.OnEveryNRounds, "n2", 2), On(SkillTrigger.OnEveryNRounds, "n1", 1)
+            }), Enemy(0));
+            kit.Step(2);
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { "0 always", "0 n1", "0 always" }, kit.Fired());
+        }
+
+        [Test]
+        public void FailedChance_IsNotCounted()
+        {
+            var next = 0;
+            var kit = Auto(Player(spd: 1, skills: Counter(chance: 0)), Enemy(0));
+            kit.On(TriggerType.TurnStart, 1, () =>
+            {
+                kit.DealPiercing(0, 1, 1);
+                kit.DealPiercing(0, 1, 1);
+                next = kit.Battle.Roll(0, 1000000);
+            });
+            kit.Step();
+
+            Assert.AreEqual(RollAfter(1, 2), next);
+        }
+
+        [Test]
+        public void RoundPassive_IsNotCountedForTheTurn()
+        {
+            var count = -1;
+            var kit = Auto(Player(skills: On(SkillTrigger.OnEveryNRounds, param: 1)), Enemy(0));
+            kit.Battle.Subscribe(TriggerType.RoundStart, (type, unit, source) => count = kit.Unit(0).Skills[0].TriggersThisTurn);
+            kit.Step(3);
+
+            Assert.AreEqual(1, kit.Fired().Length);
+            Assert.AreEqual(0, count);
+        }
+
+        /// <summary>턴 시작 구독이 준 피해(지속 피해의 자리)의 발동도 그 턴의 횟수에 든다.</summary>
+        [Test]
+        public void TurnLimit_ResetsBeforeTheTurnStartSubscribers()
+        {
+            var kit = Auto(Player(spd: 1, skills: Counter()), Enemy(0));
+            kit.On(TriggerType.TurnStart, 1, () => kit.DealPiercing(0, 1, 1));
+            kit.Step();
+
+            Assert.AreEqual(1, kit.Fired().Length);
+        }
+
+        [Test]
+        public void SelectTargets_DoesNotTakeActionTarget()
+        {
+            var kit = Auto(Player(), Enemy(0));
+            var asked = false;
+            kit.On(TriggerType.TurnStart, 0, () =>
+            {
+                asked = true;
+                Assert.Throws<ArgumentException>(() => kit.Battle.SelectTargets(kit.Unit(0), TargetType.ActionTarget));
+            });
+            kit.Step();
+
+            Assert.IsTrue(asked);
+        }
 
         [TestCase(29, 1)]
         [TestCase(30, 0)]

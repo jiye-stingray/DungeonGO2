@@ -179,6 +179,33 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void PetEnergy_IsRecordedForTheOwnerAndThePet()
+        {
+            var energy = new EnergySetup(3, 1, 0, 0);
+            var setup = Setup(Player(energy: energy), Enemy(0, unitType: UnitType.Boss, energy: energy));
+            setup.Companions.Add(new CompanionSetup { PetId = "p", Skills = { Passive(SkillTrigger.OnEveryNRounds, TargetType.SingleEnemy, new EnergyEffect(1)) } });
+            var kit = new BattleTestKit(setup);
+            kit.Step(3);
+
+            CollectionAssert.AreEqual(new[] { "EnergyChanged actor=0 target=1 source=Companion:0 amount=1 energy=2" }, kit.Lines(EventType.EnergyChanged));
+        }
+
+        [Test]
+        public void Log_ListsTheSkillsOfEachPet()
+        {
+            var setup = Setup(Player(), Enemy(0));
+            setup.Companions.Add(new CompanionSetup { PetId = "none" });
+            foreach (var id in new[] { "a", "b" })
+            {
+                setup.Companions.Add(new CompanionSetup { PetId = "pet_" + id, Skills = { Passive(id, SkillTrigger.OnEveryNRounds, TargetType.Self, new ShieldEffect(1)) } });
+            }
+
+            CollectionAssert.AreEqual(
+                new[] { "companion 0 none slot=0 owner=0 skills=-", "companion 1 pet_a slot=0 owner=0 skills=0:a", "companion 2 pet_b slot=0 owner=0 skills=1:b" },
+                BattleLogText.Write(new BattleTestKit(setup).Battle.State).Split('\n').Where(line => line.StartsWith("companion")));
+        }
+
+        [Test]
         public void PetSkillOfAnotherTrigger_IsRejected()
         {
             var setup = WithPet(Enemy(0));
@@ -187,6 +214,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             setup.Companions[1].Skills[0] = Skill(1, id: "a");
             AssertRejected(setup, "the trigger of a must be OnEveryNRounds");
+
+            setup.Companions[1].Skills[0] = Passive("ok", SkillTrigger.OnEveryNRounds, TargetType.Self, new ShieldEffect(20));
+            setup.Companions[1].Skills.Add(Passive("second", SkillTrigger.OnKill, TargetType.Self, new ShieldEffect(20)));
+            AssertRejected(setup, "the trigger of second must be OnEveryNRounds");
         }
 
         [Test]

@@ -69,6 +69,10 @@ for word in "trigger=OnHitTaken" "trigger=OnKill" "trigger=OnHpBelow" "trigger=O
 "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" >"$tmp/out"
 tail -n 1 "$tmp/out" | grep -Fx "203 BattleEnded result=Win reason=EnemiesDefeated round=8"
 
+# 데이터 파일이 쓰지 않는 옵션(필중, 방어 무시, 관통, 여러 번, True, 효과별 타겟, 생략한 maxStacks)도 읽은 대로 쓰인다.
+options=Tools/BattleCli/CheckData/options
+"$dotnet" "$cli" --seed 1 --skills "$options-skills.json" --battle "$options-battle.json" --actions sweep@4,pierce@4,pierce@4,pierce@4 | diff "$options-seed-1.txt" -
+
 # 같은 판의 첫 화염구는 치명타를 100, 편차를 0 으로 두면 피해 156, 흡수 30, HP 374 다.
 sed '1,/"critRate"/s/"critRate": 50/"critRate": 100/' "$damage" >"$tmp/battle.json"
 sed 's/"variancePercent": 5/"variancePercent": 0/' Assets/Data/Battle/battle-config.json >"$tmp/config.json"
@@ -314,6 +318,7 @@ for text in '' '[' null '[null]' '{}'; do
   fails skills --seed 1 --skills "$tmp/skills.json"
   fails skills --seed 1 --skills "$tmp/skills.json" --stats 0
 done
+fails_def "skills has a null value" skill_smash 'skills.append(None)'
 fails_def "skill skill_smash is defined twice" skill_smash 'skills.append(s)'
 fails_def "skill a b: id" skill_smash 's["id"] = "a b"'
 fails_def "skill skill_smash: kind of OnSelect must be Active" skill_smash 's["kind"] = "Passive"'
@@ -323,6 +328,8 @@ fails_def "targetType is unknown: Nobody" skill_smash 's["targetType"] = "Nobody
 fails_def "targetType is unknown: SingleEnemy,AllEnemies" skill_smash 's["targetType"] = "SingleEnemy,AllEnemies"'
 fails_def "cost" skill_smash 's["cost"] = 0'
 fails_def "cooldownTurns is not supported" skill_smash 's["cooldownTurns"] = 1'
+fails_def "cooldownTurns is not supported" skill_smash 's["cooldownTurns"] = -1'
+fails_def "maxTriggersPerTurn of OnHpBelow must be 1" passive_last_stand 's["maxTriggersPerTurn"] = 2'
 fails_def "triggerParam is required" passive_last_stand 's["triggerParam"] = None'
 fails_def "triggerParam is not allowed" passive_counter 's["triggerParam"] = 1'
 fails_def "effects is null" skill_smash 's["effects"] = None'
@@ -346,6 +353,10 @@ fails_def "statusId" skill_fireball 'del e[1]["statusId"]'
 fails_def "skill skill_smash: effects[0]: targetType of Damage cannot be Self" skill_smash 's["targetType"] = "Self"'
 fails_def "targetType Attacker is only for OnHitTaken" skill_smash 's["targetType"] = "Attacker"'
 fails_def "levelTable 1 has another coefPercent" skill_smash 's["levelTable"]["1"]["coefPercent"] = 131'
+fails_def "levelTable 1 has another maxHpPercent" passive_opening_shield 's["levelTable"]["1"]["maxHpPercent"] = 7'
+fails_def "levelTable 1 has another chance" passive_counter 's["levelTable"]["1"]["chance"] = 29'
+fails_def "coefPercent must be greater than 0" skill_smash 's["levelTable"]["2"] = {"coefPercent": -5}'
+fails_def "value of statModifier cannot be 0" pet_freya_battle 'e[1]["statModifier"]["value"] = 0'
 fails_def "one decimal place: 1.25" skill_smash 'e[0]["coefPercent"] = 1.25'
 fails_def "extraKey" skill_smash 's["extraKey"] = 1'
 fails_def "name" skill_smash 'del s["name"]'
