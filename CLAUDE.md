@@ -2,7 +2,7 @@
 
 ## 프로젝트 개요
 - 카피바라 GO 스타일의 로그라이트 턴제 전투 모바일 게임. Unity 6 (6000.3.x), 2D URP.
-- 저장소 루트가 유니티 프로젝트 루트다. `Assets/`, `Packages/`, `ProjectSettings/`만 추적한다.
+- 저장소 루트가 유니티 프로젝트 루트다. 유니티 쪽은 `Assets/`, `Packages/`, `ProjectSettings/`만 추적한다. 유니티가 읽지 않는 것으로 `Tools/`(터미널 실행기, dotnet 검사)와 `docs/`(계획서, 팀 결정, 기록)를 함께 추적한다.
 - 시스템 기획서는 노션 `DungeonGO2 / 기획서` 데이터베이스에 시스템당 1페이지로 있다. 코드는 기획서의 번호(01 전투 코어 ~ 07 상태이상)와 데이터 구조 이름(BattleUnit, SkillDef, StatusDef 등)을 따른다.
 - 개발 원칙: 프로토타입 우선, 점진 확장. 각 기획 페이지의 "프로토타입 범위" 절이 1차 구현 범위다.
 
@@ -59,4 +59,5 @@
 ## 코드 규칙
 - 전투 로직은 순수 C#으로 작성하고 UnityEngine 연출 코드와 분리한다. 로직은 시드 하나로 결정적이어야 하며 이벤트 로그를 남긴다(기획서 01 규칙 8).
 - 테스트는 `Assets/Tests/EditMode/` 아래 asmdef에 둔다. 새 게임 코드 어셈블리를 만들면 테스트 asmdef의 references에 추가한다.
+- 전투 규칙은 유니티 없이 확인한다. 빌드·테스트는 `Tools/check.sh`, 한 판 돌리기는 `~/.dotnet/dotnet run --project Tools/BattleCli -- --seed 918273`. 같은 테스트를 유니티 EditMode 도 돌린다.
 - 수치 밸런스 값은 코드에 하드코딩하지 않고 데이터(ScriptableObject 또는 JSON)로 둔다. 기획서의 예시값을 기본값으로 쓴다.

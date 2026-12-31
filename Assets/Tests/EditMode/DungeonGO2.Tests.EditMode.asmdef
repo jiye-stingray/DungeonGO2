@@ -3,7 +3,8 @@
     "rootNamespace": "DungeonGO2.Tests.EditMode",
     "references": [
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "DungeonGO2.Battle"
     ],
     "includePlatforms": [
         "Editor"

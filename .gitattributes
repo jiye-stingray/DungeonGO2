@@ -15,6 +15,7 @@
 *.json    text eol=lf
 *.yml     text eol=lf
 *.md      text eol=lf
+/Assets/Tests/**/*.txt text eol=lf
 
 # 바이너리는 줄바꿈 변환 대상에서 제외한다.
 *.png     binary

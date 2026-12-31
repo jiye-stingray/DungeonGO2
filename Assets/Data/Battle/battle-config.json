@@ -1,0 +1,6 @@
+{
+    "maxEnemies": 5,
+    "maxRounds": 50,
+    "speedOptions": [1, 2, 3],
+    "temporaryDamageSpreadPercent": 5
+}
