@@ -113,7 +113,7 @@ namespace DungeonGO2.Battle.Data
         {
             return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
                 Items(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
-                OptionalWhole(skill, "chance"), OptionalWhole(skill, "maxTriggersPerTurn"), Text(skill, "name"), Text(skill, "vfxKey"),
+                OptionalWhole(skill, "chance"), OptionalWhole(skill, "maxTriggersPerTurn"), Text(skill, "name"), OptionalText(skill, "vfxKey"),
                 // 숫자로 시작하는 이름은 item 속성에 온다.
                 Items(skill, "levelTable").ToDictionary(level => Whole(level.Attribute("item").Value),
                     level => new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"))));
@@ -177,6 +177,8 @@ namespace DungeonGO2.Battle.Data
             if (!Has(parent, name)) throw new ArgumentException(name + " is missing in " + parent);
             return parent.Element(name).Value;
         }
+
+        private static string OptionalText(XElement parent, string name) => Has(parent, name) ? Text(parent, name) : null;
 
         private static IEnumerable<XElement> Items(XElement parent, string name) => parent.Element(name)?.Elements() ?? Enumerable.Empty<XElement>();
 

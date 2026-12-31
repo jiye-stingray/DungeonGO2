@@ -143,6 +143,17 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                 var hit = group.Cues.Where(cue => cue.Kind == CueKind.Hit || cue.Kind == CueKind.Miss).Select(cue => cue.UnitId).ToArray();
                 CollectionAssert.AllItemsAreUnique(hit, "한 묶음에서 같은 유닛을 두 번 맞히지 않는다");
             }
+
+            AssertEachUnitInEventOrder(script);
+        }
+
+        /// <summary>재생이 한 유닛에 넣는 동작은 이벤트 순서와 같다. 묶음 사이에서도, 미뤄 둔 동작이 있어도 그렇다.</summary>
+        private static void AssertEachUnitInEventOrder(PlaybackScript script)
+        {
+            foreach (var unit in script.Groups.SelectMany(group => group.Cues).Where(cue => cue.UnitId.HasValue).GroupBy(cue => cue.UnitId.Value))
+            {
+                CollectionAssert.IsOrdered(unit.Select(cue => cue.Seq).ToArray(), "유닛 " + unit.Key + " 의 동작 순서");
+            }
         }
 
         [Test]
@@ -350,6 +361,28 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.IsTrue(script.Groups.Skip(lunge + 2).Any(group => group.Cues[0].Kind == CueKind.HpSet), "줄어든 HP 는 공격 뒤에 보인다");
             var model = new PlaybackModel(script);
             foreach (var cue in script.Groups.SelectMany(group => group.Cues)) model.Apply(cue);
+            AssertSame(script.Final, model.Units);
+        }
+
+        [Test]
+        public void HpDropDeferredDuringAnAttack_StaysBeforeTheNextHitOnThatUnit()
+        {
+            var skill = Active(1, TargetType.AllEnemies, "squeeze",
+                new DamageEffect(400, kind: DamageKind.True, targetType: TargetType.SingleEnemy),
+                new StatModEffect(StatType.Hp, ModifierKind.Flat, -100),
+                new DamageEffect(300, kind: DamageKind.True));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0, hp: 300), Enemy(1, hp: 300), Enemy(2, hp: 300));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+
+            Assert.IsTrue(script.Groups.Any(group => group.Cues[0].Kind == CueKind.HpSet), "줄어든 최대 HP 가 HP 를 깎는다");
+            AssertEachUnitInEventOrder(script);
+            var model = new PlaybackModel(script);
+            foreach (var group in script.Groups)
+            {
+                foreach (var cue in group.Cues) model.Apply(cue);
+                if (group.Cues[0].Kind == CueKind.BattleEnd) break;
+            }
+
             AssertSame(script.Final, model.Units);
         }
 

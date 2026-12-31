@@ -36,6 +36,7 @@ namespace DungeonGO2.Battle.Playback
 
         /// <summary>
         /// 이벤트를 동작으로 바꾼다. start 는 전투가 첫 이벤트를 남기기 전에 찍어 둔 유닛이고, finished 는 끝난 전투다.
+        /// 전투 설정이 없어 speedOptions 가 null 이면 전투의 배속 하나만 고를 수 있다.
         /// </summary>
         public static PlaybackScript Build(IReadOnlyList<UnitSnapshot> start, BattleState finished, IReadOnlyList<int> speedOptions)
         {
@@ -117,6 +118,7 @@ namespace DungeonGO2.Battle.Playback
                         Strike(PlaybackCue.Miss(e.Seq, e.TargetId.Value));
                         break;
                     case EventType.UnitDied:
+                        KeepOrder(e.TargetId);
                         _deaths.Add(Applied(PlaybackCue.Death(e.Seq, e.TargetId.Value)));
                         break;
                     case EventType.StatChanged:
@@ -178,7 +180,17 @@ namespace DungeonGO2.Battle.Playback
                 Groups.Add(new PlaybackGroup(new[] { Applied(cue) }));
             }
 
-            private void Strike(PlaybackCue cue) => _strike.Add(Applied(cue));
+            private void Strike(PlaybackCue cue)
+            {
+                KeepOrder(cue.UnitId);
+                _strike.Add(Applied(cue));
+            }
+
+            /// <summary>미뤄 둔 동작의 유닛이 다시 나오면 먼저 내보낸다. 재생도 같은 유닛의 값을 이벤트 순서대로 넣는다.</summary>
+            private void KeepOrder(int? unitId)
+            {
+                if (_later.Any(cue => cue.UnitId == unitId)) Flush();
+            }
 
             /// <summary>재생이 보는 유닛 값에 동작을 넣고 그 동작을 돌려준다.</summary>
             private PlaybackCue Applied(PlaybackCue cue)

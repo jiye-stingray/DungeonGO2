@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using DungeonGO2.Battle.Data;
@@ -26,6 +27,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Number_RejectsMoreThanOneDecimalPlace(string text)
         {
             Assert.Throws<ArgumentException>(() => BattleDataReader.Number(text));
+        }
+
+        [Test]
+        public void Skills_WithoutVfxKey_AreReadLikeTheCli()
+        {
+            const string skills = "[{\"id\":\"sweep\",\"name\":\"sweep\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1," +
+                "\"targetType\":\"AllEnemies\",\"effects\":[{\"type\":\"Damage\",\"coefPercent\":100}]}]";
+            var reader = new BattleDataReader(Encoding.UTF8.GetBytes(skills), BattleDataFile.Bytes("battle-config.json"));
+
+            var skill = reader.Skills.Single();
+            Assert.AreEqual("sweep", skill.Id);
+            Assert.IsNull(skill.VfxKey);
         }
 
         [Test]
