@@ -79,6 +79,22 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             string.Join("\n", script.Groups.Select(group => string.Join(" | ", group.Cues.Select(cue => cue.Kind + " " + cue.Seq + " u" + cue.UnitId))));
 
         [Test]
+        public void Layout_WithoutEnemySpots_StandsEnemiesBesideThePlayer()
+        {
+            var holder = new GameObject("layout");
+            try
+            {
+                var layout = holder.AddComponent<BattleStageLayout>();
+                layout.enemiesPx = new Vector2Int[0];
+                Assert.AreEqual(layout.playerPx + new Vector2Int(16, 0), layout.HomeOf(Side.Enemy, 0));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
         public void Demo_PlaysTheBattleJsonOfTheTests()
         {
             var demo = UnityEngine.Object.FindAnyObjectByType<BattleDemo>();

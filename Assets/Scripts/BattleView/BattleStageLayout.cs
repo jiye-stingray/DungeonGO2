@@ -24,7 +24,8 @@ namespace DungeonGO2.Battle.View
         {
             if (side == Side.Ally) return playerPx;
             if (order < enemiesPx.Length) return enemiesPx[order];
-            return enemiesPx[enemiesPx.Length - 1] + new Vector2Int(16 * (order - enemiesPx.Length + 1), 0);
+            var last = enemiesPx.Length > 0 ? enemiesPx[enemiesPx.Length - 1] : playerPx;
+            return last + new Vector2Int(16 * (order - enemiesPx.Length + 1), 0);
         }
     }
 }
