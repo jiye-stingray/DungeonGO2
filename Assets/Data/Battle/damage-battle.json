@@ -13,12 +13,12 @@
             { "stat": "SkillDmg", "kind": "Flat", "value": 20, "source": "Run", "sourceId": 1 },
             { "stat": "BasicDmg", "kind": "Flat", "value": 12.5, "source": "Talent", "sourceId": 1 }
         ],
-        "initialShield": 60,
         "initialEnergy": 2,
         "skills": [
-            { "id": "skill_smash", "cost": 1, "targetType": "SingleEnemy", "effect": "Damage", "coefPercent": 130 },
-            { "id": "skill_fireball", "cost": 2, "targetType": "SingleEnemy", "effect": "Damage", "coefPercent": 150 },
-            { "id": "skill_cleave", "cost": 3, "targetType": "AllEnemies", "effect": "Damage", "coefPercent": 100 }
+            { "id": "skill_smash", "source": "Character" },
+            { "id": "skill_fireball", "source": "Weapon" },
+            { "id": "skill_cleave", "source": "Run" },
+            { "id": "passive_opening_shield", "source": "Run" }
         ]
     },
     "enemies": [
@@ -34,10 +34,10 @@
             "modifiers": [
                 { "stat": "DmgTaken", "kind": "Flat", "value": -20, "source": "Equipment", "sourceId": 2 }
             ],
-            "initialShield": 30,
             "initialEnergy": 0,
             "skills": [
-                { "id": "skill_king_slam", "cost": 2, "targetType": "SingleEnemy", "effect": "Damage", "coefPercent": 200 }
+                { "id": "skill_king_slam", "source": "Monster" },
+                { "id": "passive_opening_shield", "source": "Monster" }
             ]
         },
         {
@@ -59,7 +59,9 @@
                 "energyMax": 0, "energyGainPerTurn": 0, "energyGainPerBasic": 0,
                 "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
             },
-            "initialShield": 40
+            "skills": [
+                { "id": "passive_opening_shield_large", "source": "Monster" }
+            ]
         }
     ]
 }
