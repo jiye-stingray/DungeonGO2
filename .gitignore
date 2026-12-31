@@ -110,3 +110,9 @@ InitTestScene*.unity*
 
 # 로컬 배치 테스트 출력
 /TestResults/
+
+# 유니티 밖에서 도는 .NET 프로젝트
+!/Tools/**/*.csproj
+!/Tools/**/*.sln
+/Tools/**/bin/
+/Tools/**/obj/
