@@ -39,7 +39,7 @@ namespace DungeonGO2.Battle
                 if (battle.State.Result != Result.None || !target.IsAlive) continue;
 
                 var roll = battle.Roll(-_spread, _spread);
-                var damage = Math.Max(1L, (long)actor.Stats.Atk * coefPercent * (100 + roll) / 10000);
+                var damage = Math.Max(1L, (long)actor.Stats[StatType.Atk].Whole * coefPercent * (100 + roll) / 10000);
                 battle.ApplyDamage(target, (int)Math.Min(int.MaxValue, damage), actor);
             }
         }

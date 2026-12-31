@@ -12,7 +12,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>첫 입력을 기다리는 적 셋의 전투. 플레이어 스킬 번호는 목록 순으로 0 부터다.</summary>
         private static BattleTestKit Three(Action<BattleTestKit> subscribe = null, params SkillDef[] skills)
         {
-            var player = Player(atk: 100, energy: new EnergyConfig(3, 2, 0, 0), skills: skills);
+            var player = Player(atk: 100, energy: new Energy(3, 2, 0, 0), skills: skills);
             return Waiting(Setup(player, Enemy(0), Enemy(1), Enemy(2)), subscribe);
         }
 

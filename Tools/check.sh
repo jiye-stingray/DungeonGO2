@@ -37,6 +37,49 @@ tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=8"
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic@3,skill_cleave >"$tmp/out"
 tail -n 1 "$tmp/out" | grep -F "result=Lose reason=PlayerDied round=8"
 
+# 스탯 판은 보정이 든 내역까지 두 번 다 기준 로그와 같다.
+stat=Assets/Data/Battle/stat-battle.json
+stat_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-stat-actions.txt
+for _ in 1 2; do
+  "$dotnet" "$cli" --seed 918273 --battle "$stat" --actions basic,skill_cleave,basic,skill_cleave | diff "$stat_golden" -
+done
+"$dotnet" "$cli" --seed 918273 --battle "$stat" >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=9"
+
+# --stats 는 한 유닛의 스탯 17개와 내역만 적는다.
+"$dotnet" "$cli" --seed 918273 --battle "$stat" --stats 0 | diff - <(cat <<'STATS'
+stat 0 Hp final=1200 base=1000 flat=Equipment:200
+stat 0 Atk final=195 base=100 flat=Equipment:30,Pet:20 percent=Equipment:10,Run:20
+stat 0 Def final=56 base=50 percent=Equipment:12.5
+stat 0 Spd final=7 base=10 flat=Run:-3
+stat 0 CritRate final=25.5 base=5 flat=Equipment:12.5,Pet:8
+stat 0 CritDmg final=150 base=150
+stat 0 Dodge final=60 base=5 flat=Equipment:70 clamped=True
+stat 0 Accuracy final=100 base=100
+stat 0 EnergyMax final=4 base=3 flat=Talent:1
+stat 0 EnergyGainPerTurn final=0 base=0
+stat 0 EnergyGainPerBasic final=2 base=1 flat=Talent:1
+stat 0 DmgDealt final=0 base=0
+stat 0 DmgTaken final=0 base=0
+stat 0 SkillDmg final=0 base=0
+stat 0 BasicDmg final=0 base=0
+stat 0 HealPower final=0 base=0
+stat 0 ShieldPower final=0 base=0
+STATS
+)
+"$dotnet" "$cli" --seed 918273 --battle "$stat" --stats 1 >"$tmp/out"
+[[ $(wc -l <"$tmp/out") -eq 17 && $(grep -cE '^stat 1 [A-Za-z]+ final=([0-9]+) base=\1$' "$tmp/out") -eq 17 ]]
+
+# 확장 스탯의 기본값은 모든 판에서 0 이다.
+python3 - Assets/Data/Battle/*-battle.json <<'PY'
+import json, sys
+for path in sys.argv[1:]:
+    battle = json.load(open(path))
+    for unit in [battle["player"], *battle["enemies"]]:
+        for stat in ("dmgDealt", "dmgTaken", "skillDmg", "basicDmg", "healPower", "shieldPower"):
+            assert unit["stats"][stat] == 0, (path, unit["sourceId"], stat)
+PY
+
 # 두 판의 플레이어는 같다.
 player_json() { python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["player"], sort_keys=True))' "$1"; }
 sample_player=$(player_json Assets/Data/Battle/sample-battle.json)
@@ -52,10 +95,13 @@ actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
 without_chooser_and_rule() { sed -e 's/ by=.*//' -e 's/ rule=[A-Za-z]*//' "$1"; }
 diff <(without_chooser_and_rule "$tmp/auto") <(without_chooser_and_rule "$tmp/manual")
 
-stats='"stats":{"hp":300,"atk":40,"spd":8}'
-energy='"energy":{"maxEnergy":3,"initialEnergy":2,"gainPerTurn":0,"gainPerBasicAttack":1}'
-hero() { # player 의 나머지 필드
-  echo "{\"sourceId\":\"player\",\"stats\":{\"hp\":1000,\"atk\":100,\"spd\":10}${1:+,$1}}"
+all_stats() { # hp atk spd [energyMax energyGainPerTurn energyGainPerBasic] [critRate 의 값]
+  echo "\"stats\":{\"hp\":$1,\"atk\":$2,\"def\":20,\"spd\":$3,\"critRate\":${7:-0},\"critDmg\":150,\"dodge\":0,\"accuracy\":100,\"energyMax\":${4:-0},\"energyGainPerTurn\":${5:-0},\"energyGainPerBasic\":${6:-0},\"dmgDealt\":0,\"dmgTaken\":0,\"skillDmg\":0,\"basicDmg\":0,\"healPower\":0,\"shieldPower\":0}"
+}
+stats=$(all_stats 300 40 8)
+energy='"initialEnergy":2'
+hero() { # player 의 나머지 필드 [스탯]
+  echo "{\"sourceId\":\"player\",${2:-$(all_stats 1000 100 10 3 0 1)}${1:+,$1}}"
 }
 player=$(hero "$energy")
 enemy() { # slot [unitType] [stats]
@@ -67,8 +113,9 @@ battle() { # enemies [player] [speed]
 policy() { # skillPriority healThresholdPercent preferAoeWhenEnemies
   echo "{\"skillPriority\":\"$1\",\"healThresholdPercent\":$2,\"preferAoeWhenEnemies\":$3}"
 }
-config() { # maxEnemies maxRounds speedOptions spread [autoBattlePolicy]
-  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"temporaryDamageSpreadPercent\":$4,\"autoBattlePolicy\":${5:-$(policy HighestCost 50 3)}}" >"$tmp/config.json"
+limits=$(python3 -c 'import json; print(json.dumps(json.load(open("Assets/Data/Battle/battle-config.json"))["statLimits"]))')
+config() { # maxEnemies maxRounds speedOptions spread [autoBattlePolicy] [statLimits]
+  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"temporaryDamageSpreadPercent\":$4,\"autoBattlePolicy\":${5:-$(policy HighestCost 50 3)},\"statLimits\":${6:-$limits}}" >"$tmp/config.json"
 }
 
 # 슬라임 5마리는 7라운드에 진다.
@@ -107,9 +154,9 @@ fails_battle enemies "[]"
 fails_battle enemies "[$(enemy 0),$(enemy 1),$(enemy 2),$(enemy 3),$(enemy 4),$(enemy 5)]"
 fails_battle slotIndex "[$(enemy 0),$(enemy 0)]"
 fails_battle slotIndex "[$(enemy -1)]"
-fails_battle hp "[$(enemy 0 Normal '"stats":{"hp":0,"atk":1,"spd":1}')]"
-fails_battle atk "[$(enemy 0 Normal '"stats":{"hp":1,"atk":0,"spd":1}')]"
-fails_battle spd "[$(enemy 0 Normal '"stats":{"hp":1,"atk":1,"spd":0}')]"
+fails_battle "base Hp" "[$(enemy 0 Normal "$(all_stats 0 1 1)")]"
+fails_battle "base Atk" "[$(enemy 0 Normal "$(all_stats 1 0 1)")]"
+fails_battle "base Spd" "[$(enemy 0 Normal "$(all_stats 1 1 0)")]"
 fails_battle unitType "[$(enemy 0 Player)]"
 fails_battle player "$one" null
 fails_battle enemies null
@@ -134,7 +181,7 @@ fails_json extraKey --battle "{\"battleId\":\"t\",\"speed\":1,\"player\":$player
 
 # 에너지와 스킬 값
 energies() { # maxEnergy initialEnergy gainPerTurn gainPerBasicAttack
-  echo "\"energy\":{\"maxEnergy\":$1,\"initialEnergy\":$2,\"gainPerTurn\":$3,\"gainPerBasicAttack\":$4}"
+  hero "\"initialEnergy\":$2" "$(all_stats 1000 100 10 "$1" "$3" "$4")"
 }
 skill() { # id cost targetType effect coefPercent
   echo "{\"id\":\"$1\",\"cost\":$2,\"targetType\":\"$3\",\"effect\":\"$4\",\"coefPercent\":$5}"
@@ -142,16 +189,19 @@ skill() { # id cost targetType effect coefPercent
 skills="\"skills\":[$(skill s 1 SingleEnemy Damage 100)]"
 fails_skill() { local word=$1; shift; fails_battle "$word" "$one" "$(hero "$energy,\"skills\":[$(skill "$@")]")"; }
 
-fails_battle maxEnergy "$one" "$(hero "$(energies -1 0 0 0)")"
-fails_battle initialEnergy "$one" "$(hero "$(energies 3 -1 0 0)")"
-fails_battle gainPerTurn "$one" "$(hero "$(energies 3 0 -1 0)")"
-fails_battle gainPerBasicAttack "$one" "$(hero "$(energies 3 0 0 -1)")"
-fails_battle initialEnergy "$one" "$(hero "$(energies 3 4 0 0)")"
-fails_battle energy "$one" "$(hero)"
-fails_battle energy "[$(enemy 0 Boss)]"
-fails_battle energy "[$(enemy 0 Elite "$stats" "$skills")]"
-fails_battle energy "[$(enemy 0 Normal "$stats" "$energy")]"
-fails_battle energy "[$(enemy 0 Elite "$stats" "$energy")]"
+fails_battle EnergyMax "$one" "$(energies -1 0 0 0)"
+fails_battle initialEnergy "$one" "$(energies 3 -1 0 0)"
+fails_battle EnergyGainPerTurn "$one" "$(energies 3 0 -1 0)"
+fails_battle EnergyGainPerBasic "$one" "$(energies 3 0 0 -1)"
+fails_battle initialEnergy "$one" "$(energies 3 4 0 0)"
+fails_battle initialEnergy "$one" "$(hero)"
+fails_battle initialEnergy "[$(enemy 0 Boss)]"
+fails_battle initialEnergy "[$(enemy 0 Elite "$stats" "$skills")]"
+fails_battle initialEnergy "[$(enemy 0 Normal "$stats" "$energy")]"
+fails_battle initialEnergy "[$(enemy 0 Elite "$stats" "$energy")]"
+fails_battle EnergyMax "[$(enemy 0 Normal "$(all_stats 1 1 1 3 0 0)")]"
+fails_battle EnergyGainPerTurn "[$(enemy 0 Normal "$(all_stats 1 1 1 0 1 0)")]"
+fails_battle EnergyGainPerBasic "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 1)")]"
 fails_battle skills "[$(enemy 0 Normal "$stats" "$skills")]"
 fails_battle skills "$one" "$(hero "$energy,\"skills\":null")"
 fails_battle skills "$one" "$(hero "$energy,\"skills\":[null]")"
@@ -172,6 +222,46 @@ fails_skill targetType s 1 Attacker Heal 100
 
 fails_skill id 'a\u0000b' 1 SingleEnemy Damage 100
 
+# 스탯
+stats_without() { python3 -c 'import json, sys; s = json.loads("{" + sys.argv[1] + "}"); del s["stats"][sys.argv[2]]; print(json.dumps(s)[1:-1])' "$stats" "$1"; }
+fails_battle "stats has no critRate" "[$(enemy 0 Normal "$(stats_without critRate)")]"
+fails_battle "stats has an unknown stat: luck" "[$(enemy 0 Normal "${stats%\}},\"luck\":1}")]"
+fails_battle Duplicate "[$(enemy 0 Normal "${stats%\}},\"hp\":1}")]"
+fails_battle "one decimal place: 0.25" "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 0 0.25)")]"
+fails_battle "too large" "[$(enemy 0 Normal "$(all_stats 2147483648 1 1)")]"
+fails_battle "base CritRate is out of range: 100.1" "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 0 100.1)")]"
+modifier() { # stat kind value source
+  echo "{\"stat\":\"$1\",\"kind\":\"$2\",\"value\":$3,\"source\":\"$4\",\"sourceId\":1}"
+}
+fails_modifier() { local word=$1; shift; fails_battle "$word" "$one" "$(hero "$energy,\"modifiers\":[$(modifier "$@")]")"; }
+fails_modifier "modifier stat is unknown: Luck" Luck Flat 1 Equipment
+fails_modifier "modifier kind is unknown: Times" Atk Times 1 Equipment
+fails_modifier "modifier source is unknown: Shop" Atk Flat 1 Shop
+fails_modifier "modifier source cannot be Buff" Atk Flat 1 Buff
+fails_modifier "modifier kind of CritRate must be Flat" CritRate Percent 10 Equipment
+fails_modifier "one decimal place: 0.25" Atk Percent 0.25 Equipment
+fails_battle modifiers "$one" "$(hero "$energy,\"modifiers\":null")"
+fails_battle modifiers "$one" "$(hero "$energy,\"modifiers\":[null]")"
+changed_limits() { python3 -c 'import json, sys; l = json.loads(sys.argv[1]); exec(sys.argv[2]); print(json.dumps(l))' "$limits" "$1"; }
+fails_limits() { fails_config "$1" 5 50 '[1]' 5 "" "$(changed_limits "$2")"; }
+fails_config statLimits 5 50 '[1]' 5 "" null
+fails_limits "statLimits has no dodge" 'del l["dodge"]'
+fails_limits "statLimits has an unknown stat: luck" 'l["luck"] = {"min": 0, "max": 1}'
+fails_limits "null value: Dodge" 'l["dodge"] = None'
+fails_limits max 'del l["dodge"]["max"]'
+fails_limits "min of Dodge is greater than max" 'l["dodge"]["min"] = 61'
+fails_limits "min of Def must be 1 or more" 'l["def"]["min"] = 0'
+fails_json statLimits --config "{\"maxEnemies\":5,\"maxRounds\":50,\"speedOptions\":[1],\"temporaryDamageSpreadPercent\":5,\"autoBattlePolicy\":$(policy HighestCost 50 3)}"
+fails "--stats has no unit: 9" --seed 1 --stats 9
+fails "--stats is not an int: x" --seed 1 --stats x
+fails "cannot be used with --actions" --seed 1 --stats 0 --actions basic
+
+# 빈 보정 목록은 보정을 적지 않은 것과 같다.
+battle "$one" "$(hero "$energy")"
+"$dotnet" "$cli" --seed 1 --battle "$tmp/battle.json" >"$tmp/out"
+battle "$one" "$(hero "$energy,\"modifiers\":[]")"
+"$dotnet" "$cli" --seed 1 --battle "$tmp/battle.json" | diff "$tmp/out" -
+
 # 행동 목록
 fails "--actions is given twice" --seed 1 --actions unknown --actions basic
 fails "--seed is given twice" --seed 1 --seed 2
@@ -180,7 +270,7 @@ fails "--actions: action 2 is unknown: nope" --seed 1 --actions basic,nope
 fails "--actions: action 2 is unknown: " --seed 1 --actions basic,,basic
 fails "--actions: action 1 cannot be used: skill_cleave" --seed 918273 --actions skill_cleave
 fails "--actions: action 2 cannot be used: skill_fireball" --seed 918273 --actions skill_fireball,skill_fireball
-battle "[$(enemy 0 Normal '"stats":{"hp":1,"atk":1,"spd":1}')]"
+battle "[$(enemy 0 Normal "$(all_stats 1 1 1)")]"
 fails "--actions: 2 actions left" --seed 1 --battle "$tmp/battle.json" --actions basic,basic,basic
 # 타겟 지정
 for action in basic@ basic@x basic@-1 basic@+1 basic@3@ @1; do
@@ -189,7 +279,7 @@ done
 fails "--actions: action 1 cannot target: 0" --seed 1 --actions basic@0
 fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@9
 fails "--actions: action 1 cannot target: 9" --seed 1 --actions basic@3@9
-battle "[$(enemy 0 Normal '"stats":{"hp":1,"atk":1,"spd":1}'),$(enemy 1)]"
+battle "[$(enemy 0 Normal "$(all_stats 1 1 1)"),$(enemy 1)]"
 fails "--actions: action 2 cannot target: 1" --seed 1 --battle "$tmp/battle.json" --actions basic,basic@1
 fails_names() { # 오류에 있어야 할 id, 플레이어의 스킬 목록
   battle "$one" "$(hero "$energy,\"skills\":[$2]")"

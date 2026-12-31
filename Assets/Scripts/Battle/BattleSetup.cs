@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DungeonGO2.Battle
 {
@@ -9,9 +10,11 @@ namespace DungeonGO2.Battle
         /// <summary>적에게만 쓴다. 플레이어는 언제나 Player 다.</summary>
         public UnitType UnitType { get; set; }
         public int SlotIndex { get; set; }
-        public StatBlock Stats { get; set; }
-        /// <summary>에너지가 없는 유닛은 null 이다.</summary>
-        public EnergyConfig EnergyConfig { get; set; }
+        public StatBlock BaseStats { get; set; }
+        /// <summary>전투 밖에서 붙은 보정. 전투를 만들 때 확정한다.</summary>
+        public List<StatModifier> Modifiers { get; set; } = new List<StatModifier>();
+        /// <summary>에너지가 없는 유닛은 null 이다. 상한과 충전량은 스탯이다.</summary>
+        public int? InitialEnergy { get; set; }
         public List<SkillDef> Skills { get; set; } = new List<SkillDef>();
     }
 
@@ -66,10 +69,13 @@ namespace DungeonGO2.Battle
 
         private static void ValidateUnit(UnitSetup unit, UnitType unitType)
         {
-            if (unit.Stats == null) throw new ArgumentException("stats is null");
-            if (unit.Stats.Hp <= 0) throw new ArgumentException("hp must be 1 or more");
-            if (unit.Stats.Atk <= 0) throw new ArgumentException("atk must be 1 or more");
-            if (unit.Stats.Spd <= 0) throw new ArgumentException("spd must be 1 or more");
+            if (unit.BaseStats == null) throw new ArgumentException("base stats are null");
+            if (unit.Modifiers == null || unit.Modifiers.Contains(null)) throw new ArgumentException("modifiers has a null value");
+            if (unit.Modifiers.Any(modifier => modifier.Source.Kind == StatSourceKind.Buff))
+            {
+                throw new ArgumentException("modifier source cannot be Buff before the battle");
+            }
+
             if (unit.SlotIndex < 0) throw new ArgumentException("slotIndex is negative");
 
             if (unit.Skills == null || unit.Skills.Contains(null)) throw new ArgumentException("skills has a null value");
@@ -77,8 +83,19 @@ namespace DungeonGO2.Battle
             if (unitType == UnitType.Normal && hasSkills) throw new ArgumentException("skills is not allowed for a Normal unit");
 
             var needsEnergy = unitType == UnitType.Player || unitType == UnitType.Boss || (unitType == UnitType.Elite && hasSkills);
-            if (needsEnergy && unit.EnergyConfig == null) throw new ArgumentException("energy is required for " + unitType);
-            if (!needsEnergy && unit.EnergyConfig != null) throw new ArgumentException("energy is not allowed for " + unitType + " without skills");
+            if (needsEnergy && unit.InitialEnergy == null) throw new ArgumentException("initialEnergy is required for " + unitType);
+            if (needsEnergy)
+            {
+                if (unit.InitialEnergy < 0) throw new ArgumentException("initialEnergy is negative");
+                if (unit.InitialEnergy > unit.BaseStats[StatType.EnergyMax].Whole) throw new ArgumentException("initialEnergy is greater than EnergyMax");
+                return;
+            }
+
+            if (unit.InitialEnergy != null) throw new ArgumentException("initialEnergy is not allowed for " + unitType + " without skills");
+            foreach (var stat in new[] { StatType.EnergyMax, StatType.EnergyGainPerTurn, StatType.EnergyGainPerBasic })
+            {
+                if (unit.BaseStats[stat].Tenths != 0) throw new ArgumentException(stat + " must be 0 for " + unitType + " without skills");
+            }
         }
     }
 }

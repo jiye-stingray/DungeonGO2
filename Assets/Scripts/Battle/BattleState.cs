@@ -21,14 +21,19 @@ namespace DungeonGO2.Battle
         internal readonly List<BattleCompanion> CompanionList = new List<BattleCompanion>();
         internal readonly List<BattleEvent> EventList = new List<BattleEvent>();
 
-        internal BattleState() { }
+        internal BattleState()
+        {
+            Units = UnitList.AsReadOnly();
+            Companions = CompanionList.AsReadOnly();
+            Events = EventList.AsReadOnly();
+        }
 
         public string BattleId { get; internal set; }
         public int Seed { get; internal set; }
         public int MaxRounds { get; internal set; }
         /// <summary>인덱스가 곧 unitId 다.</summary>
-        public IReadOnlyList<BattleUnit> Units => UnitList;
-        public IReadOnlyList<BattleCompanion> Companions => CompanionList;
+        public IReadOnlyList<BattleUnit> Units { get; }
+        public IReadOnlyList<BattleCompanion> Companions { get; }
         public FocusState Focus { get; internal set; }
         public int Round { get; internal set; }
         public IReadOnlyList<int> TurnQueue { get; internal set; } = new int[0];
@@ -38,6 +43,6 @@ namespace DungeonGO2.Battle
         public EndReason EndReason { get; internal set; }
         public int Speed { get; internal set; }
         public bool AutoBattle { get; internal set; }
-        public IReadOnlyList<BattleEvent> Events => EventList;
+        public IReadOnlyList<BattleEvent> Events { get; }
     }
 }

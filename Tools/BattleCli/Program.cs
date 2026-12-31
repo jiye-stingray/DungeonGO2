@@ -9,6 +9,7 @@ try
 {
     int? seed = null;
     string actions = null;
+    int? statsOf = null;
     var config = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
     var battleFile = Path.Combine(AppContext.BaseDirectory, "sample-battle.json");
 
@@ -16,7 +17,7 @@ try
     for (var i = 0; i < args.Length; i += 2)
     {
         var name = args[i];
-        if (name != "--seed" && name != "--config" && name != "--battle" && name != "--actions") throw new ArgumentException("unknown argument: " + name);
+        if (!new[] { "--seed", "--config", "--battle", "--actions", "--stats" }.Contains(name)) throw new ArgumentException("unknown argument: " + name);
         if (i + 1 == args.Length) throw new ArgumentException(name + " needs a value");
         if (!given.Add(name)) throw new ArgumentException(name + " is given twice");
 
@@ -24,13 +25,22 @@ try
         if (name == "--config") config = value;
         else if (name == "--battle") battleFile = value;
         else if (name == "--actions") actions = value;
-        else if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) seed = number;
-        else throw new ArgumentException("--seed is not an int: " + value);
+        else if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) throw new ArgumentException(name + " is not an int: " + value);
+        else if (name == "--seed") seed = number;
+        else statsOf = number;
     }
 
     if (seed == null) throw new ArgumentException("--seed is required");
+    if (statsOf != null && actions != null) throw new ArgumentException("--stats does not run the battle, so it cannot be used with --actions");
 
     var battle = BattleFiles.Load(config, battleFile, seed.Value);
+    if (statsOf != null)
+    {
+        var unit = battle.State.Units.FirstOrDefault(unit => unit.UnitId == statsOf) ?? throw new ArgumentException("--stats has no unit: " + statsOf);
+        Console.Out.Write(BattleLogText.WriteStats(unit));
+        return 0;
+    }
+
     var inputs = actions == null ? Array.Empty<(string Name, int[] Taps, int? SkillInstanceId)>() : ParseActions(actions, battle.State.Units[0].Skills);
     if (inputs.Length > 0) battle.SetAutoBattle(false);
 

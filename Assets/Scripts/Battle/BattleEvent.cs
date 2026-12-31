@@ -120,6 +120,23 @@ namespace DungeonGO2.Battle
         public int Energy { get; }
     }
 
+    public sealed class StatChangedPayload
+    {
+        internal StatChangedPayload(StatType stat, StatNumber before, StatNumber after, int? hp)
+        {
+            Stat = stat;
+            Before = before;
+            After = after;
+            Hp = hp;
+        }
+
+        public StatType Stat { get; }
+        public StatNumber Before { get; }
+        public StatNumber After { get; }
+        /// <summary>Stat 이 Hp 일 때, 바뀐 최대치로 자른 뒤의 현재 HP.</summary>
+        public int? Hp { get; }
+    }
+
     public sealed class BattleEndedPayload
     {
         internal BattleEndedPayload(Result result, EndReason reason, int round)

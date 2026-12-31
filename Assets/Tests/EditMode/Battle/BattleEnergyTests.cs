@@ -9,9 +9,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
 {
     public class BattleEnergyTests
     {
-        private static EnergyConfig E(int max, int initial, int gainPerTurn, int gainPerAttack)
+        private static Energy E(int max, int initial, int gainPerTurn, int gainPerAttack)
         {
-            return new EnergyConfig(max, initial, gainPerTurn, gainPerAttack);
+            return new Energy(max, initial, gainPerTurn, gainPerAttack);
         }
 
         private static string[] Changes(BattleTestKit kit)
@@ -331,43 +331,52 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsEmpty(Changes(kit));
         }
 
-        [TestCase(-1, 0, 0, 0, "maxEnergy")]
+        [TestCase(-1, 0, 0, 0, "EnergyMax")]
         [TestCase(3, -1, 0, 0, "initialEnergy")]
-        [TestCase(3, 0, -1, 0, "gainPerTurn")]
-        [TestCase(3, 0, 0, -1, "gainPerBasicAttack")]
+        [TestCase(3, 0, -1, 0, "EnergyGainPerTurn")]
+        [TestCase(3, 0, 0, -1, "EnergyGainPerBasic")]
         [TestCase(3, 4, 0, 0, "initialEnergy")]
-        public void InvalidEnergyConfig_Throws(int max, int initial, int gainPerTurn, int gainPerAttack, string name)
+        public void InvalidEnergy_Throws(int max, int initial, int gainPerTurn, int gainPerAttack, string name)
         {
-            var exception = Assert.Throws<ArgumentException>(() => E(max, initial, gainPerTurn, gainPerAttack));
-
-            StringAssert.Contains(name, exception.Message);
+            AssertRejected(Setup(Player(energy: E(max, initial, gainPerTurn, gainPerAttack)), Enemy(0)), name);
         }
 
         [Test]
         public void PlayerWithoutEnergy_Throws()
         {
             var setup = Setup(Player(), Enemy(0));
-            setup.Player.EnergyConfig = null;
+            setup.Player.InitialEnergy = null;
 
-            AssertRejected(setup, "energy");
+            AssertRejected(setup, "initialEnergy");
+        }
+
+        [TestCase(StatType.EnergyMax)]
+        [TestCase(StatType.EnergyGainPerTurn)]
+        [TestCase(StatType.EnergyGainPerBasic)]
+        public void EnergyStatOfUnitWithoutEnergy_Throws(StatType stat)
+        {
+            var setup = Setup(Player(), Enemy(0));
+            setup.Enemies[0].BaseStats = Stats(changes: (stat, 1));
+
+            AssertRejected(setup, stat.ToString());
         }
 
         [Test]
-        public void BossWithoutEnergy_Throws() => AssertRejected(Setup(Player(), Enemy(0, unitType: UnitType.Boss)), "energy");
+        public void BossWithoutEnergy_Throws() => AssertRejected(Setup(Player(), Enemy(0, unitType: UnitType.Boss)), "initialEnergy");
 
         [Test]
         public void EliteWithSkillWithoutEnergy_Throws()
         {
-            AssertRejected(Setup(Player(), Enemy(0, unitType: UnitType.Elite, skills: Skill(1))), "energy");
+            AssertRejected(Setup(Player(), Enemy(0, unitType: UnitType.Elite, skills: Skill(1))), "initialEnergy");
         }
 
         [Test]
-        public void NormalWithEnergy_Throws() => AssertRejected(Setup(Player(), Enemy(0, energy: E(3, 0, 0, 1))), "energy");
+        public void NormalWithEnergy_Throws() => AssertRejected(Setup(Player(), Enemy(0, energy: E(3, 0, 0, 1))), "initialEnergy");
 
         [Test]
         public void EliteWithoutSkillWithEnergy_Throws()
         {
-            AssertRejected(Setup(Player(), Enemy(0, unitType: UnitType.Elite, energy: E(3, 0, 0, 1))), "energy");
+            AssertRejected(Setup(Player(), Enemy(0, unitType: UnitType.Elite, energy: E(3, 0, 0, 1))), "initialEnergy");
         }
     }
 }
