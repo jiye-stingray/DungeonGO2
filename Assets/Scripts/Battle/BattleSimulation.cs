@@ -203,7 +203,7 @@ namespace DungeonGO2.Battle
         /// <summary>살아 있는 상대를 슬롯 순으로 모은 living 과, 그중 필터를 거친 candidates.</summary>
         internal void Candidates(BattleUnit actor, out IReadOnlyList<BattleUnit> living, out IReadOnlyList<BattleUnit> candidates)
         {
-            var opponents = State.UnitList.Where(unit => unit.Side != actor.Side && unit.IsAlive).ToList().AsReadOnly();
+            var opponents = State.UnitList.Where(unit => unit.Side != actor.Side && unit.IsAlive).ToReadOnlyView();
             living = opponents;
             candidates = opponents;
             if (opponents.Count == 0) return;
@@ -418,8 +418,7 @@ namespace DungeonGO2.Battle
                 .Where(unit => unit.IsAlive)
                 .OrderByDescending(unit => unit.Stats[StatType.Spd].Whole)
                 .Select(unit => unit.UnitId)
-                .ToList()
-                .AsReadOnly();
+                .ToReadOnlyView();
             State.TurnIndex = 0;
             _nextIndex = 0;
 

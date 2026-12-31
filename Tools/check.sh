@@ -70,6 +70,11 @@ STATS
 "$dotnet" "$cli" --seed 918273 --battle "$stat" --stats 1 >"$tmp/out"
 [[ $(wc -l <"$tmp/out") -eq 17 && $(grep -cE '^stat 1 [A-Za-z]+ final=([0-9]+) base=\1$' "$tmp/out") -eq 17 ]]
 
+# 숫자 표기가 다른 지역 설정에서도 같은 값을 읽고 적는다.
+for locale in ar_EG.UTF-8 fa_IR.UTF-8 de_DE.UTF-8; do
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$stat" --actions basic,skill_cleave,basic,skill_cleave | diff "$stat_golden" -
+done
+
 # 음수, 소수 1자리, 가장 큰 정수를 적힌 그대로 읽는다.
 sed -e '1,/"dmgTaken"/s/"dmgTaken": 0/"dmgTaken": -50/' -e '1,/"critRate"/s/"critRate": 5,/"critRate": 5.50,/' -e '1,/"hp"/s/"hp": 1000/"hp": 2147483647/' "$stat" >"$tmp/battle.json"
 "$dotnet" "$cli" --seed 1 --battle "$tmp/battle.json" --stats 0 >"$tmp/out"
@@ -235,11 +240,11 @@ fails_skill id 'a\u0000b' 1 SingleEnemy Damage 100
 stats_without() { python3 -c 'import json, sys; s = json.loads("{" + sys.argv[1] + "}"); del s["stats"][sys.argv[2]]; print(json.dumps(s)[1:-1])' "$stats" "$1"; }
 fails_battle "stats has no critRate" "[$(enemy 0 Normal "$(stats_without critRate)")]"
 fails_battle "stats has an unknown stat: luck" "[$(enemy 0 Normal "${stats%\}},\"luck\":1}")]"
-fails_battle Duplicate "[$(enemy 0 Normal "${stats%\}},\"hp\":1}")]"
-fails_battle "one decimal place: 0.25" "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 0 0.25)")]"
+fails_battle "stats.hp" "[$(enemy 0 Normal "${stats%\}},\"hp\":1}")]"
+fails_battle "one decimal place: 0.25 Path: \$.enemies[0].stats.critRate" "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 0 0.25)")]"
 fails_battle "one decimal place" "[$(enemy 0 Normal "$(all_stats 100.00000000000000000000000000001 1 1)")]"
 fails_battle "one decimal place" "[$(enemy 0 Normal "$(all_stats 1e28 1 1)")]"
-fails_battle "too large" "[$(enemy 0 Normal "$(all_stats 2147483648 1 1)")]"
+fails_battle "too large: 2147483648 Path: \$.enemies[0].stats.hp" "[$(enemy 0 Normal "$(all_stats 2147483648 1 1)")]"
 fails_battle "too large" "[$(enemy 0 Normal "$(all_stats -99999999999999999999999999999999 1 1)")]"
 fails_battle "base CritRate is out of range: 100.1" "[$(enemy 0 Normal "$(all_stats 1 1 1 0 0 0 100.1)")]"
 modifier() { # stat kind value source
@@ -251,7 +256,7 @@ fails_modifier "modifier kind is unknown: Times" Atk Times 1 Equipment
 fails_modifier "modifier source is unknown: Shop" Atk Flat 1 Shop
 fails_modifier "modifier source cannot be Buff" Atk Flat 1 Buff
 fails_modifier "modifier kind of CritRate must be Flat" CritRate Percent 10 Equipment
-fails_modifier "one decimal place: 0.25" Atk Percent 0.25 Equipment
+fails_modifier "one decimal place: 0.25 Path: \$.player.modifiers[0].value" Atk Percent 0.25 Equipment
 fails_battle modifiers "$one" "$(hero "$energy,\"modifiers\":null")"
 fails_battle modifiers "$one" "$(hero "$energy,\"modifiers\":[null]")"
 changed_limits() { python3 -c 'import json, sys; l = json.loads(sys.argv[1]); exec(sys.argv[2]); print(json.dumps(l))' "$limits" "$1"; }

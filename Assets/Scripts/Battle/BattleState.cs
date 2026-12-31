@@ -23,9 +23,9 @@ namespace DungeonGO2.Battle
 
         internal BattleState()
         {
-            Units = UnitList.AsReadOnly();
-            Companions = CompanionList.AsReadOnly();
-            Events = EventList.AsReadOnly();
+            Units = new ReadOnlyListView<BattleUnit>(UnitList);
+            Companions = new ReadOnlyListView<BattleCompanion>(CompanionList);
+            Events = new ReadOnlyListView<BattleEvent>(EventList);
         }
 
         public string BattleId { get; internal set; }
@@ -36,7 +36,7 @@ namespace DungeonGO2.Battle
         public IReadOnlyList<BattleCompanion> Companions { get; }
         public FocusState Focus { get; internal set; }
         public int Round { get; internal set; }
-        public IReadOnlyList<int> TurnQueue { get; internal set; } = new int[0];
+        public IReadOnlyList<int> TurnQueue { get; internal set; } = new int[0].ToReadOnlyView();
         public int TurnIndex { get; internal set; }
         public Phase Phase { get; internal set; }
         public Result Result { get; internal set; }

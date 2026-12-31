@@ -12,7 +12,7 @@ namespace DungeonGO2.Battle
         public StatBlock(Func<StatType, StatNumber> value)
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
-            _values = StatTypes.All.Select(value).ToArray();
+            _values = StatTypes.All.Select(stat => value(stat).InRange()).ToArray();
         }
 
         public StatNumber this[StatType stat] => _values[(int)stat];

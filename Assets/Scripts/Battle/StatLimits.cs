@@ -9,8 +9,8 @@ namespace DungeonGO2.Battle
         /// <summary>max 가 없으면 상한이 없는 스탯이다. 32비트 정수의 끝에서만 자른다.</summary>
         public StatRange(StatNumber min, StatNumber? max)
         {
-            Min = min;
-            Max = max ?? int.MaxValue;
+            Min = min.InRange();
+            Max = (max ?? int.MaxValue).InRange();
         }
 
         public StatNumber Min { get; }

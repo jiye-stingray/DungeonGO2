@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Numerics;
 
@@ -40,7 +39,7 @@ namespace DungeonGO2.Battle
                 .Where(modifier => modifier.Kind == kind)
                 .GroupBy(modifier => modifier.Source.Kind)
                 .ToDictionary(group => group.Key, group => group.Select(modifier => modifier.Value).Aggregate(StatNumber.Sum));
-            return new ReadOnlyDictionary<StatSourceKind, StatNumber>(sums);
+            return new ReadOnlyDictionaryView<StatSourceKind, StatNumber>(sums);
         }
 
         private static long Total(IReadOnlyDictionary<StatSourceKind, StatNumber> sums) => sums.Values.Sum(value => value.Tenths);

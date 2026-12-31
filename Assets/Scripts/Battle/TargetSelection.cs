@@ -109,6 +109,6 @@ namespace DungeonGO2.Battle
 
         private static IReadOnlyList<BattleUnit> Living(IEnumerable<BattleUnit> units) => units.Where(unit => unit.IsAlive).ToArray();
 
-        private static IReadOnlyList<int> Ids(IEnumerable<BattleUnit> units) => units.Select(unit => unit.UnitId).ToList().AsReadOnly();
+        private static IReadOnlyList<int> Ids(IEnumerable<BattleUnit> units) => units.Select(unit => unit.UnitId).ToReadOnlyView();
     }
 }

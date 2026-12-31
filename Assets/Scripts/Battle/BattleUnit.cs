@@ -18,7 +18,7 @@ namespace DungeonGO2.Battle
             CurrentHp = MaxHp;
             InitialEnergy = setup.InitialEnergy.HasValue ? Math.Min(setup.InitialEnergy.Value, MaxEnergy) : (int?)null;
             Energy = InitialEnergy;
-            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillInstanceId + i, unitId, def)).ToList().AsReadOnly();
+            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillInstanceId + i, unitId, def)).ToReadOnlyView();
             IsAlive = true;
         }
 

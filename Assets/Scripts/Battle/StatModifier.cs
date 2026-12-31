@@ -36,7 +36,7 @@ namespace DungeonGO2.Battle
 
             Stat = stat;
             Kind = kind;
-            Value = value;
+            Value = value.InRange();
             Source = source;
         }
 

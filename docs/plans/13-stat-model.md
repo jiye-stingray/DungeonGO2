@@ -192,15 +192,16 @@ flowchart LR
   - 전투 중 보정이 있던 판의 로그에서 마지막 `hp=` 와 `energy=` 가 유닛의 끝 상태와 같다.
   - 에너지 0/9, 일반 공격 충전 1 에서 EnergyGainPerBasic +1, EnergyGainPerTurn +3 → 다음 턴 시작에 3, 일반 공격에 2 를 준다. 상한을 넘는 만큼은 02 규칙대로 버린다.
 - **AC-7 스탯을 몰래 바꿀 수 없다. (GH-10)**
-  - 공개된 `StatBlock`, `StatSheet`, `StatBreakdown`, `StatModifier`, `BattleUnit` 에 쓰기 자리가 없다(리플렉션으로 공개 setter 0개). 내역의 사전과 `BattleState` 의 유닛·이벤트·동반자 목록은 형 변환해서 바꿔도 예외다.
+  - 공개된 `StatBlock`, `StatSheet`, `StatBreakdown`, `StatModifier`, `BattleUnit` 에 쓰기 자리가 없다(리플렉션으로 공개 setter 0개). 내역의 사전, 스탯 목록, `BattleState` 의 유닛·이벤트·동반자·순서 목록과 스킬 목록은 쓰기 형식으로 변환되지 않고, `ICollection.SyncRoot` 로도 원본을 내주지 않는다.
   - `FilterTargets` 와 `TryGetPattern` 안에서 `AddModifier`·`RemoveModifier` → `InvalidOperationException`. `Step()` 밖도 같다. 다른 전투의 유닛, Buff 가 아닌 출처, `null` 보정 → `ArgumentException`. 부르기 직전과 예외를 받은 직후의 상태, 내역, 이벤트가 같다. 예외를 잡지 않으면 01 의 약속대로 전투가 멈춘다.
   - 죽은 유닛, 끝난 전투(BattleEnd 콜백) → `null` / `false`, 이벤트 없음.
 - **AC-8 잘못된 값은 이름을 대고 거절한다.** 규칙은 `ArgumentException`, CLI 는 종료 코드 1, 표준 출력 없음, 표준 오류 한 줄.
-  - 퍼센트형 스탯에 Percent 보정, 없는 스탯·종류·출처, 전투 밖 보정의 출처가 Buff, `null` 보정 목록이나 `null` 보정, 소수 2자리(0.25), 2147483647 을 넘는 값.
+  - 퍼센트형 스탯에 Percent 보정, 없는 스탯·종류·출처, 전투 밖 보정의 출처가 Buff, `null` 보정 목록이나 `null` 보정, 소수 2자리(0.25), 2147483647 을 넘는 값(보정을 모은 합을 다시 기본값·보정·한계로 넣는 것도).
   - 기본값이 상한·하한 밖(Hp 0, Atk 0, Def 0, Spd 0, CritDmg 149.9, Dodge 60.1, DmgTaken -70.1, EnergyMax -1), 수치형 기본값의 소수는 받는다(Atk 100.5 → 100).
   - 설정: 하한이 상한보다 큼, 수치형의 하한이 음수, Hp·Atk·Def·Spd 의 하한 0(5-5), 수치형의 상한·하한이 소수.
   - 에너지: 플레이어·보스·스킬 있는 엘리트에 `initialEnergy` 없음, 일반 몬스터·스킬 없는 엘리트에 있음, 음수, 기본 EnergyMax 보다 큼, 에너지가 없는 유닛의 에너지 스탯 셋 중 하나라도 0 이 아님.
   - JSON: 스탯이 빠짐(`critRate`), 모르는 스탯, 같은 스탯이 두 번, `statLimits` 가 빠지거나 그 안의 스탯 하나나 `max` 가 빠짐(`max: null` 은 받는다), `--stats` 에 없는 번호·숫자 아님, `--stats` 와 `--actions` 를 같이 줌.
+  - 중복, 소수 자릿수, 너무 큰 수는 오류에 JSON 의 자리(`$.enemies[0].stats.critRate`)가 나온다. 아랍어·페르시아어·독일어 지역 설정에서도 같은 로그가 나온다.
   - `modifiers` 를 적지 않은 것과 `[]` 는 로그가 같다. `null` 은 거절한다.
 - **AC-9 어디서나 같은 수.** 규칙 소스에 부동소수점이 없다(기존 검사가 새 파일까지 본다). .NET 과 유니티가 AC-1, AC-2, 기준 로그에서 같은 결과를 낸다. 05 규칙 6 의 예시를 `StatBlock` 의 값과 정수 곱셈으로 이어 계산하면 156 이다(코디네이터가 저장소 밖에서 확인해 남긴다).
 - **AC-10 빌드와 테스트.** `Tools/check.sh`, PR 의 `Battle .NET Tests` 와 `Unity Tests` 통과. .NET 과 유니티의 전투 테스트 이름과 결과가 같다(코디네이터가 trx 와 유니티 결과 XML 을 비교해 남긴다). 엔진 비참조 검사가 새 파일까지 본다.

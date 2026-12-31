@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -54,7 +55,8 @@ internal static class BattleFiles
         }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is JsonException)
         {
-            throw new ArgumentException(path + ": " + e.Message);
+            var place = (e as JsonException)?.Path;
+            throw new ArgumentException(path + ": " + e.Message + (place == null || e.Message.Contains("Path: ") ? "" : " Path: " + place));
         }
     }
 
@@ -136,10 +138,10 @@ internal static class BattleFiles
 
             var text = Encoding.UTF8.GetString(reader.ValueSpan);
             var digits = Regex.Match(text, @"^(-?[0-9]+)(?:\.([0-9])0*)?$");
-            if (!digits.Success) throw new ArgumentException("a stat value can have one decimal place: " + text);
+            if (!digits.Success) throw new JsonException("a stat value can have one decimal place: " + text);
 
-            var tenths = BigInteger.Parse(digits.Groups[1].Value + (digits.Groups[2].Success ? digits.Groups[2].Value : "0"));
-            if (BigInteger.Abs(tenths) > int.MaxValue * 10L) throw new ArgumentException("the stat value is too large: " + text);
+            var tenths = BigInteger.Parse(digits.Groups[1].Value + (digits.Groups[2].Success ? digits.Groups[2].Value : "0"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            if (BigInteger.Abs(tenths) > int.MaxValue * 10L) throw new JsonException("the stat value is too large: " + text);
             return StatNumber.FromTenths((long)tenths);
         }
 

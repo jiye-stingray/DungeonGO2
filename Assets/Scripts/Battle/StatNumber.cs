@@ -28,6 +28,9 @@ namespace DungeonGO2.Battle
             return new StatNumber(tenths);
         }
 
+        /// <summary>합에서 나온 값도 하나의 값으로 쓸 때는 범위 안이어야 한다.</summary>
+        internal StatNumber InRange() => FromTenths(Tenths);
+
         public static implicit operator StatNumber(int value) => FromTenths(value * 10L);
 
         /// <summary>보정을 모은 합. 값 하나의 범위를 넘을 수 있다.</summary>

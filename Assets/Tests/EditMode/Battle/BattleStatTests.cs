@@ -182,25 +182,39 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void StateLists_CannotBeWritten()
+        public void ReadOnlyLists_DoNotGiveTheOriginal()
         {
-            var state = new BattleTestKit(Setup(Player(), Enemy(0))).Battle.State;
+            var kit = new BattleTestKit(Setup(Player(skills: Skill(1)), Enemy(0)));
+            IReadOnlyList<BattleUnit> given = null;
+            kit.Rules.OnFilterTargets = (battle, actor) => given = battle.State.Units;
+            kit.Step();
+            var state = kit.Battle.State;
+            var sums = Calculate(StatType.Atk, "100", Modifiers(StatType.Atk, "+30 Equipment, +10% Pet"));
 
-            Assert.Throws<NotSupportedException>(() => ((IList<BattleUnit>)state.Units)[0] = state.Units[1]);
-            Assert.Throws<NotSupportedException>(() => ((IList<BattleCompanion>)state.Companions).Clear());
-            Assert.Throws<NotSupportedException>(() => ((IList<BattleEvent>)state.Events).Clear());
+            // ICollection 이면 SyncRoot 로, 그 밖의 쓰기 형식이면 바로 원본을 바꿀 수 있다.
+            foreach (var list in new object[]
+            {
+                state.Units, state.Companions, state.Events, state.TurnQueue, state.Units[0].Skills, given, StatTypes.All,
+                sums.FlatBySource, sums.FlatBySource.Keys, sums.FlatBySource.Values, sums.PercentBySource
+            })
+            {
+                Assert.IsNotNull(list);
+                Assert.IsNotInstanceOf<System.Collections.ICollection>(list);
+                Assert.IsNotInstanceOf<ICollection<BattleUnit>>(list);
+                Assert.IsNotInstanceOf<ICollection<KeyValuePair<StatSourceKind, StatNumber>>>(list);
+            }
         }
 
         [Test]
-        public void BreakdownSources_CannotBeWritten()
+        public void SumOverTheRange_CannotBeUsedAsOneValue()
         {
-            var breakdown = Calculate(StatType.Atk, "100", Modifiers(StatType.Atk, "+30 Equipment, +10% Pet"));
+            var sum = Calculate(StatType.Atk, "100", Modifiers(StatType.Atk, "+2147483647 Equipment, +1 Equipment")).FlatBySource[StatSourceKind.Equipment];
 
-            foreach (var sums in new[] { breakdown.FlatBySource, breakdown.PercentBySource })
-            {
-                var writable = (IDictionary<StatSourceKind, StatNumber>)sums;
-                Assert.Throws<NotSupportedException>(() => writable[StatSourceKind.Run] = 1);
-            }
+            Assert.AreEqual("2147483648", sum.ToString());
+            Assert.Throws<ArgumentException>(() => Flat(StatType.Atk, sum));
+            Assert.Throws<ArgumentException>(() => Stats(changes: (StatType.EnergyMax, sum)));
+            Assert.Throws<ArgumentException>(() => new StatRange(0, sum));
+            Assert.Throws<ArgumentException>(() => new StatRange(sum, null));
         }
 
         [TestCase(StatType.Hp, "0")]

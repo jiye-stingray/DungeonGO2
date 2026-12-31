@@ -14,7 +14,7 @@ namespace DungeonGO2.Battle
 
     public static class StatTypes
     {
-        public static readonly IReadOnlyList<StatType> All = Array.AsReadOnly((StatType[])Enum.GetValues(typeof(StatType)));
+        public static readonly IReadOnlyList<StatType> All = ((StatType[])Enum.GetValues(typeof(StatType))).ToReadOnlyView();
 
         /// <summary>
         /// 값 자체가 퍼센트인 스탯. 포인트 더하기만 받고 소수 1자리를 지킨다.
