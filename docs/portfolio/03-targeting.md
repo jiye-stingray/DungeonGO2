@@ -2,7 +2,7 @@
 
 - 무엇: 플레이어가 고른 적(포커스)과 스킬의 타겟 타입으로 대상이 정해진다. 누가 왜 대상이 됐는지 터미널 로그에 보이고, 타겟을 지정한 입력으로 같은 전투를 다시 돌릴 수 있다.
 - 언제: 2026-12-31
-- 일감·PR: [GH-8](https://github.com/jiye-stingray/DungeonGO2/issues/8), [PR #10](https://github.com/jiye-stingray/DungeonGO2/pull/10)
+- 일감·PR: [GH-8](https://github.com/jiye-stingray/DungeonGO2/issues/8), [PR #11](https://github.com/jiye-stingray/DungeonGO2/pull/11)
 - 계획서: [8-targeting.md](../plans/8-targeting.md) · 결정: [decisions.md](../decisions.md) · 앞 단계: [02 에너지와 행동 선택](02-energy-action.md)
 
 ```
@@ -63,7 +63,7 @@
 | 포커스의 시작, 탭, 재설정, 자동전투의 무시 | `BattleFocusTests` |
 | 잘못된 데이터와 입력 | `BattleSkillActionTests`, `Tools/check.sh` 의 CLI 오류 검사 |
 | 테스트가 틀린 규칙을 잡는다 | 새 세션이 규칙 코드를 61가지로 일부러 틀리게 바꿨다. 57가지를 잡았고, 테스트가 비어 못 잡은 3가지는 테스트를 더한 뒤 다시 돌려 잡았다. 남은 1가지는 바꿔도 결과가 같다 |
-| .NET 과 유니티에서 같은 테스트가 돈다 | .NET 316개 통과. 유니티 쪽 수와 결과는 [PR #10](https://github.com/jiye-stingray/DungeonGO2/pull/10) 의 완료조건 표와 체크에 있다 |
+| .NET 과 유니티에서 같은 테스트가 돈다 | .NET 316개 통과. 유니티 쪽 수와 결과는 [PR #11](https://github.com/jiye-stingray/DungeonGO2/pull/11) 의 완료조건 표와 체크에 있다 |
 
 확인하지 않은 것: 화면(타겟 마커, 적을 탭하는 입력, 전체 타겟 연출), 실제 기기(IL2CPP)에서 같은 로그가 나오는지.
 
