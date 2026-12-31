@@ -1,0 +1,53 @@
+[
+  {
+    "id": "ember",
+    "name": "ember",
+    "category": "Dot",
+    "isDebuff": true,
+    "refreshMode": "Refresh",
+    "tickCoefPercent": 12.5,
+    "defaultDurationTurns": 2
+  },
+  {
+    "id": "venom",
+    "name": "venom",
+    "category": "Dot",
+    "isDebuff": true,
+    "refreshMode": "Stack",
+    "maxStacks": 3,
+    "tickCoefPercent": 7.5
+  },
+  {
+    "id": "sting",
+    "name": "sting",
+    "category": "Dot",
+    "isDebuff": true,
+    "refreshMode": "Ignore",
+    "tickCoefPercent": 5,
+    "defaultDurationTurns": 1,
+    "dispellable": false,
+    "removedBy": []
+  },
+  {
+    "id": "daze",
+    "name": "daze",
+    "category": "Control",
+    "isDebuff": true,
+    "refreshMode": "Ignore",
+    "controlType": "Skip",
+    "defaultDurationTurns": 1
+  },
+  {
+    "id": "rust",
+    "name": "rust",
+    "category": "StatMod",
+    "isDebuff": true,
+    "refreshMode": "Ignore",
+    "defaultDurationTurns": 2,
+    "statModifier": {
+      "stat": "Def",
+      "kind": "Percent",
+      "value": -50
+    }
+  }
+]

@@ -13,6 +13,7 @@ namespace DungeonGO2.BattleLabTests
     {
         private static readonly string Data = FindData();
         private static string Config => Path.Combine(Data, "battle-config.json");
+        private static string Statuses => Path.Combine(Data, "statuses.json");
         private static string Skills => Path.Combine(Data, "skills.json");
         private static string BattleFile(string name) => Path.Combine(Data, name + "-battle.json");
         /// <summary>데이터 폴더의 모든 전투. 이름은 "-battle.json" 앞부분이다.</summary>
@@ -59,7 +60,7 @@ namespace DungeonGO2.BattleLabTests
         private static GameResult Play(PlayStyle style, string battle, int seed, out BattleSimulation simulation, string config = null)
         {
             BattleSimulation made = null;
-            var result = GameRunner.Play(s => made = BattleFiles.Load(config ?? Config, Skills, battle, s), style, seed, 100000);
+            var result = GameRunner.Play(s => made = BattleFiles.Load(config ?? Config, Statuses, Skills, battle, s), style, seed, 100000);
             simulation = made;
             return result;
         }
@@ -67,7 +68,7 @@ namespace DungeonGO2.BattleLabTests
         private static IEnumerable<ActionChosenPayload> PlayerActions(BattleSimulation battle) =>
             battle.State.Events.Where(e => e.Type == EventType.ActionChosen && e.ActorId == 0).Select(e => (ActionChosenPayload)e.Payload);
 
-        [TestCase("boss", 15, 157)]
+        [TestCase("boss", 13, 303)]
         [TestCase("damage", 12, 573)]
         [TestCase("target", 9, 549)]
         public void Auto_EndsLikeTheBattleCli(string battle, int rounds, int hp)
@@ -161,7 +162,7 @@ namespace DungeonGO2.BattleLabTests
             var full = Path.Combine(_tmp, "full-energy.json");
             File.WriteAllText(full, battle.ToJsonString());
 
-            var simulation = BattleFiles.Load(Config, Skills, full, 1);
+            var simulation = BattleFiles.Load(Config, Statuses, Skills, full, 1);
             var player = simulation.State.Units[0];
             Assert.That(player.Skills.Count(player.CanUse), Is.EqualTo(3));
 
@@ -247,13 +248,13 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void StepLimit_AllowsExactlyThatManySteps()
         {
-            var battle = BattleFiles.Load(Config, Skills, BattleFile("boss"), 1);
+            var battle = BattleFiles.Load(Config, Statuses, Skills, BattleFile("boss"), 1);
             battle.SetAutoBattle(true);
             var steps = 0;
             do steps++;
             while (battle.Step() != StepResult.Ended);
 
-            GameResult Limited(PlayStyle style, int limit) => GameRunner.Play(seed => BattleFiles.Load(Config, Skills, BattleFile("boss"), seed), style, 1, limit);
+            GameResult Limited(PlayStyle style, int limit) => GameRunner.Play(seed => BattleFiles.Load(Config, Statuses, Skills, BattleFile("boss"), seed), style, 1, limit);
             Assert.That(Limited(new AutoStyle(), steps).Outcome, Is.EqualTo(Outcome.Win));
             Assert.That(Limited(new AutoStyle(), steps - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
 
@@ -276,7 +277,7 @@ namespace DungeonGO2.BattleLabTests
             var huge = Path.Combine(_tmp, "huge.json");
             File.WriteAllText(huge, battle.ToJsonString());
 
-            var result = GameRunner.Play(seed => BattleFiles.Load(Config, Skills, huge, seed), new AutoStyle(), 1, 1);
+            var result = GameRunner.Play(seed => BattleFiles.Load(Config, Statuses, Skills, huge, seed), new AutoStyle(), 1, 1);
             Assert.That(result.Outcome, Is.EqualTo(Outcome.Unfinished));
             Assert.That(result.EnemyHpLeft, Is.GreaterThan(2L * int.MaxValue));
         }

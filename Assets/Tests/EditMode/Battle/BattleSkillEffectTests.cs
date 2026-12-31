@@ -40,7 +40,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Heal_UsesTheHealPowerOfTheMoment()
         {
-            var kit = Use(Active(1, TargetType.Self, "s", new StatModEffect(StatType.HealPower, ModifierKind.Flat, 20), new HealEffect(100)));
+            var kit = Use(Active(1, TargetType.Self, "s", new StatModEffect(new StatChange(StatType.HealPower, ModifierKind.Flat, 20)), new HealEffect(100)));
 
             StringAssert.Contains("amount=120 ", kit.Lines(EventType.Healed).Single());
         }
@@ -67,7 +67,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void ShieldOverTheCap_IsKeptAndNotAdded()
         {
-            var player = Hero(Active(1, TargetType.Self, "guard", new StatModEffect(StatType.Hp, ModifierKind.Percent, -50), new ShieldEffect(75)));
+            var player = Hero(Active(1, TargetType.Self, "guard", new StatModEffect(new StatChange(StatType.Hp, ModifierKind.Percent, -50)), new ShieldEffect(75)));
             player.Skills.Add(new SkillSetup(Passive(SkillTrigger.OnBattleStart, TargetType.Self, new ShieldEffect(maxHpPercent: 100)), SkillSource.Run));
 
             var kit = UseFirstSkill(Setup(player, Enemy(0)));
@@ -112,8 +112,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = Use(Active(1, TargetType.SingleEnemy, "s",
                 new DamageEffect(100),
-                new StatModEffect(StatType.Atk, ModifierKind.Percent, 50, targetType: TargetType.Self),
-                new StatModEffect(StatType.HealPower, ModifierKind.Flat, 20, targetType: TargetType.Self),
+                new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Percent, 50), targetType: TargetType.Self),
+                new StatModEffect(new StatChange(StatType.HealPower, ModifierKind.Flat, 20), targetType: TargetType.Self),
                 new DamageEffect(100),
                 new ShieldEffect(10, targetType: TargetType.Self),
                 new EnergyEffect(1, TargetType.Self)));
@@ -122,8 +122,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged, EventType.TargetsResolved, EventType.StatChanged, EventType.TargetsResolved,
-                    EventType.StatChanged, EventType.Damaged, EventType.TargetsResolved, EventType.ShieldChanged, EventType.TargetsResolved, EventType.EnergyChanged
+                    EventType.ActionChosen, EventType.TargetsResolved, EventType.Damaged, EventType.TargetsResolved, EventType.StatusApplied, EventType.StatChanged,
+                    EventType.TargetsResolved, EventType.StatusApplied, EventType.StatChanged, EventType.Damaged, EventType.TargetsResolved, EventType.ShieldChanged, EventType.TargetsResolved, EventType.EnergyChanged
                 },
                 kit.EventTypes().Skip(3));
             Assert.AreEqual(15, kit.Unit(0).Shield);
@@ -153,13 +153,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void TargetThatDiesEarly_EndsItsHitsAndSkipsOnlyItsEffects()
         {
-            var skill = Active(1, TargetType.SingleEnemy, "s", new DamageEffect(100, 3), new StatModEffect(StatType.Def, ModifierKind.Flat, 5),
-                new ApplyStatusEffect("status_burn"), new ShieldEffect(10, targetType: TargetType.Self));
+            var skill = Active(1, TargetType.SingleEnemy, "s", new DamageEffect(100, 3), new StatModEffect(new StatChange(StatType.Def, ModifierKind.Flat, 5)),
+                new ApplyStatusEffect(Burn), new ShieldEffect(10, targetType: TargetType.Self));
             var kit = Use(skill, Enemy(0, hp: 200), Enemy(1));
 
             CollectionAssert.AreEqual(new int?[] { 1, 1 }, Targets(kit, EventType.Damaged));
             Assert.IsEmpty(kit.Lines(EventType.StatChanged));
-            Assert.AreEqual(0, kit.Log.Count(line => line.StartsWith("ApplyStatus")));
+            Assert.AreEqual(0, kit.Lines(EventType.StatusApplied).Length);
             Assert.AreEqual(10, kit.Unit(0).Shield);
             Assert.AreEqual(1000, kit.Unit(2).CurrentHp);
         }
@@ -191,14 +191,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var moved = 0;
             for (var seed = 1; seed <= 30; seed++)
             {
-                var skill = Active(1, TargetType.RandomEnemy, "s", new DamageEffect(10, 2), new ApplyStatusEffect("status_burn"), new DamageEffect(10));
+                var skill = Active(1, TargetType.RandomEnemy, "s", new DamageEffect(10, 2), new ApplyStatusEffect(Burn), new DamageEffect(10));
                 var setup = Setup(Hero(skill), Enemy(0), Enemy(1), Enemy(2));
                 setup.Seed = seed;
                 var picked = 0;
                 var kit = UseFirstSkill(setup, k => k.Rules.OnFilterTargets = (battle, actor) => picked += actor.UnitId == 0 ? 1 : 0);
 
                 var hit = Targets(kit, EventType.Damaged);
-                CollectionAssert.Contains(kit.Log, "ApplyStatus " + hit[1]);
+                StringAssert.Contains("target=" + hit[1] + " ", kit.Lines(EventType.StatusApplied).Single());
                 Assert.AreEqual(3, hit.Length);
                 Assert.AreEqual(3, picked);
                 if (hit[0] != hit[1]) moved++;
@@ -253,7 +253,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void EffectsOfAPassive_ShareItsTarget()
         {
-            var passive = Passive(SkillTrigger.OnTurnStart, TargetType.RandomEnemy, new DamageEffect(10), new StatModEffect(StatType.Spd, ModifierKind.Flat, -1));
+            var passive = Passive(SkillTrigger.OnTurnStart, TargetType.RandomEnemy, new DamageEffect(10), new StatModEffect(new StatChange(StatType.Spd, ModifierKind.Flat, -1)));
             var kit = new BattleTestKit(Setup(Player(atk: 100, skills: passive), Enemy(0), Enemy(1), Enemy(2)));
             kit.Step();
 
@@ -280,11 +280,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void EffectsAfterAMiss_StillRun()
         {
-            var skill = Active(1, TargetType.SingleEnemy, "s", new DamageEffect(100), new ApplyStatusEffect("status_burn"), new ShieldEffect(10, targetType: TargetType.Self));
+            var skill = Active(1, TargetType.SingleEnemy, "s", new DamageEffect(100), new ApplyStatusEffect(Burn), new ShieldEffect(10, targetType: TargetType.Self));
             var kit = UseFirstSkill(WithZeroAccuracy(Setup(Hero(skill), Enemy(0))));
 
             Assert.AreEqual(1, kit.Lines(EventType.Miss).Length);
-            Assert.AreEqual(1, kit.Count("ApplyStatus 1"));
+            Assert.AreEqual(1, kit.Lines(EventType.StatusApplied).Length);
             Assert.AreEqual(10, kit.Unit(0).Shield);
         }
 
@@ -309,22 +309,25 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsNull(kit.Unit(1).Energy);
         }
 
+        /// <summary>한 스킬의 같은 보정은 효과가 여럿이어도 하나로 쌓이고, 값이 다르거나 다른 스킬이 붙인 것은 따로 쌓인다.</summary>
         [Test]
         public void StatMod_StopsAtMaxStacksPerSkill()
         {
-            EffectDef Buff() => new StatModEffect(StatType.SkillDmg, ModifierKind.Flat, 15, 3);
-            var player = Hero(Active(1, TargetType.Self, "a", Buff(), Buff(), Buff(), Buff()));
+            EffectDef Buff() => new StatModEffect(new StatChange(StatType.SkillDmg, ModifierKind.Flat, 15), 3);
+            var other = new StatModEffect(new StatChange(StatType.SkillDmg, ModifierKind.Flat, 1), 3);
+            var player = Hero(Active(1, TargetType.Self, "a", Buff(), Buff(), Buff(), Buff(), other));
             player.Skills.Add(new SkillSetup(Passive("b", SkillTrigger.OnAfterAction, TargetType.Self, Buff()), SkillSource.Run));
 
             var kit = UseFirstSkill(Setup(player, Enemy(0)));
 
-            CollectionAssert.AreEqual(new[] { "after=15", "after=30", "after=45", "after=60" }, kit.Lines(EventType.StatChanged).Select(line => line.Split(' ').Last()));
+            CollectionAssert.AreEqual(new[] { "after=15", "after=30", "after=45", "after=46", "after=61" }, kit.Lines(EventType.StatChanged).Select(line => line.Split(' ').Last()));
+            CollectionAssert.AreEqual(new[] { 3, 1, 1 }, kit.Unit(0).Statuses.Select(status => status.Stacks));
         }
 
         [Test]
         public void StatModOnAnEnemy_LowersItUntilTheBattleEnds()
         {
-            var kit = Use(Active(1, TargetType.AllEnemies, "s", new StatModEffect(StatType.Atk, ModifierKind.Flat, -10)), Enemy(0, atk: 30), Enemy(1, atk: 30));
+            var kit = Use(Active(1, TargetType.AllEnemies, "s", new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, -10))), Enemy(0, atk: 30), Enemy(1, atk: 30));
             kit.Step(2);
 
             Assert.AreEqual(960, kit.Unit(0).CurrentHp);
@@ -334,14 +337,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(30, 0)]
         public void StatusChance_SucceedsBelowThePercent(int roll, int calls)
         {
-            var given = new List<string>();
-            var setup = Setup(Hero(Active(1, TargetType.SingleEnemy, "s", new ApplyStatusEffect("status_burn", 30, 2, 3))), Enemy(0));
+            var setup = Setup(Hero(Active(1, TargetType.SingleEnemy, "s", new ApplyStatusEffect(Poison, 30, 2, 4))), Enemy(0));
             setup.Seed = SeedRolling(roll);
 
-            var kit = UseFirstSkill(setup, k => k.Rules.OnApplyStatus = (owner, target, skill, effect) =>
-                given.Add(string.Join(" ", owner.UnitId, target.UnitId, skill.Def.Id, effect.StatusId, effect.Stacks, effect.DurationTurns)));
+            var kit = UseFirstSkill(setup);
 
-            CollectionAssert.AreEqual(Enumerable.Repeat("0 1 s status_burn 2 3", calls), given);
+            CollectionAssert.AreEqual(Enumerable.Repeat("StatusApplied actor=0 target=1 status=0:status_poison stacks=2 turns=4", calls), kit.Lines(EventType.StatusApplied));
             Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
         }
 
@@ -350,11 +351,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void StatusChance_IsRolledForEveryLivingTarget(int chance, int calls)
         {
             var next = 0;
-            var setup = Setup(Hero(Active(1, TargetType.AllEnemies, "s", new ApplyStatusEffect("status_burn", chance))), Enemy(0), Enemy(1), Enemy(2));
+            var setup = Setup(Hero(Active(1, TargetType.AllEnemies, "s", new ApplyStatusEffect(Burn, chance))), Enemy(0), Enemy(1), Enemy(2));
 
             var kit = UseFirstSkill(setup, k => k.On(TriggerType.AfterAction, 0, () => next = k.Battle.Roll(0, 1000000)));
 
-            Assert.AreEqual(calls, kit.Log.Count(line => line.StartsWith("ApplyStatus")));
+            Assert.AreEqual(calls, kit.Lines(EventType.StatusApplied).Length);
             Assert.AreEqual(RollAfter(1, 3), next);
         }
 
@@ -378,49 +379,26 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(TargetType.SingleEnemy, 0)]
         public void Hits_GoOnWhenOnlyTheFirstTargetIsDead(TargetType type, int landed)
         {
-            var skill = Active(1, type, "s", new ApplyStatusEffect("status_burn"), new DamageEffect(10, 2));
-            var kit = UseFirstSkill(Setup(Hero(skill), Enemy(0), Enemy(1)), k => k.Rules.OnApplyStatus = (owner, target, _, effect) => k.Kill(target.UnitId));
+            // 대상을 고르게 한 뒤 피해를 주기 전에 그 대상을 죽인다.
+            var skill = Active(1, type, "s", new ApplyStatusEffect(Burn), new DamageEffect(100, targetType: TargetType.SingleEnemy), new DamageEffect(10, 2));
+            var setup = Setup(Hero(skill), Enemy(0, hp: 100), Enemy(1));
+            setup.Seed = SeedRolling(0);
+            var kit = UseFirstSkill(setup);
 
-            Assert.AreEqual(landed, kit.Battle.State.Units.Count(unit => unit.IsAlive && unit.CurrentHp < unit.MaxHp));
+            Assert.IsFalse(kit.Unit(1).IsAlive);
+            StringAssert.Contains("target=1 ", kit.Lines(EventType.StatusApplied).Single());
+            Assert.AreEqual(landed, kit.Unit(2).CurrentHp < 1000 ? 1 : 0);
         }
 
         [Test]
-        public void StatusRule_MayChangeTheBattle()
+        public void RuleThatThrowsInsideAPassive_StopsTheBattleEvenWhenSwallowed()
         {
-            var next = 0;
-            var skill = Active(1, TargetType.AllEnemies, "s", new ApplyStatusEffect("status_burn"), new ShieldEffect(10, targetType: TargetType.Self));
-            var kit = UseFirstSkill(Setup(Hero(skill), Enemy(0), Enemy(1), Enemy(2)), k =>
-            {
-                k.Rules.OnApplyStatus = (owner, target, _, effect) =>
-                {
-                    if (target.UnitId == 1) k.Kill(2);
-                };
-                k.On(TriggerType.AfterAction, 0, () => next = k.Battle.Roll(0, 1000000));
-            });
-
-            // 앞의 부여가 죽인 유닛은 부르지도, 확률을 굴리지도 않는다. 그 뒤의 유닛은 이어진다.
-            CollectionAssert.AreEqual(new[] { "ApplyStatus 1", "ApplyStatus 3" }, kit.Log.Where(line => line.StartsWith("ApplyStatus")));
-            Assert.AreEqual(RollAfter(1, 2), next);
-            Assert.AreEqual(10, kit.Unit(0).Shield);
-        }
-
-        [Test]
-        public void StatusRuleThatThrows_StopsTheBattle()
-        {
-            var kit = Waiting(Setup(Hero(Active(1, TargetType.SingleEnemy, "s", new ApplyStatusEffect("status_burn"))), Enemy(0)),
-                k => k.Rules.OnApplyStatus = (owner, target, skill, effect) => throw new NotSupportedException());
-            kit.Battle.SubmitAction(ActionType.Skill, 0);
-
-            Assert.Throws<NotSupportedException>(() => kit.Step());
-            Assert.Throws<InvalidOperationException>(() => kit.Step());
-        }
-
-        [Test]
-        public void StatusRuleThatThrows_StopsTheBattleEvenWhenSwallowed()
-        {
-            var passive = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new ApplyStatusEffect("status_burn"));
+            var passive = Passive(SkillTrigger.OnHitTaken, TargetType.SingleEnemy, new DamageEffect(10));
             var kit = new BattleTestKit(Setup(Player(spd: 1, skills: passive), Enemy(0)));
-            kit.Rules.OnApplyStatus = (owner, target, skill, effect) => throw new NotSupportedException();
+            kit.Rules.OnFilterTargets = (battle, unit) =>
+            {
+                if (unit.UnitId == 0) throw new NotSupportedException();
+            };
             kit.On(TriggerType.BeforeAction, 1, () => Assert.Throws<NotSupportedException>(() => kit.DealPiercing(0, 1, 1)));
 
             Assert.Throws<InvalidOperationException>(() => kit.Step());

@@ -18,19 +18,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
             _log = log;
         }
 
-        public Func<BattleUnit, bool> CanActOverride;
         public Action<BattleSimulation, BattleUnit> OnFilterTargets;
         /// <summary>주면 후보 대신 이 결과를 돌려준다.</summary>
         public Func<IReadOnlyList<BattleUnit>, IReadOnlyList<BattleUnit>> Filter;
-        public Action<BattleUnit, BattleUnit, SkillInstance, ApplyStatusEffect> OnApplyStatus;
         /// <summary>주면 패턴이 있다고 답한다. 돌려준 null 은 일반 공격이다.</summary>
         public Func<BattleUnit, SkillInstance> Pattern;
-
-        public bool CanAct(BattleSimulation battle, BattleUnit unit)
-        {
-            _log.Add("CanAct " + unit.UnitId);
-            return CanActOverride?.Invoke(unit) ?? _base.CanAct(battle, unit);
-        }
 
         public bool TryGetPattern(BattleSimulation battle, BattleUnit unit, out SkillInstance skill)
         {
@@ -45,12 +37,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             _log.Add("FilterTargets " + actor.UnitId);
             OnFilterTargets?.Invoke(battle, actor);
             return Filter != null ? Filter(candidates) : _base.FilterTargets(battle, actor, candidates);
-        }
-
-        public void ApplyStatus(BattleSimulation battle, BattleUnit owner, BattleUnit target, SkillInstance skill, ApplyStatusEffect effect)
-        {
-            _log.Add("ApplyStatus " + target.UnitId);
-            OnApplyStatus?.Invoke(owner, target, skill, effect);
         }
     }
 
@@ -202,6 +188,19 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var source = unit.UnitType == UnitType.Player ? SkillSource.Talent : SkillSource.Monster;
             unit.Skills.Add(new SkillSetup(Passive("start_shield", SkillTrigger.OnBattleStart, TargetType.Self, effect), source));
         }
+
+        /// <summary>전투 내내 행동하지 못하게 한다. 전투 시작에 난수를 둘 쓴다.</summary>
+        public static UnitSetup Stunned(UnitSetup unit)
+        {
+            var stun = new StatusDef("stun", StatusCategory.Control, true, RefreshMode.Ignore, controlType: ControlType.Skip);
+            var source = unit.UnitType == UnitType.Player ? SkillSource.Character : SkillSource.Monster;
+            unit.Skills.Add(new SkillSetup(Passive("stunned", SkillTrigger.OnBattleStart, TargetType.Self, new ApplyStatusEffect(stun)), source));
+            return unit;
+        }
+
+        public static StatusDef Burn => BattleDataFile.Statuses["status_burn"];
+        public static StatusDef Poison => BattleDataFile.Statuses["status_poison"];
+        public static StatusDef Stun => BattleDataFile.Statuses["status_stun"];
 
         /// <summary>한 출처에서 얻은 스킬들.</summary>
         public static List<SkillSetup> Own(SkillSource source, params SkillDef[] skills) => skills.Select(skill => new SkillSetup(skill, source)).ToList();
@@ -358,6 +357,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         public static BattleSetup DamageBattle() => BattleDataFile.Battle("damage-battle.json");
 
+        public static BattleSetup StatusBattle() => BattleDataFile.Battle("status-battle.json");
+
         public static BattleSetup SkillBattle() => BattleDataFile.Battle("skill-battle.json");
 
         /// <summary>플레이어 턴마다 actions 를 하나씩 넣고(null 은 일반 공격), 다 쓰면 자동전투를 켠다.</summary>
@@ -472,7 +473,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             return new[]
             {
-                "TurnStart " + id, "CanAct " + id, "FilterTargets " + id, "BeforeAction " + id,
+                "TurnStart " + id, "FilterTargets " + id, "BeforeAction " + id,
                 "AfterAction " + id, "TurnEnd " + id
             };
         }

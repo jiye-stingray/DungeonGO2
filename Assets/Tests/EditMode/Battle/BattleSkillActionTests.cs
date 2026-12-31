@@ -127,10 +127,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void CannotActWithoutEnergy_DoesNotAttack()
         {
-            var setup = Setup(Player(energy: new EnergySetup(3, 0, 0, 1)), Enemy(0));
+            var setup = Setup(Stunned(Player(energy: new EnergySetup(3, 0, 0, 1))), Enemy(0));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
-            kit.Rules.CanActOverride = unit => unit.UnitId != 0;
 
             Assert.AreEqual(StepResult.Advanced, kit.Step());
 

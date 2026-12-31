@@ -67,11 +67,28 @@ done
 "$dotnet" "$cli" --seed 918273 --skills Assets/Data/Battle/skills.json --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 for word in "trigger=OnHitTaken" "trigger=OnKill" "trigger=OnHpBelow" "trigger=OnEveryNRounds" " Healed " " ShieldChanged " " StatChanged " " source=Companion:0 "; do grep -qF -- "$word" "$skill_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -Fx "203 BattleEnded result=Win reason=EnemiesDefeated round=8"
+tail -n 1 "$tmp/out" | grep -Fx "200 BattleEnded result=Win reason=EnemiesDefeated round=8"
+
+# 상태 판은 지속 피해, 기절, 공격력 증감, 시한 쉴드와 정리까지 두 번 다 기준 로그와 같다.
+status_battle=Assets/Data/Battle/status-battle.json
+status_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-status-actions.txt
+status_actions=skill_shield_bash,basic,basic@4,basic,skill_fireball
+for _ in 1 2; do
+  "$dotnet" "$cli" --seed 918273 --battle "$status_battle" --actions "$status_actions" | diff "$status_golden" -
+done
+"$dotnet" "$cli" --seed 918273 --statuses Assets/Data/Battle/statuses.json --battle "$status_battle" --actions "$status_actions" | diff "$status_golden" -
+for word in ":status_burn stacks=1 " ":status_poison stacks=5 " ":status_stun stacks=1 " ":status_atk_mod stacks=1 " ":status_atk_down stacks=1 " " StatusTicked " " StatusExpired " \
+  " ActionSkipped " "reason=Death" "reason=BattleEnd" "reason=ShieldBroken"; do grep -qF -- "$word" "$status_golden"; done
+"$dotnet" "$cli" --seed 918273 --battle "$status_battle" >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -Fx "236 BattleEnded result=Win reason=EnemiesDefeated round=8"
 
 # 데이터 파일이 쓰지 않는 옵션(필중, 방어 무시, 관통, 여러 번, True, 효과별 타겟, 생략한 maxStacks)도 읽은 대로 쓰인다.
 options=Tools/BattleCli/CheckData/options
 "$dotnet" "$cli" --seed 1 --skills "$options-skills.json" --battle "$options-battle.json" --actions sweep@4,pierce@4,pierce@4,pierce@4 | diff "$options-seed-1.txt" -
+# 상태의 옵션(면역, Ignore 인 피해와 보정, 기본 지속 없음, 지속을 적은 StatMod, 만료되는 쉴드, 플레이어의 기절)도 같다.
+status_options=Tools/BattleCli/CheckData/status-options
+"$dotnet" "$cli" --seed 1 --statuses "$status_options-statuses.json" --skills "$status_options-skills.json" --battle "$status_options-battle.json" \
+  --actions ward,rally@2,quake,rally,ward,rally | diff "$status_options-seed-1.txt" -
 
 # 같은 판의 첫 화염구는 치명타를 100, 편차를 0 으로 두면 피해 156, 흡수 30, HP 374 다.
 sed '1,/"critRate"/s/"critRate": 50/"critRate": 100/' "$damage" >"$tmp/battle.json"
@@ -115,6 +132,7 @@ for locale in ar_EG.UTF-8 fa_IR.UTF-8 de_DE.UTF-8; do
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$stat" --actions basic,skill_cleave,basic,skill_cleave | diff "$stat_golden" -
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$damage" --actions "$damage_actions" | diff "$damage_golden" -
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$status_battle" --actions "$status_actions" | diff "$status_golden" -
 done
 
 # 음수, 소수 1자리, 가장 큰 정수를 적힌 그대로 읽는다.
@@ -142,7 +160,7 @@ diff <(echo "$sample_player") <(echo "$boss_player")
 
 # 자동전투가 고른 행동을 그대로 넣으면 고른 주체와 대상 규칙만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
-tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=15"
+tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=13"
 actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
   -e 's/.* ActionChosen actor=0 action=Skill skill=[0-9]*:\([^ ]*\) .*/\1/p' "$tmp/auto" | paste -sd, -)
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions "$actions" >"$tmp/manual"
@@ -348,12 +366,18 @@ fails_def "one of coefPercent and maxHpPercent" skill_heal 'e[0]["maxHpPercent"]
 fails_def "damageKind is unknown: Fire" skill_smash 'e[0]["damageKind"] = "Fire"'
 fails_def "damageKind" skill_smash 'e[0]["damageKind"] = "Dot"'
 fails_def "flatDamage" skill_smash 'e[0]["damageOptions"] = {"flatDamage": 10}'
-fails_def "durationTurns of Shield is not supported yet" passive_last_stand 'e[0]["durationTurns"] = 2'
-fails_def "durationTurns of StatMod is not supported yet" pet_freya_battle 'e[1]["durationTurns"] = 2'
+fails_def "durationTurns must be 1 or more" passive_last_stand 'e[0]["durationTurns"] = 0'
+fails_def "durationTurns must be 1 or more" pet_freya_battle 'e[1]["durationTurns"] = 0'
+fails_def "Damage does not use durationTurns" skill_smash 'e[0]["durationTurns"] = 2'
+fails_def "value of statModifier times maxStacks is too large" pet_freya_battle 'e[1]["maxStacks"] = 2147483647'
 fails_def "StatMod needs statModifier" pet_freya_battle 'del e[1]["statModifier"]'
 fails_def "modifier kind of SkillDmg must be Flat" pet_freya_battle 'e[1]["statModifier"]["kind"] = "Percent"'
 fails_def "EnergyMod needs energyAmount" passive_kill_energy 'del e[0]["energyAmount"]'
 fails_def "statusId" skill_fireball 'del e[1]["statusId"]'
+fails_def "skill skill_fireball: effects[1]: statusId is unknown: status_none" skill_fireball 'e[1]["statusId"] = "status_none"'
+fails_def "stacks of status_burn must be between 1 and 1" skill_fireball 'e[1]["stacks"] = 2'
+fails_def "stacks of status_poison must be between 1 and 5" skill_venom 'e[1]["stacks"] = 6'
+fails_def "durationTurns must be 1 or more" skill_fireball 'e[1]["durationTurns"] = 0'
 fails_def "skill skill_smash: effects[0]: targetType of Damage cannot be Self" skill_smash 's["targetType"] = "Self"'
 fails_def "targetType Attacker is only for OnHitTaken" skill_smash 's["targetType"] = "Attacker"'
 fails_def "levelTable 1 has another coefPercent" skill_smash 's["levelTable"]["1"]["coefPercent"] = 131'
@@ -365,7 +389,64 @@ fails_def "one decimal place: 1.25" skill_smash 'e[0]["coefPercent"] = 1.25'
 fails_def "extraKey" skill_smash 's["extraKey"] = 1'
 fails_def "name" skill_smash 'del s["name"]'
 
+# 상태 정의 파일
+change_status() { # 상태 id, 상태 s 를 바꾸는 파이썬
+  python3 -c 'import json, sys
+statuses = json.load(open("Assets/Data/Battle/statuses.json")); s = next(s for s in statuses if s["id"] == sys.argv[1]); exec(sys.argv[2]); print(json.dumps(statuses))' "$1" "$2" >"$tmp/statuses.json"
+}
+fails_status() { # 오류에 있어야 할 말, 상태 id, 바꾸는 파이썬
+  change_status "$2" "$3"
+  fails "$1" --seed 1 --statuses "$tmp/statuses.json"
+}
+fails missing.json --seed 1 --statuses "$tmp/missing.json"
+for text in '' '[' null '[null]' '{}'; do
+  echo "$text" >"$tmp/statuses.json"
+  fails statuses --seed 1 --statuses "$tmp/statuses.json"
+  fails statuses --seed 1 --statuses "$tmp/statuses.json" --stats 0
+done
+echo '[]' >"$tmp/statuses.json"
+fails "statusId is unknown: status_burn" --seed 1 --statuses "$tmp/statuses.json"
+fails_status "status status_burn is defined twice" status_burn 'statuses.append(s)'
+fails_status "status a b: id" status_burn 's["id"] = "a b"'
+for name in status_shield status_stat_mod; do fails_status "status $name: id is reserved" status_burn "s['id'] = '$name'"; done
+fails_status "category is unknown: Magic" status_burn 's["category"] = "Magic"'
+for name in Shield Special; do fails_status "status status_burn: category cannot be $name" status_burn "s['category'] = '$name'"; done
+fails_status "refreshMode is unknown: Replace" status_burn 's["refreshMode"] = "Replace"'
+fails_status "refreshMode of Control must be Ignore" status_stun 's["refreshMode"] = "Refresh"'
+fails_status "maxStacks must be 1 or more" status_poison 's["maxStacks"] = 0'
+fails_status "maxStacks of Refresh must be 1" status_burn 's["maxStacks"] = 2'
+fails_status "defaultDurationTurns must be 1 or more" status_burn 's["defaultDurationTurns"] = 0'
+fails_status "tickCoefPercent is required for Dot" status_burn 's["tickCoefPercent"] = None'
+fails_status "tickCoefPercent is not allowed for Control" status_stun 's["tickCoefPercent"] = 10'
+fails_status "coefPercent must be" status_burn 's["tickCoefPercent"] = 0'
+fails_status "coefPercent must be" status_poison 's["tickCoefPercent"] = 5000'
+fails_status "one decimal place: 10.25" status_poison 's["tickCoefPercent"] = 10.25'
+fails_status "controlType is required for Control" status_stun 's["controlType"] = None'
+fails_status "controlType is unknown: Sleep" status_stun 's["controlType"] = "Sleep"'
+for name in FailChance Freeze; do fails_status "controlType $name is not supported yet" status_stun "s['controlType'] = '$name'"; done
+fails_status "statModifier is required for StatMod" status_atk_mod 's["statModifier"] = None'
+fails_status "statModifier is not allowed for Dot" status_burn 's["statModifier"] = {"stat": "Atk", "kind": "Percent", "value": 20}'
+fails_status "value of statModifier cannot be 0" status_atk_mod 's["statModifier"]["value"] = 0'
+fails_status "modifier stat is unknown: Luck" status_atk_mod 's["statModifier"]["stat"] = "Luck"'
+fails_status "modifier kind of CritRate must be Flat" status_atk_mod 's["statModifier"]["stat"] = "CritRate"'
+for field in failChance thawPerTurn healTakenPercent; do fails_status "$field is not supported yet" status_burn "s['$field'] = 20"; done
+fails_status "targetFilter is not supported yet" status_burn 's["targetFilter"] = "Taunt"'
+fails_status "a removedBy with values is not supported yet" status_burn 's["removedBy"] = ["status_burn"]'
+fails_status "extraKey" status_burn 's["extraKey"] = 1'
+fails_status "isDebuff" status_burn 'del s["isDebuff"]'
+fails_battle "immuneCategories can only have Dot, Control and StatMod" "$one" "$(hero "$energy,\"immuneCategories\":[\"Shield\"]")"
+fails_battle "immuneCategories can only have Dot, Control and StatMod" "[$(enemy 0 Normal "$stats" '"immuneCategories":["Special"]')]"
+fails_battle "immuneCategories has a duplicate" "$one" "$(hero "$energy,\"immuneCategories\":[\"Dot\",\"Dot\"]")"
+fails_battle "Magic" "$one" "$(hero "$energy,\"immuneCategories\":[\"Magic\"]")"
+fails_battle "immuneCategories" "$one" "$(hero "$energy,\"immuneCategories\":null")"
+
 # 적지 않은 값은 기본값과 같다.
+change_status status_burn '
+for s in statuses:
+    for key in ("tickCoefPercent", "controlType", "statModifier", "dispellable", "iconKey", "removedBy"):
+        if key in s and s[key] in (None, True, []): del s[key]
+    if s.get("maxStacks") == 1: del s["maxStacks"]'
+"$dotnet" "$cli" --seed 918273 --statuses "$tmp/statuses.json" --battle "$status_battle" --actions "$status_actions" | diff "$status_golden" -
 change_skill skill_smash '
 for s in skills:
     for key in ("chance", "maxTriggersPerTurn"):

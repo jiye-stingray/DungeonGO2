@@ -10,7 +10,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>플레이어가 유닛 1을 치는 판정까지의 기록.</summary>
         private static readonly string[] PlayerAttack =
         {
-            "BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "FilterTargets 0",
+            "BattleStart", "RoundStart", "TurnStart 0", "FilterTargets 0",
             "BeforeAction 0"
         };
 
@@ -29,7 +29,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(StepResult.Ended, kit.Step());
 
             CollectionAssert.AreEqual(
-                Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "FilterTargets 1",
+                Sequence("BattleStart", "RoundStart", "TurnStart 1", "FilterTargets 1",
                     "BeforeAction 1", "UnitDied 0", "BattleEnd"),
                 kit.Log);
             AssertEnded(kit, Result.Lose, EndReason.PlayerDied);
