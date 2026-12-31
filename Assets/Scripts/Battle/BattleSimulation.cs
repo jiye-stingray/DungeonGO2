@@ -12,6 +12,7 @@ namespace DungeonGO2.Battle
         private readonly AutoBattlePolicy _policy;
         private readonly SkillEffects _effects;
         private readonly PassiveSkills _passives;
+        private readonly Statuses _statuses;
         private readonly int[] _speedOptions;
         private readonly Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>> _subscribers =
             new Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>>();
@@ -22,7 +23,8 @@ namespace DungeonGO2.Battle
         /// <summary>받은 입력의 스킬. null 이면 일반 공격이다.</summary>
         private SkillInstance _submittedSkill;
         private bool _selecting;
-        private bool _inAction;
+        /// <summary>지금 행동하는 유닛과 그 행동이 대상을 고르는 기준. 행동 밖이면 null 이다.</summary>
+        private (BattleUnit Unit, TargetRule Rule)? _action;
         private int _nextIndex;
         private bool _inStep;
         private bool _broken;
@@ -41,6 +43,7 @@ namespace DungeonGO2.Battle
             _policy = setup.AutoBattlePolicy;
             _effects = new SkillEffects(this);
             _passives = new PassiveSkills(this, _effects);
+            _statuses = new Statuses(this);
             State = new BattleState
             {
                 BattleId = setup.BattleId,
@@ -202,10 +205,14 @@ namespace DungeonGO2.Battle
             return Select(owner, type, attacker == null ? null : new[] { attacker }, sourceRef);
         }
 
-        /// <summary>효과의 대상을 고르고 바로 확정한다. given 은 트리거가 준 대상이다.</summary>
+        /// <summary>
+        /// 효과의 대상을 고르고 바로 확정한다. given 은 트리거가 준 대상이다.
+        /// 자기 행동 동안은 그 행동과 같은 기준을 쓰고, 행동 밖의 플레이어는 지금의 자동전투 여부를 본다.
+        /// </summary>
         internal TargetSelection Select(BattleUnit owner, TargetType type, IReadOnlyList<BattleUnit> given, SourceRef? sourceRef)
         {
             var rule = owner == Player && !State.AutoBattle ? TargetRule.Focus : TargetRule.Default;
+            if (_action?.Unit == owner) rule = _action.Value.Rule;
             var targets = new TargetSelection(this, owner, type, given, rule);
             if (IsOver) return targets;
 
@@ -280,9 +287,27 @@ namespace DungeonGO2.Battle
             ThrowIfSelecting();
             if (request == null) throw new ArgumentNullException(nameof(request));
             request.Validate();
+            ThrowIfForeign(request.Target, request.Attacker);
+            return Deal(request, null);
+        }
+
+        /// <summary>상태가 붙은 유닛에 지속 피해를 한 번 준다. 공격력은 부여할 때의 것이다.</summary>
+        internal void DealTick(BattleUnit unit, StatusInstance status)
+        {
+            Deal(new DamageRequest(State.UnitList[status.SourceUnitId], unit, DamageKind.Dot)
+            {
+                SnapshotAtk = status.SnapshotAtk,
+                CoefPercent = StatNumber.FromTenths(status.Def.TickCoefPercent.Value.Tenths * status.Stacks),
+                Skill = status.Skill,
+                SourceRef = status.SourceRef
+            }, status);
+        }
+
+        /// <summary>ticked 가 있으면 그 상태의 지속 피해로 기록한다.</summary>
+        private DamageResult Deal(DamageRequest request, StatusInstance ticked)
+        {
             var target = request.Target;
             var attacker = request.Attacker;
-            ThrowIfForeign(target, attacker);
             if (IsOver || !target.IsAlive) return null;
 
             var result = _damage.Calculate(request);
@@ -300,20 +325,27 @@ namespace DungeonGO2.Battle
             }
 
             target.CurrentHp = result.TargetHpAfter;
-            Record(EventType.Damaged, attacker.UnitId, target.UnitId, request.SourceRef, result);
+            if (ticked == null) Record(EventType.Damaged, attacker.UnitId, target.UnitId, request.SourceRef, result);
+            else Record(EventType.StatusTicked, attacker.UnitId, target.UnitId, request.SourceRef, new StatusTickedPayload(ticked.InstanceId, result));
+            if (target.Shield == 0) _statuses.ClearShields(target);
 
             if (target.CurrentHp == 0)
             {
                 target.IsAlive = false;
                 Record(EventType.UnitDied, attacker.UnitId, target.UnitId, request.SourceRef);
+                _statuses.Clear(target, StatusRemoval.Death);
                 if (target.UnitId == State.Focus.UnitId) ChangeFocus(DefaultTargetId(), FocusSource.Default);
                 Fire(TriggerType.UnitDied, target, attacker);
             }
             else
             {
                 if (result.HpDamage > 0) _passives.Fire(SkillTrigger.OnHpBelow, target);
-                Fire(TriggerType.HitTaken, target, attacker);
-                _passives.Fire(SkillTrigger.OnHitTaken, target, new[] { attacker });
+                // 지속 피해와 자신이 준 피해는 맞은 것이 아니다.
+                if (request.Kind != DamageKind.Dot && attacker != target)
+                {
+                    Fire(TriggerType.HitTaken, target, attacker);
+                    _passives.Fire(SkillTrigger.OnHitTaken, target, new[] { attacker });
+                }
             }
 
             _damageDepth--;
@@ -322,7 +354,7 @@ namespace DungeonGO2.Battle
 
             // 패배는 HP 가 바뀔 때마다, 승리는 가장 바깥 변경이 끝나고 행동 밖일 때 본다.
             if (!Player.IsAlive) End(Result.Lose, EndReason.PlayerDied);
-            else if (_damageDepth == 0 && !_inAction) CheckVictory();
+            else if (_damageDepth == 0 && _action == null) CheckVictory();
             return result;
         }
 
@@ -338,32 +370,32 @@ namespace DungeonGO2.Battle
 
         /// <summary>
         /// 스킬이 쉴드를 더한다. 대상의 최대 HP 가 상한이고, 이미 넘은 쉴드는 줄이지 않는다.
-        /// 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.
+        /// durationTurns 가 있고 실제로 더해졌으면 만료를 세는 상태가 붙는다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.
         /// </summary>
-        internal void AddShield(BattleUnit target, int amount, SkillInstance skill)
+        internal void AddShield(BattleUnit target, int amount, SkillInstance skill, int? durationTurns)
         {
             if (IsOver || !target.IsAlive) return;
 
             var applied = Math.Max(0, Math.Min(amount, target.MaxHp - target.Shield));
             target.Shield += applied;
             RecordSkill(EventType.ShieldChanged, skill, target, new ShieldChangedPayload(skill.InstanceId, amount, applied, target.Shield));
+            if (durationTurns.HasValue && applied > 0) _statuses.Apply(target, skill, new StatusGrant(StatusDef.TimedShield, 1, durationTurns, applied));
         }
 
-        /// <summary>확률을 통과한 상태이상을 규칙에 넘긴다.</summary>
-        internal void ApplyStatus(BattleUnit owner, BattleUnit target, SkillInstance skill, ApplyStatusEffect effect)
+        /// <summary>시한 쉴드가 끝나 부여했던 양을 뺀다. 남은 것보다 많이 빼지 않는다.</summary>
+        internal void TakeShield(BattleUnit target, int amount, SkillInstance skill)
         {
-            if (IsOver || !target.IsAlive) return;
+            var taken = Math.Min(amount, target.Shield);
+            if (taken == 0) return;
 
-            try
-            {
-                _rules.ApplyStatus(this, owner, target, skill, effect);
-            }
-            catch
-            {
-                // 부른 콜백이 예외를 삼켜도 전투는 멈춘다.
-                _broken = true;
-                throw;
-            }
+            target.Shield -= taken;
+            RecordSkill(EventType.ShieldChanged, skill, target, new ShieldChangedPayload(skill.InstanceId, -amount, -taken, target.Shield));
+        }
+
+        /// <summary>스킬이 상태를 붙이거나 갱신한다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
+        internal void ApplyStatus(BattleUnit target, SkillInstance skill, StatusGrant grant)
+        {
+            _statuses.Apply(target, skill, grant);
         }
 
         /// <summary>
@@ -438,10 +470,10 @@ namespace DungeonGO2.Battle
         /// <summary>
         /// 스탯을 다시 계산하고, 줄어든 최대치에 맞춰 HP 와 에너지를 자른다. 최대 HP 는 1 이상이라 이 일로 죽지 않는다.
         /// </summary>
-        private void Recalculate(BattleUnit target, StatType stat, BattleUnit actor, SourceRef? sourceRef)
+        internal void Recalculate(BattleUnit target, StatType stat, BattleUnit actor, SourceRef? sourceRef)
         {
             var before = target.Stats[stat];
-            target.CurrentStats = target.StartStats.With(target.Buffs.Select(buff => buff.Value));
+            target.RecalculateStats();
             var after = target.Stats[stat];
             if (after.Tenths == before.Tenths) return;
 
@@ -531,31 +563,32 @@ namespace DungeonGO2.Battle
         {
             State.Phase = Phase.TurnStart;
             Record(EventType.TurnStarted, unit.UnitId);
+            var dots = _statuses.StartTurn(unit);
             _passives.StartTurn();
             Fire(TriggerType.TurnStart, unit);
+            _statuses.Tick(unit, dots);
             _passives.Fire(SkillTrigger.OnTurnStart, unit);
             if (IsOver || !unit.IsAlive) return;
 
             State.Phase = Phase.EnergyGain;
             ChangeEnergy(unit, unit.Stats[StatType.EnergyGainPerTurn].Whole, unit);
 
-            var canAct = _rules.CanAct(this, unit);
-            if (IsOver || !unit.IsAlive) return;
-
-            if (canAct)
+            var blocker = _statuses.Blocker(unit);
+            if (blocker != null)
             {
-                State.Phase = Phase.ActionSelect;
-                if (unit == Player && !State.AutoBattle)
-                {
-                    _waiting = true;
-                    return;
-                }
-
-                ActAndEndTurn(unit);
+                Record(EventType.ActionSkipped, unit.UnitId, null, null, new ActionSkippedPayload(blocker.Def.Id));
+                EndTurn(unit);
                 return;
             }
 
-            EndTurn(unit);
+            State.Phase = Phase.ActionSelect;
+            if (unit == Player && !State.AutoBattle)
+            {
+                _waiting = true;
+                return;
+            }
+
+            ActAndEndTurn(unit);
         }
 
         private void ActAndEndTurn(BattleUnit unit)
@@ -567,9 +600,12 @@ namespace DungeonGO2.Battle
         private void EndTurn(BattleUnit unit)
         {
             State.Phase = Phase.TurnEnd;
-            // 다른 시점과 달리 패시브가 먼저다. 구독은 남은 턴을 줄이는 자리다.
+            // 다른 시점과 달리 패시브가 먼저고, 구독은 남은 턴을 줄인 뒤다.
             _passives.Fire(SkillTrigger.OnTurnEnd, unit);
-            if (!IsOver && unit.IsAlive) Fire(TriggerType.TurnEnd, unit);
+            if (IsOver || !unit.IsAlive) return;
+
+            _statuses.CountDown(unit);
+            Fire(TriggerType.TurnEnd, unit);
         }
 
         private void Act(BattleUnit unit)
@@ -587,7 +623,7 @@ namespace DungeonGO2.Battle
             Record(EventType.ActionChosen, unit.UnitId, null, null,
                 new ActionChosenPayload(action, skill?.InstanceId, targetIds, energyBefore, unit.Energy, chosenBy));
 
-            _inAction = true;
+            _action = (unit, rule);
             Fire(TriggerType.BeforeAction, unit);
             if (skill == null || skill.Def.DealsDamage) _passives.Fire(SkillTrigger.OnAttack, unit, LivingOpponents(unit, targets));
 
@@ -604,7 +640,7 @@ namespace DungeonGO2.Battle
             Fire(TriggerType.AfterAction, unit);
             _passives.Fire(SkillTrigger.OnAfterAction, unit, LivingOpponents(unit, targets));
             for (var kill = 0; kill < kills; kill++) _passives.Fire(SkillTrigger.OnKill, unit);
-            _inAction = false;
+            _action = null;
 
             if (!IsOver) CheckVictory();
         }
@@ -673,6 +709,7 @@ namespace DungeonGO2.Battle
             State.Result = result;
             State.EndReason = reason;
             Fire(TriggerType.BattleEnd);
+            foreach (var unit in State.UnitList) _statuses.Clear(unit, StatusRemoval.BattleEnd);
             Record(EventType.BattleEnded, null, null, null, new BattleEndedPayload(result, reason, State.Round));
         }
 

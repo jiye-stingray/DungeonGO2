@@ -26,7 +26,15 @@ done
 
 # 자동전투 한 판은 BattleCli 와 같은 결과다.
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --seed 918273 --games 1 --format csv 2>/dev/null | sed -n 2p \
+  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,13,303,1000,0,0,"
+
+# --statuses 로 준 파일이 쓰인다. 화상이 피해를 거의 주지 않으면 더 오래 걸린다.
+sed '/"status_burn"/,/"tickCoefPercent"/s/"tickCoefPercent": 30/"tickCoefPercent": 0.1/' Assets/Data/Battle/statuses.json >"$tmp/statuses.json"
+"$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --statuses "$tmp/statuses.json" --seed 918273 --games 1 --format csv 2>/dev/null | sed -n 2p \
   | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,15,157,1000,0,0,"
+status=0
+"$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --statuses "$tmp/missing.json" --games 1 >"$tmp/out" 2>"$tmp/err" || status=$?
+if [[ $status != 1 || -s "$tmp/out" || $(wc -l <"$tmp/err") -ne 1 ]] || ! grep -qF missing.json "$tmp/err"; then echo "FAIL: --statuses missing.json exit=$status $(cat "$tmp/err")"; exit 1; fi
 
 # 탐색은 공개된 창구로는 미래 난수를 보지 않고 만들 수 없어 거절한다.
 status=0

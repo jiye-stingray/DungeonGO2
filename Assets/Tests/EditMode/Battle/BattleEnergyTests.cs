@@ -29,9 +29,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>첫 플레이어 턴이 시작될 때 할 일을 넣고, 행동 불가로 그 턴을 마친다.</summary>
         private static BattleTestKit AtTurnStart(Action<BattleTestKit> action, int initial = 2)
         {
-            var kit = new BattleTestKit(Setup(Player(energy: E(3, initial, 0, 0)), Enemy(0), Enemy(1)));
+            var kit = new BattleTestKit(Setup(Stunned(Player(energy: E(3, initial, 0, 0))), Enemy(0), Enemy(1)));
             var calls = 0;
-            kit.Rules.CanActOverride = unit => false;
             kit.On(TriggerType.TurnStart, 0, () =>
             {
                 calls++;
@@ -101,15 +100,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void TurnStartGain_ComesBeforeCanActAndDropsOverflow()
+        public void TurnStartGain_ComesBeforeTheActionAndDropsOverflow()
         {
             var kit = new BattleTestKit(Setup(Player(energy: E(3, 0, 2, 0)), Enemy(0)));
             var seen = new List<int?>();
-            kit.Rules.CanActOverride = unit =>
-            {
-                if (unit.UnitId == 0) seen.Add(unit.Energy);
-                return true;
-            };
+            kit.On(TriggerType.BeforeAction, 0, () => seen.Add(kit.Unit(0).Energy));
 
             kit.Step(3);
 
@@ -120,14 +115,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void TurnStartGain_HappensWhenUnitCannotAct()
         {
-            var kit = new BattleTestKit(Setup(Player(energy: E(3, 0, 2, 0)), Enemy(0)));
-            kit.Rules.CanActOverride = unit => false;
+            var kit = new BattleTestKit(Setup(Stunned(Player(energy: E(3, 0, 2, 0))), Enemy(0)));
 
             kit.Step();
 
             Assert.AreEqual(2, kit.Unit(0).Energy);
             CollectionAssert.AreEqual(
-                new[] { EventType.FocusChanged, EventType.RoundStarted, EventType.TurnStarted, EventType.EnergyChanged }, kit.EventTypes());
+                new[] { EventType.RoundStarted, EventType.TurnStarted, EventType.EnergyChanged, EventType.ActionSkipped }, kit.EventTypes().Reverse().Take(4).Reverse());
         }
 
         [Test]

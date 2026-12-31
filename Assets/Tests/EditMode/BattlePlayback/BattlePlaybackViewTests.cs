@@ -102,7 +102,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.AreSame(_director, demo.director);
             Assert.AreEqual("damage-battle", demo.battle.name);
 
-            var reader = new BattleDataReader(demo.skills.bytes, demo.battleConfig.bytes);
+            var reader = new BattleDataReader(demo.skills.bytes, demo.statuses.bytes, demo.battleConfig.bytes);
             var script = BattleRecorder.Record(reader.Battle(demo.battle.bytes, demo.seed), new TemporaryBattleRules());
 
             Assert.AreEqual(Cues(_script), Cues(script), "데모의 판은 테스트가 파일에서 읽은 판과 같다");

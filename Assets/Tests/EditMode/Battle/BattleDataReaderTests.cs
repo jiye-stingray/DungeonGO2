@@ -34,7 +34,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             const string skills = "[{\"id\":\"sweep\",\"name\":\"sweep\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1," +
                 "\"targetType\":\"AllEnemies\",\"effects\":[{\"type\":\"Damage\",\"coefPercent\":100}]}]";
-            var reader = new BattleDataReader(Encoding.UTF8.GetBytes(skills), BattleDataFile.Bytes("battle-config.json"));
+            var reader = new BattleDataReader(Encoding.UTF8.GetBytes(skills), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
 
             var skill = reader.Skills.Single();
             Assert.AreEqual("sweep", skill.Id);
@@ -47,7 +47,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var battle = Encoding.UTF8.GetString(BattleDataFile.Bytes("stat-battle.json"));
             var changed = new Regex("\"critRate\": 5,").Replace(battle, "\"critRate\": 5.50,", 1);
             Assert.AreNotEqual(battle, changed);
-            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("battle-config.json"));
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
 
             var setup = reader.Battle(Encoding.UTF8.GetBytes(changed), 1);
 
@@ -57,7 +57,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Skills_CannotBeChangedFromOutside()
         {
-            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("battle-config.json"));
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
             Assert.IsNotInstanceOf<System.Collections.ICollection>(reader.Skills);
             Assert.IsNotInstanceOf<System.Collections.Generic.ICollection<DungeonGO2.Battle.SkillDef>>(reader.Skills);
             CollectionAssert.IsNotEmpty(reader.Skills);

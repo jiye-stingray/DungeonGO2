@@ -209,7 +209,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         [Test]
         public void SelfPassive_DuringAnAllEnemiesSkill_KeepsTheHitsTogether()
         {
-            var rage = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(StatType.Atk, ModifierKind.Flat, 1));
+            var rage = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, 1)));
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
                 Enemy(0, skills: rage), Enemy(1, skills: rage), Enemy(2, skills: rage));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
@@ -350,7 +350,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         [Test]
         public void MaxHpDrop_DuringAnAllEnemiesSkill_KeepsTheHitsTogether()
         {
-            var wither = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(StatType.Hp, ModifierKind.Flat, -950));
+            var wither = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(new StatChange(StatType.Hp, ModifierKind.Flat, -950)));
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
                 Enemy(0, skills: wither), Enemy(1, skills: wither), Enemy(2, skills: wither));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
@@ -370,7 +370,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         {
             var skill = Active(1, TargetType.AllEnemies, "squeeze",
                 new DamageEffect(400, kind: DamageKind.True, targetType: TargetType.SingleEnemy),
-                new StatModEffect(StatType.Hp, ModifierKind.Flat, -100),
+                new StatModEffect(new StatChange(StatType.Hp, ModifierKind.Flat, -100)),
                 new DamageEffect(300, kind: DamageKind.True));
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0, hp: 300), Enemy(1, hp: 300), Enemy(2, hp: 300));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
@@ -392,7 +392,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         [Test]
         public void PassiveOnTheAttacker_DuringAnAllEnemiesSkill_KeepsTheHitsTogether()
         {
-            var sap = Passive(SkillTrigger.OnHitTaken, TargetType.Attacker, new StatModEffect(StatType.Hp, ModifierKind.Flat, -10));
+            var sap = Passive(SkillTrigger.OnHitTaken, TargetType.Attacker, new StatModEffect(new StatChange(StatType.Hp, ModifierKind.Flat, -10)));
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
                 Enemy(0, skills: sap), Enemy(1, skills: sap), Enemy(2, skills: sap));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
@@ -408,7 +408,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         [Test]
         public void MaxHpRise_IsCarriedIntoThePlayback()
         {
-            var grow = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(StatType.Hp, ModifierKind.Flat, 200), new HealEffect(null, 100));
+            var grow = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(new StatChange(StatType.Hp, ModifierKind.Flat, 200)), new HealEffect(null, 100));
             var setup = Setup(Player(atk: 100), Enemy(0, skills: grow));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
             var rise = script.Groups.SelectMany(group => group.Cues).First(cue => cue.Kind == CueKind.HpSet);
@@ -446,7 +446,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         public void StatModOnOneEnemy_BeforeASweep_KeepsTheSweepTogether()
         {
             var skill = Active(1, TargetType.AllEnemies, "mark_then_sweep",
-                new StatModEffect(StatType.Atk, ModifierKind.Flat, -1, targetType: TargetType.SingleEnemy),
+                new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, -1), targetType: TargetType.SingleEnemy),
                 new DamageEffect(100));
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1), Enemy(2));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
@@ -487,8 +487,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         public void PassiveThatMarksOneEnemy_ThenSweeps_HitsTogether()
         {
             var opening = Passive(SkillTrigger.OnBattleStart, TargetType.AllEnemies,
-                new StatModEffect(StatType.Atk, ModifierKind.Flat, -1),
-                new StatModEffect(StatType.Def, ModifierKind.Flat, -1, targetType: TargetType.SingleEnemy),
+                new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, -1)),
+                new StatModEffect(new StatChange(StatType.Def, ModifierKind.Flat, -1), targetType: TargetType.SingleEnemy),
                 new DamageEffect(100));
             var setup = Setup(Player(atk: 100, skills: opening), Enemy(0), Enemy(1), Enemy(2));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());

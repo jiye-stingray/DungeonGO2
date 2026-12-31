@@ -17,6 +17,8 @@ namespace DungeonGO2.Battle
         public int? InitialEnergy { get; set; }
         /// <summary>얻은 순서. 펫이 주는 스킬은 여기 적지 않는다.</summary>
         public List<SkillSetup> Skills { get; set; } = new List<SkillSetup>();
+        /// <summary>붙지 않는 상태의 종류. Dot, Control, StatMod 만 적는다.</summary>
+        public List<StatusCategory> ImmuneCategories { get; set; } = new List<StatusCategory>();
     }
 
     public sealed class CompanionSetup
@@ -74,6 +76,17 @@ namespace DungeonGO2.Battle
                 var wrong = companion.Skills.FirstOrDefault(skill => skill.Trigger != SkillTrigger.OnEveryNRounds);
                 if (wrong != null) throw new ArgumentException("companion skills: the trigger of " + wrong.Id + " must be OnEveryNRounds");
             }
+
+            ValidateStatuses();
+        }
+
+        /// <summary>이름이 같은 상태는 하나로 합쳐지므로 정의도 하나여야 한다.</summary>
+        private void ValidateStatuses()
+        {
+            var statuses = Enemies.Prepend(Player).SelectMany(unit => unit.Skills.Select(skill => skill.Def)).Concat(Companions.SelectMany(companion => companion.Skills))
+                .SelectMany(skill => skill.Effects).OfType<ApplyStatusEffect>().Select(effect => effect.Grant.Status).Distinct();
+            var twice = statuses.GroupBy(status => status.Id).FirstOrDefault(group => group.Count() > 1);
+            if (twice != null) throw new ArgumentException("status " + twice.Key + " has two definitions");
         }
 
         private static void ValidateUnit(UnitSetup unit, UnitType unitType)
@@ -85,6 +98,13 @@ namespace DungeonGO2.Battle
                 throw new ArgumentException("modifier source cannot be Buff before the battle");
             }
 
+            if (unit.ImmuneCategories == null) throw new ArgumentException("immuneCategories is null");
+            if (unit.ImmuneCategories.Any(category => category < StatusCategory.Dot || category > StatusCategory.StatMod))
+            {
+                throw new ArgumentException("immuneCategories can only have Dot, Control and StatMod");
+            }
+
+            if (unit.ImmuneCategories.Distinct().Count() != unit.ImmuneCategories.Count) throw new ArgumentException("immuneCategories has a duplicate");
             if (unit.SlotIndex < 0) throw new ArgumentException("slotIndex is negative");
 
             if (unit.Skills == null || unit.Skills.Contains(null)) throw new ArgumentException("skills has a null value");

@@ -342,6 +342,7 @@ MonoBehaviour:
   director: {fileID: 1649455517}
   battle: {fileID: 4900000, guid: 0e5fc48bc054491ab65dc95769470d1f, type: 3}
   skills: {fileID: 4900000, guid: 8fe43a8a8e19486cafc73147b29eab5d, type: 3}
+  statuses: {fileID: 4900000, guid: f2f8640e38fc4c1883491156d88326a0, type: 3}
   battleConfig: {fileID: 4900000, guid: 99353a0d52e74e0690baf77478da131d, type: 3}
   seed: 918273
 --- !u!4 &1649455519

@@ -119,11 +119,42 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(10, state.Round);
             Assert.AreEqual(283, kit.Unit(0).CurrentHp);
-            Assert.AreEqual(249, state.Events.Count);
-            Assert.AreEqual(45, kit.Unit(0).Stats[StatType.SkillDmg].Whole);
+            Assert.AreEqual(255, state.Events.Count);
+            Assert.AreEqual(45, state.Events.Select(e => e.Payload).OfType<StatChangedPayload>().Where(change => change.Stat == StatType.SkillDmg).Max(change => change.After.Whole));
             var fired = state.Events.Select(e => e.Payload).OfType<PassiveTriggeredPayload>().GroupBy(passive => passive.Trigger)
                 .OrderBy(group => group.Key).Select(group => group.Key + " " + group.Count());
             CollectionAssert.AreEqual(new[] { "OnHitTaken 5", "OnKill 1", "OnHpBelow 1", "OnEveryNRounds 4" }, fired);
+        }
+
+        [Test]
+        public void StatusBattle_WithActions_MatchesGoldenLog()
+        {
+            // 방패 치기, 일반, 4 탭 일반, 일반, 화염구. 스킬 번호는 출처 순서다.
+            var kit = PlayTaps(StatusBattle(), (new int[0], 5), (new int[0], null), (new[] { 4 }, null), (new int[0], null), (new int[0], 4));
+
+            Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273-status-actions.txt")),
+                BattleLogText.Write(kit.Battle.State));
+
+            var state = kit.Battle.State;
+            Assert.AreEqual(Result.Win, state.Result);
+            Assert.AreEqual(8, state.Round);
+            Assert.AreEqual(572, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(227, state.Events.Count);
+            foreach (var type in new[] { EventType.StatusApplied, EventType.StatusTicked, EventType.StatusExpired, EventType.StatusRemoved, EventType.ActionSkipped })
+            {
+                Assert.IsTrue(state.Events.Any(e => e.Type == type), type.ToString());
+            }
+        }
+
+        [Test]
+        public void StatusBattle_Auto_Wins()
+        {
+            var kit = new BattleTestKit(StatusBattle());
+            while (kit.Step() != StepResult.Ended) { }
+
+            Assert.AreEqual(Result.Win, kit.Battle.State.Result);
+            Assert.AreEqual(8, kit.Battle.State.Round);
+            Assert.AreEqual(536, kit.Unit(0).CurrentHp);
         }
 
         [Test]
@@ -134,7 +165,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(Result.Win, kit.Battle.State.Result);
             Assert.AreEqual(8, kit.Battle.State.Round);
-            Assert.AreEqual(384, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(407, kit.Unit(0).CurrentHp);
         }
 
         [Test]

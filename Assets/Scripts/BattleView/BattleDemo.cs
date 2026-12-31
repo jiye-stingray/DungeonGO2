@@ -14,6 +14,7 @@ namespace DungeonGO2.Battle.View
         [Tooltip("Assets/Data/Battle 의 판 하나")]
         public TextAsset battle;
         public TextAsset skills;
+        public TextAsset statuses;
         public TextAsset battleConfig;
         public int seed = 918273;
 
@@ -24,7 +25,7 @@ namespace DungeonGO2.Battle.View
 
         private void Start()
         {
-            var reader = new BattleDataReader(skills.bytes, battleConfig.bytes);
+            var reader = new BattleDataReader(skills.bytes, statuses.bytes, battleConfig.bytes);
             var setup = reader.Battle(battle.bytes, seed);
             _script = BattleRecorder.Record(setup, new TemporaryBattleRules());
             Debug.Log($"전투 재생: {setup.BattleId} seed={seed} 묶음={_script.Groups.Count} 결과={_script.Result}");

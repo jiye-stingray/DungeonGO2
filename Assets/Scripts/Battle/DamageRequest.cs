@@ -21,6 +21,8 @@ namespace DungeonGO2.Battle
         public BattleUnit Attacker { get; }
         public BattleUnit Target { get; }
         public DamageKind Kind { get; }
+        /// <summary>공격자의 지금 공격력 대신 쓰는 부여 시점의 공격력. Dot 에만 넣는다.</summary>
+        public int? SnapshotAtk { get; set; }
         /// <summary>공격력에 곱하는 퍼센트.</summary>
         public StatNumber CoefPercent { get; set; } = 100;
         /// <summary>공격력 × 계수 대신 쓰는 고정값. True 에만 넣는다.</summary>
@@ -41,6 +43,8 @@ namespace DungeonGO2.Battle
             CheckIgnoreDefense(IgnoreDefensePercent);
             if (FlatDamage.HasValue && Kind != DamageKind.True) throw new ArgumentException("flatDamage is only for True damage");
             if (FlatDamage < 1) throw new ArgumentException("flatDamage must be 1 or more");
+            if (SnapshotAtk.HasValue && Kind != DamageKind.Dot) throw new ArgumentException("snapshotAtk is only for Dot damage");
+            if (SnapshotAtk < 1) throw new ArgumentException("snapshotAtk must be 1 or more");
             if (Skill != null && !Attacker.Skills.Contains(Skill)) throw new ArgumentException("the skill does not belong to the attacker");
         }
 

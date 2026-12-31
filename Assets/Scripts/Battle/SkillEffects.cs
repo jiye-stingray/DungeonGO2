@@ -45,9 +45,7 @@ namespace DungeonGO2.Battle
 
                 foreach (var target in chosen.Remaining())
                 {
-                    if (!CanGoOn(owner)) break;
-                    // 앞 대상에게 한 일로 죽은 대상에는 확률도 굴리지 않는다.
-                    if (!target.IsAlive) continue;
+                    // 피해가 아닌 효과는 누구도 죽이지 않고 전투도 끝내지 않는다.
                     Apply(owner, target, skill, effect);
                 }
             }
@@ -97,17 +95,16 @@ namespace DungeonGO2.Battle
                     _battle.Heal(target, Amount(owner, target, heal, StatType.HealPower), skill);
                     break;
                 case ShieldEffect shield:
-                    _battle.AddShield(target, Amount(owner, target, shield, StatType.ShieldPower), skill);
+                    _battle.AddShield(target, Amount(owner, target, shield, StatType.ShieldPower), skill, shield.DurationTurns);
                     break;
                 case StatModEffect statMod:
-                    var modifier = statMod.ModifierFrom(skill.InstanceId);
-                    if (target.CountBuffs(modifier.Stat, modifier.Source) < statMod.MaxStacks) _battle.AddModifier(target, modifier, owner, skill.SourceRef);
+                    _battle.ApplyStatus(target, skill, statMod.Grant);
                     break;
                 case EnergyEffect energy:
                     _battle.ChangeEnergy(target, energy.Amount, owner, skill.SourceRef);
                     break;
                 case ApplyStatusEffect status:
-                    if (_battle.Succeeds(status.Chance)) _battle.ApplyStatus(owner, target, skill, status);
+                    if (_battle.Succeeds(status.Chance)) _battle.ApplyStatus(target, skill, status.Grant);
                     break;
                 default:
                     throw new ArgumentException("the effect cannot run: " + effect.Type);

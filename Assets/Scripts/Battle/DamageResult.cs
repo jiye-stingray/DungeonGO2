@@ -7,7 +7,7 @@ namespace DungeonGO2.Battle
     public enum DamageLayer { Defense, Attacker, Target, Crit, Variance }
 
     /// <summary>
-    /// 피해 하나의 결과. Damaged 와 Miss 이벤트가 담는다. 빗나가면 수는 모두 0 이고 층은 비어 있다.
+    /// 피해 하나의 결과. Damaged, StatusTicked, Miss 이벤트가 담는다. 빗나가면 수는 모두 0 이고 층은 비어 있다.
     /// 중간 피해는 0.1 아래를 버린 값, 층은 0.1 아래를 반올림한 퍼센트다. 보여 주는 값이라 다시 곱하면 최종 피해와 다를 수 있다.
     /// </summary>
     public sealed class DamageResult

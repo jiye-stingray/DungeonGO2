@@ -166,12 +166,83 @@ namespace DungeonGO2.Battle
         }
 
         public int SkillInstanceId { get; }
-        /// <summary>식으로 나온 쉴드.</summary>
+        /// <summary>식으로 나온 쉴드. 시한 쉴드가 끝나 줄면 부여했던 양의 음수다.</summary>
         public int Amount { get; }
-        /// <summary>상한에서 잘리고 실제로 더해진 양.</summary>
+        /// <summary>상한에서 잘리고 실제로 더해진 양. 줄었으면 음수다.</summary>
         public int Applied { get; }
-        /// <summary>받은 뒤의 쉴드.</summary>
+        /// <summary>바뀐 뒤의 쉴드.</summary>
         public int Shield { get; }
+    }
+
+    public sealed class StatusAppliedPayload
+    {
+        internal StatusAppliedPayload(int instanceId, string defId, int stacks, int? remainingTurns, bool wasRefreshed)
+        {
+            InstanceId = instanceId;
+            DefId = defId;
+            Stacks = stacks;
+            RemainingTurns = remainingTurns;
+            WasRefreshed = wasRefreshed;
+        }
+
+        public int InstanceId { get; }
+        public string DefId { get; }
+        /// <summary>붙은 뒤의 스택.</summary>
+        public int Stacks { get; }
+        /// <summary>null 이면 전투가 끝날 때까지다.</summary>
+        public int? RemainingTurns { get; }
+        /// <summary>이미 붙어 있던 상태를 갱신했는가.</summary>
+        public bool WasRefreshed { get; }
+    }
+
+    /// <summary>지속 피해 한 번. 같은 피해에 Damaged 는 남기지 않는다.</summary>
+    public sealed class StatusTickedPayload
+    {
+        internal StatusTickedPayload(int instanceId, DamageResult damage)
+        {
+            InstanceId = instanceId;
+            Damage = damage;
+        }
+
+        public int InstanceId { get; }
+        public DamageResult Damage { get; }
+    }
+
+    public sealed class StatusExpiredPayload
+    {
+        internal StatusExpiredPayload(int instanceId, string defId)
+        {
+            InstanceId = instanceId;
+            DefId = defId;
+        }
+
+        public int InstanceId { get; }
+        public string DefId { get; }
+    }
+
+    public sealed class StatusRemovedPayload
+    {
+        internal StatusRemovedPayload(int instanceId, string defId, StatusRemoval reason)
+        {
+            InstanceId = instanceId;
+            DefId = defId;
+            Reason = reason;
+        }
+
+        public int InstanceId { get; }
+        public string DefId { get; }
+        public StatusRemoval Reason { get; }
+    }
+
+    public sealed class ActionSkippedPayload
+    {
+        internal ActionSkippedPayload(string causeDefId)
+        {
+            CauseDefId = causeDefId;
+        }
+
+        /// <summary>행동을 막은 상태의 정의.</summary>
+        public string CauseDefId { get; }
     }
 
     public sealed class BattleEndedPayload

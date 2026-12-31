@@ -10,7 +10,7 @@ namespace DungeonGO2.Battle
 
     public enum EndReason { None, EnemiesDefeated, PlayerDied, RoundLimit }
 
-    public enum EventType { RoundStarted, TurnStarted, ActionChosen, Damaged, UnitDied, BattleEnded, EnergyChanged, TargetsResolved, FocusChanged, StatChanged, Miss, ShieldBroken, PassiveTriggered, Healed, ShieldChanged }
+    public enum EventType { RoundStarted, TurnStarted, ActionChosen, Damaged, UnitDied, BattleEnded, EnergyChanged, TargetsResolved, FocusChanged, StatChanged, Miss, ShieldBroken, PassiveTriggered, Healed, ShieldChanged, StatusApplied, StatusTicked, StatusExpired, StatusRemoved, ActionSkipped }
 
     public enum TriggerType { BattleStart, RoundStart, TurnStart, BeforeAction, AfterAction, TurnEnd, RoundEnd, UnitDied, HitTaken, BattleEnd }
 
@@ -43,6 +43,9 @@ namespace DungeonGO2.Battle
 
     /// <summary>스킬이 온 곳. 스킬 번호, 슬롯, 같은 트리거의 발동은 이 순서를 따른다.</summary>
     public enum SkillSource { Character, Weapon, Pet, Talent, Run, Monster }
+
+    /// <summary>상태가 만료되기 전에 치워진 까닭. ShieldBroken 은 쉴드가 0 이 된 것이다. Dispel 과 RemovedBy 는 이름만 있다.</summary>
+    public enum StatusRemoval { Dispel, Death, BattleEnd, RemovedBy, ShieldBroken }
 
     public enum SourceKind { Unit, Companion, Equipment }
 

@@ -17,7 +17,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static BattleDataReader _reader;
         private static Dictionary<string, SkillDef> _skills;
 
-        private static BattleDataReader Reader => _reader ?? (_reader = new BattleDataReader(Bytes("skills.json"), Bytes("battle-config.json")));
+        private static BattleDataReader Reader =>
+            _reader ?? (_reader = new BattleDataReader(Bytes("skills.json"), Bytes("statuses.json"), Bytes("battle-config.json")));
+
+        public static IReadOnlyDictionary<string, StatusDef> Statuses => Reader.Statuses;
 
         /// <summary>파일에 적힌 스킬. 정의는 바뀌지 않으므로 한 번만 만든다.</summary>
         public static IReadOnlyDictionary<string, SkillDef> Skills => _skills ?? (_skills = Reader.Skills.ToDictionary(skill => skill.Id));

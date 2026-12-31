@@ -15,20 +15,26 @@ namespace DungeonGO2.Battle.Data
     public sealed class BattleDataReader
     {
         private readonly XElement _config;
+        private readonly Dictionary<string, StatusDef> _statuses;
         private readonly Dictionary<string, SkillDef> _skills;
         private readonly SkillDef[] _skillsInOrder;
 
         /// <param name="skillsJson">skills.json 의 내용.</param>
+        /// <param name="statusesJson">statuses.json 의 내용. 스킬의 상태 부여가 이 정의를 가리킨다.</param>
         /// <param name="configJson">battle-config.json 의 내용.</param>
-        public BattleDataReader(byte[] skillsJson, byte[] configJson)
+        public BattleDataReader(byte[] skillsJson, byte[] statusesJson, byte[] configJson)
         {
             _config = Parse(configJson);
+            _statuses = Parse(statusesJson).Elements().Select(ToStatus).ToDictionary(status => status.Id);
             _skillsInOrder = Parse(skillsJson).Elements().Select(ToSkill).ToArray();
             _skills = _skillsInOrder.ToDictionary(skill => skill.Id);
         }
 
         /// <summary>파일에 적힌 스킬. 파일의 순서다.</summary>
         public IEnumerable<SkillDef> Skills => _skillsInOrder.Select(skill => skill);
+
+        /// <summary>파일에 적힌 상태 정의.</summary>
+        public IReadOnlyDictionary<string, StatusDef> Statuses => _statuses;
 
         /// <summary>판 하나를 주어진 시드의 자동전투로.</summary>
         public BattleSetup Battle(byte[] battleJson, int seed)
@@ -81,7 +87,8 @@ namespace DungeonGO2.Battle.Data
                 BaseStats = new StatBlock(stat => Number(unit.Element("stats"), Key(stat))),
                 Modifiers = Items(unit, "modifiers").Select(ToModifier).ToList(),
                 InitialEnergy = OptionalWhole(unit, "initialEnergy"),
-                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"))).ToList()
+                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"))).ToList(),
+                ImmuneCategories = Items(unit, "immuneCategories").Select(name => (StatusCategory)Enum.Parse(typeof(StatusCategory), name.Value)).ToList()
             };
         }
 
@@ -109,7 +116,21 @@ namespace DungeonGO2.Battle.Data
                 new StatSource(Named<StatSourceKind>(modifier, "source"), Whole(modifier, "sourceId")));
         }
 
-        private static SkillDef ToSkill(XElement skill)
+        private static StatusDef ToStatus(XElement status)
+        {
+            return new StatusDef(Text(status, "id"), Named<StatusCategory>(status, "category"), Text(status, "isDebuff") == "true", Named<RefreshMode>(status, "refreshMode"),
+                OptionalWhole(status, "maxStacks"), OptionalWhole(status, "defaultDurationTurns"), OptionalNumber(status, "tickCoefPercent"),
+                Has(status, "controlType") ? Named<ControlType>(status, "controlType") : (ControlType?)null,
+                Has(status, "statModifier") ? ToChange(status.Element("statModifier")) : null,
+                Has(status, "dispellable") ? Text(status, "dispellable") == "true" : (bool?)null, Text(status, "name"), OptionalText(status, "iconKey"));
+        }
+
+        private static StatChange ToChange(XElement modifier)
+        {
+            return new StatChange(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"));
+        }
+
+        private SkillDef ToSkill(XElement skill)
         {
             return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
                 Items(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
@@ -119,7 +140,7 @@ namespace DungeonGO2.Battle.Data
                     level => new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"))));
         }
 
-        private static EffectDef ToEffect(XElement effect)
+        private EffectDef ToEffect(XElement effect)
         {
             var target = Has(effect, "targetType") ? Named<TargetType>(effect, "targetType") : (TargetType?)null;
             switch (Named<EffectType>(effect, "type"))
@@ -132,14 +153,12 @@ namespace DungeonGO2.Battle.Data
                 case EffectType.Heal:
                     return new HealEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
                 case EffectType.Shield:
-                    return new ShieldEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
+                    return new ShieldEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.ApplyStatus:
-                    return new ApplyStatusEffect(Text(effect, "statusId"), OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
+                    return new ApplyStatusEffect(_statuses[Text(effect, "statusId")], OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
                         OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.StatMod:
-                    var modifier = effect.Element("statModifier");
-                    return new StatModEffect(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"),
-                        OptionalWhole(effect, "maxStacks"), target);
+                    return new StatModEffect(ToChange(effect.Element("statModifier")), OptionalWhole(effect, "maxStacks"), OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.EnergyMod:
                     return new EnergyEffect(Whole(effect, "energyAmount"), target);
                 default:

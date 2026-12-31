@@ -21,6 +21,8 @@ namespace DungeonGO2.Battle
             Energy = InitialEnergy;
             Skills = Own(skills, firstSkillInstanceId).ToReadOnlyView();
             IsAlive = true;
+            Statuses = new ReadOnlyListView<StatusInstance>(StatusList);
+            ImmuneCategories = setup.ImmuneCategories.ToArray();
         }
 
         public int UnitId { get; }
@@ -28,8 +30,12 @@ namespace DungeonGO2.Battle
         public UnitType UnitType { get; }
         public string SourceId { get; }
         public int SlotIndex { get; }
-        /// <summary>전투 중 붙은 보정과 뗄 때 쓰는 번호. 붙은 순서다.</summary>
+        /// <summary>트리거와 규칙이 전투 중 붙인 보정과 뗄 때 쓰는 번호. 붙은 순서다. 상태의 보정은 StatusList 에 있다.</summary>
         internal readonly List<KeyValuePair<int, StatModifier>> Buffs = new List<KeyValuePair<int, StatModifier>>();
+
+        /// <summary>붙은 순서다. 붙이고 떼는 것은 Statuses 만 한다.</summary>
+        internal readonly List<StatusInstance> StatusList = new List<StatusInstance>();
+        internal readonly StatusCategory[] ImmuneCategories;
 
         /// <summary>전투를 시작할 때 확정한 스탯과 내역.</summary>
         public StatSheet StartStats { get; }
@@ -47,15 +53,18 @@ namespace DungeonGO2.Battle
         public int? Energy { get; internal set; }
         /// <summary>능동 스킬과 패시브. 출처 순서이고 같은 출처는 얻은 순서다.</summary>
         public IReadOnlyList<SkillInstance> Skills { get; }
+        /// <summary>지금 붙어 있는 상태. 붙은 순서다.</summary>
+        public IReadOnlyList<StatusInstance> Statuses { get; }
         public bool IsAlive { get; internal set; }
 
         /// <summary>자기 능동 스킬이고 코스트를 낼 수 있는가.</summary>
         public bool CanUse(SkillInstance skill) => Skills.Contains(skill) && skill.Def.Kind == SkillKind.Active && Energy >= skill.Def.Cost;
 
-        /// <summary>한 출처가 한 스탯에 붙인 보정의 수.</summary>
-        internal int CountBuffs(StatType stat, StatSource source)
+        /// <summary>시작 스탯에 지금 붙은 보정을 모두 더해 다시 구한다.</summary>
+        internal void RecalculateStats()
         {
-            return Buffs.Count(buff => buff.Value.Stat == stat && buff.Value.Source.Kind == source.Kind && buff.Value.Source.Id == source.Id);
+            var buffs = Buffs.Select(buff => buff.Value);
+            CurrentStats = StartStats.With(buffs.Concat(StatusList.Select(status => status.Modifier).Where(modifier => modifier != null)));
         }
 
         private IEnumerable<SkillInstance> Own(IEnumerable<SkillSetup> skills, int firstInstanceId)
