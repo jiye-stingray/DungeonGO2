@@ -18,7 +18,7 @@ namespace DungeonGO2.Battle
         /// </summary>
         IReadOnlyList<BattleUnit> FilterTargets(BattleSimulation battle, BattleUnit actor, IReadOnlyList<BattleUnit> candidates);
 
-        /// <summary>판정·피격 단계 전체. 히트마다 targets.NextHit() 을 한 번 부른다.</summary>
-        void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, TargetSelection targets);
+        /// <summary>확률을 통과한 상태이상 부여. 죽은 유닛에게는 부르지 않는다. 여기서 전투를 바꿔도 된다.</summary>
+        void ApplyStatus(BattleSimulation battle, BattleUnit owner, BattleUnit target, SkillInstance skill, ApplyStatusEffect effect);
     }
 }

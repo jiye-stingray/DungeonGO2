@@ -15,15 +15,16 @@ namespace DungeonGO2.Battle
         public List<StatModifier> Modifiers { get; set; } = new List<StatModifier>();
         /// <summary>에너지가 없는 유닛은 null 이다. 상한과 충전량은 스탯이다.</summary>
         public int? InitialEnergy { get; set; }
-        /// <summary>임시. 쉴드를 주는 효과가 없는 동안 흡수를 볼 수 있게 시작 쉴드를 적는다.</summary>
-        public int InitialShield { get; set; }
-        public List<SkillDef> Skills { get; set; } = new List<SkillDef>();
+        /// <summary>얻은 순서. 펫이 주는 스킬은 여기 적지 않는다.</summary>
+        public List<SkillSetup> Skills { get; set; } = new List<SkillSetup>();
     }
 
     public sealed class CompanionSetup
     {
         public int Slot { get; set; }
         public string PetId { get; set; }
+        /// <summary>플레이어에게 주는 패시브.</summary>
+        public List<SkillDef> Skills { get; set; } = new List<SkillDef>();
     }
 
     public sealed class BattleSetup
@@ -67,6 +68,12 @@ namespace DungeonGO2.Battle
             }
 
             if (Companions == null || Companions.Contains(null)) throw new ArgumentException("companions has a null value");
+            foreach (var companion in Companions)
+            {
+                if (companion.Skills == null || companion.Skills.Contains(null)) throw new ArgumentException("companion skills has a null value");
+                var wrong = companion.Skills.FirstOrDefault(skill => skill.Trigger != SkillTrigger.OnEveryNRounds);
+                if (wrong != null) throw new ArgumentException("companion skills: the trigger of " + wrong.Id + " must be OnEveryNRounds");
+            }
         }
 
         private static void ValidateUnit(UnitSetup unit, UnitType unitType)
@@ -79,13 +86,16 @@ namespace DungeonGO2.Battle
             }
 
             if (unit.SlotIndex < 0) throw new ArgumentException("slotIndex is negative");
-            if (unit.InitialShield < 0) throw new ArgumentException("initialShield is negative");
 
             if (unit.Skills == null || unit.Skills.Contains(null)) throw new ArgumentException("skills has a null value");
-            var hasSkills = unit.Skills.Count > 0;
-            if (unitType == UnitType.Normal && hasSkills) throw new ArgumentException("skills is not allowed for a Normal unit");
+            var foreign = unit.Skills.FirstOrDefault(skill => skill.Source == SkillSource.Pet || (skill.Source == SkillSource.Monster) == (unitType == UnitType.Player));
+            if (foreign != null) throw new ArgumentException("skills: the source of " + foreign.Def.Id + " cannot be " + foreign.Source + " for " + unitType);
+            if (unitType == UnitType.Player) SkillSlots.Validate(unit.Skills);
 
-            var needsEnergy = unitType == UnitType.Player || unitType == UnitType.Boss || (unitType == UnitType.Elite && hasSkills);
+            var hasActive = unit.Skills.Any(skill => skill.Def.Kind == SkillKind.Active);
+            if (unitType == UnitType.Normal && hasActive) throw new ArgumentException("skills: an active skill is not allowed for a Normal unit");
+
+            var needsEnergy = unitType == UnitType.Player || unitType == UnitType.Boss || (unitType == UnitType.Elite && hasActive);
             if (needsEnergy && unit.InitialEnergy == null) throw new ArgumentException("initialEnergy is required for " + unitType);
             if (needsEnergy)
             {
@@ -94,10 +104,10 @@ namespace DungeonGO2.Battle
                 return;
             }
 
-            if (unit.InitialEnergy != null) throw new ArgumentException("initialEnergy is not allowed for " + unitType + " without skills");
+            if (unit.InitialEnergy != null) throw new ArgumentException("initialEnergy is not allowed for " + unitType + " without active skills");
             foreach (var stat in new[] { StatType.EnergyMax, StatType.EnergyGainPerTurn, StatType.EnergyGainPerBasic })
             {
-                if (unit.BaseStats[stat].Tenths != 0) throw new ArgumentException(stat + " must be 0 for " + unitType + " without skills");
+                if (unit.BaseStats[stat].Tenths != 0) throw new ArgumentException(stat + " must be 0 for " + unitType + " without active skills");
             }
         }
     }

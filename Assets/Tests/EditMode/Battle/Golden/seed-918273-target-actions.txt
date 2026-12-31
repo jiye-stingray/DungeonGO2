@@ -1,7 +1,11 @@
 battle seed=918273 maxRounds=50
-unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1 skills=0:skill_arrow,1:skill_execute,2:skill_cleave
+unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1
+skill 0 0:skill_arrow source=Character slot=0 locked=True
+skill 0 1:skill_execute source=Weapon slot=1 locked=True
+skill 0 2:skill_cleave source=Run slot=2
 unit 1 Enemy Normal mon_slime_01 slot=0 hp=300 atk=40 spd=8
-unit 2 Enemy Elite mon_slime_guard slot=1 hp=260 atk=45 spd=9 energy=0/3 gainPerTurn=0 gainPerBasicAttack=1 skills=3:skill_guard_wave
+unit 2 Enemy Elite mon_slime_guard slot=1 hp=260 atk=45 spd=9 energy=0/3 gainPerTurn=0 gainPerBasicAttack=1
+skill 2 3:skill_guard_wave source=Monster
 unit 3 Enemy Normal mon_slime_01 slot=2 hp=200 atk=40 spd=8
 1 FocusChanged from=- to=1 reason=Default
 2 RoundStarted round=1 queue=0,2,1,3

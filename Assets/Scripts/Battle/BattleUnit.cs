@@ -6,7 +6,8 @@ namespace DungeonGO2.Battle
 {
     public sealed class BattleUnit
     {
-        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup, StatLimits limits, int firstSkillInstanceId)
+        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup, StatLimits limits,
+            IEnumerable<SkillSetup> skills, int firstSkillInstanceId)
         {
             UnitId = unitId;
             Side = side;
@@ -16,11 +17,9 @@ namespace DungeonGO2.Battle
             StartStats = new StatSheet(setup.BaseStats, setup.Modifiers, limits);
             CurrentStats = StartStats;
             CurrentHp = MaxHp;
-            InitialShield = setup.InitialShield;
-            Shield = InitialShield;
             InitialEnergy = setup.InitialEnergy.HasValue ? Math.Min(setup.InitialEnergy.Value, MaxEnergy) : (int?)null;
             Energy = InitialEnergy;
-            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillInstanceId + i, unitId, def)).ToReadOnlyView();
+            Skills = Own(skills, firstSkillInstanceId).ToReadOnlyView();
             IsAlive = true;
         }
 
@@ -41,17 +40,34 @@ namespace DungeonGO2.Battle
         public int MaxHp => Stats[StatType.Hp].Whole;
         public int MaxEnergy => Stats[StatType.EnergyMax].Whole;
         public int CurrentHp { get; internal set; }
-        /// <summary>전투를 시작할 때의 쉴드.</summary>
-        public int InitialShield { get; }
         /// <summary>피해를 HP 보다 먼저 받는다.</summary>
         public int Shield { get; internal set; }
         /// <summary>전투를 시작할 때의 에너지. 에너지가 없는 유닛은 null 이다.</summary>
         public int? InitialEnergy { get; }
         public int? Energy { get; internal set; }
+        /// <summary>능동 스킬과 패시브. 출처 순서이고 같은 출처는 얻은 순서다.</summary>
         public IReadOnlyList<SkillInstance> Skills { get; }
         public bool IsAlive { get; internal set; }
 
-        /// <summary>자기 스킬이고 코스트를 낼 수 있는가.</summary>
-        public bool CanUse(SkillInstance skill) => Skills.Contains(skill) && Energy >= skill.Def.Cost;
+        /// <summary>자기 능동 스킬이고 코스트를 낼 수 있는가.</summary>
+        public bool CanUse(SkillInstance skill) => Skills.Contains(skill) && skill.Def.Kind == SkillKind.Active && Energy >= skill.Def.Cost;
+
+        /// <summary>한 출처가 한 스탯에 붙인 보정의 수.</summary>
+        internal int CountBuffs(StatType stat, StatSource source)
+        {
+            return Buffs.Count(buff => buff.Value.Stat == stat && buff.Value.Source.Kind == source.Kind && buff.Value.Source.Id == source.Id);
+        }
+
+        private IEnumerable<SkillInstance> Own(IEnumerable<SkillSetup> skills, int firstInstanceId)
+        {
+            var instanceId = firstInstanceId;
+            var slot = 0;
+            // 정렬은 같은 출처의 얻은 순서를 지킨다.
+            foreach (var skill in skills.OrderBy(skill => skill.Source))
+            {
+                var hasSlot = Side == Side.Ally && skill.Def.Kind == SkillKind.Active;
+                yield return new SkillInstance(instanceId++, UnitId, skill, hasSlot ? slot++ : (int?)null);
+            }
+        }
     }
 }

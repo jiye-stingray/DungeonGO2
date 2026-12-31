@@ -10,6 +10,8 @@ namespace DungeonGO2.Battle
         private readonly BattleRandom _random;
         private readonly DamageCalculator _damage;
         private readonly AutoBattlePolicy _policy;
+        private readonly SkillEffects _effects;
+        private readonly PassiveSkills _passives;
         private readonly int[] _speedOptions;
         private readonly Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>> _subscribers =
             new Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>>();
@@ -37,6 +39,8 @@ namespace DungeonGO2.Battle
             _random = new BattleRandom(setup.Seed);
             _damage = new DamageCalculator(setup.Config.Damage, _random);
             _policy = setup.AutoBattlePolicy;
+            _effects = new SkillEffects(this);
+            _passives = new PassiveSkills(this, _effects);
             State = new BattleState
             {
                 BattleId = setup.BattleId,
@@ -46,18 +50,25 @@ namespace DungeonGO2.Battle
                 AutoBattle = setup.AutoBattle
             };
 
-            State.UnitList.Add(new BattleUnit(0, Side.Ally, UnitType.Player, setup.Player, setup.Config.StatLimits, 0));
+            var petSkills = setup.Companions.SelectMany((companion, id) => companion.Skills.Select(def => new SkillSetup(def, id)));
+            State.UnitList.Add(new BattleUnit(0, Side.Ally, UnitType.Player, setup.Player, setup.Config.StatLimits, setup.Player.Skills.Concat(petSkills), 0));
+            State.Slots = new SkillSlots(Player.Skills);
             var skillCount = State.UnitList[0].Skills.Count;
             foreach (var enemy in setup.Enemies.OrderBy(unit => unit.SlotIndex))
             {
-                var unit = new BattleUnit(State.UnitList.Count, Side.Enemy, enemy.UnitType, enemy, setup.Config.StatLimits, skillCount);
+                var unit = new BattleUnit(State.UnitList.Count, Side.Enemy, enemy.UnitType, enemy, setup.Config.StatLimits, enemy.Skills, skillCount);
                 skillCount += unit.Skills.Count;
                 State.UnitList.Add(unit);
             }
 
             foreach (var companion in setup.Companions)
             {
-                State.CompanionList.Add(new BattleCompanion(State.CompanionList.Count, companion.Slot, companion.PetId, Player.UnitId));
+                var id = State.CompanionList.Count;
+                var skillIds = Player.Skills
+                    .Where(skill => skill.SourceRef.Kind == SourceKind.Companion && skill.SourceRef.Id == id)
+                    .Select(skill => skill.InstanceId)
+                    .ToReadOnlyView();
+                State.CompanionList.Add(new BattleCompanion(id, companion.Slot, companion.PetId, Player.UnitId, skillIds));
             }
         }
 
@@ -170,23 +181,32 @@ namespace DungeonGO2.Battle
             return _random.Range(min, max);
         }
 
+        /// <summary>percent 의 확률로 성공하는가. 0 이나 100 이어도 난수를 하나 쓴다.</summary>
+        internal bool Succeeds(int percent) => _random.Range(0, 99) < percent;
+
         /// <summary>
-        /// 효과가 대상을 묻는다. 트리거와 규칙 안에서만 부른다. 바로 확정해 TargetsResolved 를 남긴다.
-        /// attacker 는 Attacker 타입에만 준다. 끝난 전투에는 빈 대상을 주고 이벤트가 없다.
+        /// 시점 콜백과 규칙이 대상을 묻는다. 그 안에서만 부른다. 바로 확정해 TargetsResolved 를 남긴다.
+        /// attacker 는 Attacker 타입에만 준다. 행동이 대상을 주는 ActionTarget 은 받지 않는다. 끝난 전투에는 빈 대상을 주고 이벤트가 없다.
         /// </summary>
         public TargetSelection SelectTargets(BattleUnit owner, TargetType type, BattleUnit attacker = null, SourceRef? sourceRef = null)
         {
             ThrowIfCannotTarget(nameof(SelectTargets));
             if (!Enum.IsDefined(typeof(TargetType), type)) throw new ArgumentException("type is unknown");
+            if (type == TargetType.ActionTarget) throw new ArgumentException("ActionTarget is only for passives");
             if ((type == TargetType.Attacker) != (attacker != null))
             {
                 throw new ArgumentException("attacker is required for Attacker and not allowed otherwise");
             }
 
             ThrowIfForeign(owner, attacker);
+            return Select(owner, type, attacker == null ? null : new[] { attacker }, sourceRef);
+        }
 
+        /// <summary>효과의 대상을 고르고 바로 확정한다. given 은 트리거가 준 대상이다.</summary>
+        internal TargetSelection Select(BattleUnit owner, TargetType type, IReadOnlyList<BattleUnit> given, SourceRef? sourceRef)
+        {
             var rule = owner == Player && !State.AutoBattle ? TargetRule.Focus : TargetRule.Default;
-            var targets = new TargetSelection(this, owner, type, attacker, rule);
+            var targets = new TargetSelection(this, owner, type, given, rule);
             if (IsOver) return targets;
 
             targets.Choose();
@@ -289,7 +309,12 @@ namespace DungeonGO2.Battle
                 if (target.UnitId == State.Focus.UnitId) ChangeFocus(DefaultTargetId(), FocusSource.Default);
                 Fire(TriggerType.UnitDied, target, attacker);
             }
-            else Fire(TriggerType.HitTaken, target, attacker);
+            else
+            {
+                if (result.HpDamage > 0) _passives.Fire(SkillTrigger.OnHpBelow, target);
+                Fire(TriggerType.HitTaken, target, attacker);
+                _passives.Fire(SkillTrigger.OnHitTaken, target, new[] { attacker });
+            }
 
             _damageDepth--;
 
@@ -299,6 +324,46 @@ namespace DungeonGO2.Battle
             if (!Player.IsAlive) End(Result.Lose, EndReason.PlayerDied);
             else if (_damageDepth == 0 && !_inAction) CheckVictory();
             return result;
+        }
+
+        /// <summary>스킬이 HP 를 채운다. 최대 HP 를 넘는 만큼은 버린다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
+        internal void Heal(BattleUnit target, int amount, SkillInstance skill)
+        {
+            if (IsOver || !target.IsAlive) return;
+
+            var applied = Math.Min(amount, target.MaxHp - target.CurrentHp);
+            target.CurrentHp += applied;
+            RecordSkill(EventType.Healed, skill, target, new HealedPayload(skill.InstanceId, amount, applied, target.CurrentHp));
+        }
+
+        /// <summary>
+        /// 스킬이 쉴드를 더한다. 대상의 최대 HP 가 상한이고, 이미 넘은 쉴드는 줄이지 않는다.
+        /// 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.
+        /// </summary>
+        internal void AddShield(BattleUnit target, int amount, SkillInstance skill)
+        {
+            if (IsOver || !target.IsAlive) return;
+
+            var applied = Math.Max(0, Math.Min(amount, target.MaxHp - target.Shield));
+            target.Shield += applied;
+            RecordSkill(EventType.ShieldChanged, skill, target, new ShieldChangedPayload(skill.InstanceId, amount, applied, target.Shield));
+        }
+
+        /// <summary>확률을 통과한 상태이상을 규칙에 넘긴다.</summary>
+        internal void ApplyStatus(BattleUnit owner, BattleUnit target, SkillInstance skill, ApplyStatusEffect effect)
+        {
+            if (IsOver || !target.IsAlive) return;
+
+            try
+            {
+                _rules.ApplyStatus(this, owner, target, skill, effect);
+            }
+            catch
+            {
+                // 부른 콜백이 예외를 삼켜도 전투는 멈춘다.
+                _broken = true;
+                throw;
+            }
         }
 
         /// <summary>
@@ -404,6 +469,7 @@ namespace DungeonGO2.Battle
                 _started = true;
                 ChangeFocus(DefaultTargetId(), FocusSource.Default);
                 Fire(TriggerType.BattleStart);
+                _passives.FireAll(SkillTrigger.OnBattleStart);
                 if (IsOver) return;
                 StartRound();
             }
@@ -447,12 +513,14 @@ namespace DungeonGO2.Battle
 
             Record(EventType.RoundStarted, null, null, null, new RoundStartedPayload(State.Round, State.TurnQueue));
             Fire(TriggerType.RoundStart);
+            _passives.FireAll(SkillTrigger.OnRoundStart);
         }
 
         private void EndRound()
         {
             State.Phase = Phase.RoundEnd;
             Fire(TriggerType.RoundEnd);
+            _passives.FireAll(SkillTrigger.OnEveryNRounds);
             if (IsOver) return;
 
             if (State.Round >= State.MaxRounds) End(Result.Lose, EndReason.RoundLimit);
@@ -463,7 +531,9 @@ namespace DungeonGO2.Battle
         {
             State.Phase = Phase.TurnStart;
             Record(EventType.TurnStarted, unit.UnitId);
+            _passives.StartTurn();
             Fire(TriggerType.TurnStart, unit);
+            _passives.Fire(SkillTrigger.OnTurnStart, unit);
             if (IsOver || !unit.IsAlive) return;
 
             State.Phase = Phase.EnergyGain;
@@ -497,7 +567,9 @@ namespace DungeonGO2.Battle
         private void EndTurn(BattleUnit unit)
         {
             State.Phase = Phase.TurnEnd;
-            Fire(TriggerType.TurnEnd, unit);
+            // 다른 시점과 달리 패시브가 먼저다. 구독은 남은 턴을 줄이는 자리다.
+            _passives.Fire(SkillTrigger.OnTurnEnd, unit);
+            if (!IsOver && unit.IsAlive) Fire(TriggerType.TurnEnd, unit);
         }
 
         private void Act(BattleUnit unit)
@@ -517,19 +589,30 @@ namespace DungeonGO2.Battle
 
             _inAction = true;
             Fire(TriggerType.BeforeAction, unit);
+            if (skill == null || skill.Def.DealsDamage) _passives.Fire(SkillTrigger.OnAttack, unit, Struck(unit, targets));
+
+            var kills = 0;
             if (!IsOver && unit.IsAlive)
             {
                 State.Phase = Phase.Resolve;
                 Confirm(targets);
-                _rules.ResolveAction(this, unit, skill, targets);
+                kills = skill == null ? _effects.BasicAttack(unit, targets) : _effects.Run(unit, skill, targets);
             }
 
             if (skill == null) ChangeEnergy(unit, unit.Stats[StatType.EnergyGainPerBasic].Whole, unit);
 
             Fire(TriggerType.AfterAction, unit);
+            _passives.Fire(SkillTrigger.OnAfterAction, unit, Struck(unit, targets));
+            for (var kill = 0; kill < kills; kill++) _passives.Fire(SkillTrigger.OnKill, unit);
             _inAction = false;
 
             if (!IsOver) CheckVictory();
+        }
+
+        /// <summary>패시브의 ActionTarget 이 가리키는 유닛. 행동의 대상 중 살아 있는 상대다.</summary>
+        private static IReadOnlyList<BattleUnit> Struck(BattleUnit unit, TargetSelection targets)
+        {
+            return targets.Remaining().Where(target => target.Side != unit.Side).ToArray();
         }
 
         /// <summary>이 턴에 쓸 스킬(null 이면 일반 공격)과 고른 주체. 에너지가 없는 유닛은 고르는 주체가 없다.</summary>
@@ -621,6 +704,12 @@ namespace DungeonGO2.Battle
         private void ThrowIfBroken()
         {
             if (_broken) throw new InvalidOperationException("a trigger or a rule threw, the battle cannot go on");
+        }
+
+        /// <summary>스킬이 한 일을 남긴다. 주인이 행위자이고 발동 주체는 스킬이 정한다.</summary>
+        internal void RecordSkill(EventType type, SkillInstance skill, BattleUnit target, object payload)
+        {
+            Record(type, skill.OwnerUnitId, target?.UnitId, skill.SourceRef, payload);
         }
 
         private void Record(EventType type, int? actorId = null, int? targetId = null, SourceRef? sourceRef = null, object payload = null)

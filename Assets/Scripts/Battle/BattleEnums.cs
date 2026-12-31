@@ -10,7 +10,7 @@ namespace DungeonGO2.Battle
 
     public enum EndReason { None, EnemiesDefeated, PlayerDied, RoundLimit }
 
-    public enum EventType { RoundStarted, TurnStarted, ActionChosen, Damaged, UnitDied, BattleEnded, EnergyChanged, TargetsResolved, FocusChanged, StatChanged, Miss, ShieldBroken }
+    public enum EventType { RoundStarted, TurnStarted, ActionChosen, Damaged, UnitDied, BattleEnded, EnergyChanged, TargetsResolved, FocusChanged, StatChanged, Miss, ShieldBroken, PassiveTriggered, Healed, ShieldChanged }
 
     public enum TriggerType { BattleStart, RoundStart, TurnStart, BeforeAction, AfterAction, TurnEnd, RoundEnd, UnitDied, HitTaken, BattleEnd }
 
@@ -20,8 +20,11 @@ namespace DungeonGO2.Battle
 
     public enum SkillPriority { HighestCost, LowestCost, Sequential }
 
-    /// <summary>행동과 효과가 대상을 고르는 방식. Enemy 는 행위자의 상대 진영이다.</summary>
-    public enum TargetType { SingleEnemy, AllEnemies, RandomEnemy, LowestHpEnemy, Self, Attacker }
+    /// <summary>
+    /// 행동과 효과가 대상을 고르는 방식. Enemy 는 행위자의 상대 진영이다.
+    /// 뒤의 둘은 패시브 전용이고 트리거가 대상을 준다. Attacker 는 방금 때린 유닛, ActionTarget 은 발동시킨 행동의 대상 중 살아 있는 상대다.
+    /// </summary>
+    public enum TargetType { SingleEnemy, AllEnemies, RandomEnemy, LowestHpEnemy, Self, Attacker, ActionTarget }
 
     /// <summary>포커스를 정한 주체. Default 는 전투 시작과 재설정.</summary>
     public enum FocusSource { Default, PlayerTap }
@@ -29,8 +32,17 @@ namespace DungeonGO2.Battle
     /// <summary>SingleEnemy 의 1차 대상을 고르는 규칙. Default 는 생존 적 중 맨 앞.</summary>
     public enum TargetRule { Focus, Default }
 
-    /// <summary>임시 목록. 스킬의 효과.</summary>
-    public enum EffectType { Damage, Heal }
+    /// <summary>스킬의 효과. 뒤의 셋은 이름만 있고 아직 실행할 수 없다.</summary>
+    public enum EffectType { Damage, Heal, Shield, ApplyStatus, StatMod, EnergyMod, ExtraBasicAttack, Dispel, Summon }
+
+    /// <summary>Active 는 골라서 쓰고 Passive 는 조건이 맞으면 스스로 발동한다.</summary>
+    public enum SkillKind { Active, Passive }
+
+    /// <summary>스킬이 발동하는 때. OnSelect 만 능동이다. 같은 시점의 패시브는 이 순서로 발동한다.</summary>
+    public enum SkillTrigger { OnSelect, OnBattleStart, OnRoundStart, OnTurnStart, OnAttack, OnAfterAction, OnHitTaken, OnKill, OnHpBelow, OnEveryNRounds, OnTurnEnd }
+
+    /// <summary>스킬이 온 곳. 스킬 번호, 슬롯, 같은 트리거의 발동은 이 순서를 따른다.</summary>
+    public enum SkillSource { Character, Weapon, Pet, Talent, Run, Monster }
 
     public enum SourceKind { Unit, Companion, Equipment }
 

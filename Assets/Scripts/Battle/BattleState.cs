@@ -34,6 +34,7 @@ namespace DungeonGO2.Battle
         /// <summary>인덱스가 곧 unitId 다.</summary>
         public IReadOnlyList<BattleUnit> Units { get; }
         public IReadOnlyList<BattleCompanion> Companions { get; }
+        public SkillSlots Slots { get; internal set; }
         public FocusState Focus { get; internal set; }
         public int Round { get; internal set; }
         public IReadOnlyList<int> TurnQueue { get; internal set; } = new int[0].ToReadOnlyView();

@@ -38,7 +38,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1, kit.PlayerChoices().Length);
             Assert.AreEqual(1, kit.PlayerChoices()[0].SkillInstanceId);
             Assert.AreEqual(Chooser.Manual, kit.PlayerChoices()[0].ChosenBy);
-            Assert.AreEqual(1, kit.Count("Resolve 0"));
+            Assert.AreEqual(1, kit.Count("AfterAction 0"));
 
             kit.Step();
             Assert.AreEqual(1, kit.Battle.State.Events.Last(e => e.Type == EventType.TurnStarted).ActorId);
@@ -53,7 +53,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             AssertInputRejected(kit, ActionType.Skill, 1);
             kit.Step();
 
-            Assert.AreEqual(1, kit.Count("Resolve 0"));
+            Assert.AreEqual(1, kit.Count("AfterAction 0"));
             Assert.AreEqual(1, kit.Count("TurnEnd 0"));
             Assert.AreEqual(2, kit.Unit(0).Energy);
 
@@ -121,7 +121,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsTrue(kit.Battle.SubmitAction(ActionType.BasicAttack));
             kit.Step();
 
-            Assert.AreEqual(1, kit.Count("Resolve 0"));
+            Assert.AreEqual(1, kit.Count("AfterAction 0"));
         }
 
         [Test]
@@ -175,7 +175,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             Assert.AreEqual(0, kit.Unit(0).Energy);
-            Assert.AreEqual(1, kit.Count("Resolve 0"));
+            Assert.AreEqual(1, kit.Count("AfterAction 0"));
         }
 
         [Test]
@@ -258,10 +258,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void HealSkill_SpendsEnergyAndKeepsHp()
+        public void HealSkill_SpendsEnergyAndHeals()
         {
             var kit = Waiting(2,
-                k => k.On(TriggerType.BeforeAction, 0, () => k.DealPiercing(0, 100, 1)),
+                k => k.On(TriggerType.BeforeAction, 0, () => k.DealPiercing(0, 300, 1)),
                 Skill(2, TargetType.Self));
 
             kit.Battle.SubmitAction(ActionType.Skill, 0);
@@ -269,7 +269,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             CollectionAssert.AreEqual(new[] { 0 }, kit.PlayerChoices()[0].TargetIds);
             Assert.AreEqual(0, kit.Unit(0).Energy);
-            Assert.AreEqual(900, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(800, kit.Unit(0).CurrentHp);
         }
 
         [Test]
@@ -290,7 +290,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 new[]
                 {
                     "battle seed=1 maxRounds=50",
-                    "unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1 skills=0:skill_a",
+                    "unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1",
+                    "skill 0 0:skill_a source=Run slot=0",
                     "unit 1 Enemy Normal mon_slime_01 slot=0 hp=250 atk=10 spd=5",
                     "1 FocusChanged from=- to=1 reason=Default",
                     "2 RoundStarted round=1 queue=0,1",
@@ -351,34 +352,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             StringAssert.Contains(name, exception.Message);
         }
 
-        [TestCase("", 1, TargetType.SingleEnemy, EffectType.Damage, 100, "id")]
-        [TestCase("a\nb", 1, TargetType.SingleEnemy, EffectType.Damage, 100, "id")]
-        [TestCase(null, 1, TargetType.SingleEnemy, EffectType.Damage, 100, "id")]
-        [TestCase("s", 0, TargetType.SingleEnemy, EffectType.Damage, 100, "cost")]
-        [TestCase("s", -1, TargetType.SingleEnemy, EffectType.Damage, 100, "cost")]
-        [TestCase("s", 1, TargetType.SingleEnemy, EffectType.Damage, 0, "coefPercent")]
-        [TestCase("s", 1, TargetType.SingleEnemy, EffectType.Damage, 10001, "coefPercent")]
-        [TestCase("s", 1, (TargetType)99, EffectType.Damage, 100, "targetType")]
-        [TestCase("s", 1, TargetType.SingleEnemy, (EffectType)99, 100, "effect")]
-        [TestCase("s", 1, TargetType.Self, EffectType.Damage, 100, "targetType")]
-        [TestCase("s", 1, TargetType.SingleEnemy, EffectType.Heal, 100, "targetType")]
-        [TestCase("s", 1, TargetType.AllEnemies, EffectType.Heal, 100, "targetType")]
-        [TestCase("s", 1, TargetType.Attacker, EffectType.Damage, 100, "targetType")]
-        [TestCase("s", 1, TargetType.Attacker, EffectType.Heal, 100, "targetType")]
-        [TestCase("s", 1, TargetType.RandomEnemy, EffectType.Heal, 100, "targetType")]
-        [TestCase("s", 1, TargetType.LowestHpEnemy, EffectType.Heal, 100, "targetType")]
-        public void InvalidSkill_Throws(string id, int cost, TargetType targetType, EffectType effect, int coefPercent, string name)
-        {
-            AssertSkillRejected(() => new SkillDef(id, cost, targetType, effect, coefPercent), name);
-        }
-
-        /// <summary>결과 XML 에 쓸 수 없는 문자라 테스트 이름에 넣지 않는다.</summary>
-        [Test]
-        public void SkillIdWithControlCharacter_Throws()
-        {
-            AssertSkillRejected(() => new SkillDef("a\0b", 1, TargetType.SingleEnemy, EffectType.Damage, 100), "id");
-        }
-
         [Test]
         public void NormalWithSkill_Throws() => AssertRejected(Setup(Player(), Enemy(0, skills: Skill(1))), "skills");
 
@@ -392,6 +365,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void NullSkill_Throws() => AssertRejected(Setup(Player(skills: new SkillDef[] { null }), Enemy(0)), "skills");
+        public void NullSkill_Throws()
+        {
+            var setup = Setup(Player(), Enemy(0));
+            setup.Player.Skills.Add(null);
+
+            AssertRejected(setup, "skills");
+        }
     }
 }

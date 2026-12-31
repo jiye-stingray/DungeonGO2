@@ -11,7 +11,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static readonly string[] PlayerAttack =
         {
             "BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "FilterTargets 0",
-            "BeforeAction 0", "Resolve 0"
+            "BeforeAction 0"
         };
 
         private static void AssertEnded(BattleTestKit kit, Result result, EndReason reason)
@@ -30,7 +30,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             CollectionAssert.AreEqual(
                 Sequence("BattleStart", "RoundStart", "TurnStart 1", "CanAct 1", "FilterTargets 1",
-                    "BeforeAction 1", "Resolve 1", "UnitDied 0", "BattleEnd"),
+                    "BeforeAction 1", "UnitDied 0", "BattleEnd"),
                 kit.Log);
             AssertEnded(kit, Result.Lose, EndReason.PlayerDied);
         }
@@ -63,7 +63,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void ReflectOnLastKill_Loses()
         {
             var kit = new BattleTestKit(Setup(Player(atk: 100), Enemy(0, hp: 10)));
-            kit.Rules.AfterResolve = (battle, actor) => kit.Kill(0);
+            kit.On(TriggerType.UnitDied, 1, () => kit.Kill(0));
 
             kit.Step();
 
