@@ -12,9 +12,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void SampleBattle_MatchesGoldenLog()
         {
-            var setup = Sample(918273);
-            setup.Player = SamplePlayer();
-            var kit = new BattleTestKit(setup, 5);
+            var kit = new BattleTestKit(SampleBattle(), 5);
             while (kit.Step() != StepResult.Ended) { }
 
             Assert.AreEqual(File.ReadAllText(FindGoldenLog("seed-918273.txt")), BattleLogText.Write(kit.Battle.State));

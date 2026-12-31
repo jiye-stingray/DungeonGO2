@@ -213,14 +213,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>소수는 0.1 단위로 준다. 12.5 는 Tenths(125).</summary>
         public static StatNumber Tenths(long tenths) => StatNumber.FromTenths(tenths);
 
-        public static StatModifier Flat(StatType stat, StatNumber value, StatSourceKind source = StatSourceKind.Buff)
+        public static StatModifier Flat(StatType stat, StatNumber value, StatSourceKind source = StatSourceKind.Buff, int sourceId = 0)
         {
-            return new StatModifier(stat, ModifierKind.Flat, value, new StatSource(source, 0));
+            return new StatModifier(stat, ModifierKind.Flat, value, new StatSource(source, sourceId));
         }
 
-        public static StatModifier Percent(StatType stat, StatNumber value, StatSourceKind source = StatSourceKind.Buff)
+        public static StatModifier Percent(StatType stat, StatNumber value, StatSourceKind source = StatSourceKind.Buff, int sourceId = 0)
         {
-            return new StatModifier(stat, ModifierKind.Percent, value, new StatSource(source, 0));
+            return new StatModifier(stat, ModifierKind.Percent, value, new StatSource(source, sourceId));
         }
 
         /// <summary>"12.5" 를 스탯 값으로.</summary>
@@ -234,16 +234,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return Tenths(text.StartsWith("-") ? tenths - long.Parse(parts[1]) : tenths + long.Parse(parts[1]));
         }
 
-        /// <summary>"+30 Equipment, -10% Buff" 를 한 스탯의 보정들로.</summary>
+        /// <summary>"+30 Equipment:1, -10% Buff" 를 한 스탯의 보정들로. 출처 번호를 적지 않으면 0 이다.</summary>
         public static StatModifier[] Modifiers(StatType stat, string text)
         {
             return text.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries).Select(part =>
             {
                 var words = part.Split(' ');
-                var source = (StatSourceKind)Enum.Parse(typeof(StatSourceKind), words[1]);
+                var from = words[1].Split(':');
+                var source = (StatSourceKind)Enum.Parse(typeof(StatSourceKind), from[0]);
+                var sourceId = from.Length == 1 ? 0 : int.Parse(from[1]);
                 return words[0].EndsWith("%")
-                    ? Percent(stat, Number(words[0].TrimEnd('%')), source)
-                    : Flat(stat, Number(words[0]), source);
+                    ? Percent(stat, Number(words[0].TrimEnd('%')), source, sourceId)
+                    : Flat(stat, Number(words[0]), source, sourceId);
             }).ToArray();
         }
 
@@ -310,6 +312,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return new StatBlock(stat => changes.Where(change => change.Stat == stat).Select(change => change.Value).DefaultIfEmpty(stats[stat]).First());
         }
 
+        /// <summary>sample-battle.json 과 같은 판.</summary>
+        public static BattleSetup SampleBattle()
+        {
+            var setup = Sample(918273);
+            setup.BattleId = "b_sample_001";
+            setup.Player = SamplePlayer();
+            UseDataFileStats(setup);
+            return setup;
+        }
+
         /// <summary>boss-battle.json 과 같은 판.</summary>
         public static BattleSetup BossBattle()
         {
@@ -320,22 +332,24 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Enemy(1, hp: 300, atk: 40, spd: 8),
                 Enemy(2, hp: 300, atk: 40, spd: 8));
             setup.Seed = 918273;
+            setup.BattleId = "b_boss_001";
             UseDataFileStats(setup);
             return setup;
         }
 
-        /// <summary>stat-battle.json 과 같은 판. 보정의 출처 번호는 넣지 않는다.</summary>
+        /// <summary>stat-battle.json 과 같은 판.</summary>
         public static BattleSetup StatBattle()
         {
             var setup = BossBattle();
-            setup.Player.Modifiers = Modifiers(StatType.Hp, "+200 Equipment")
-                .Concat(Modifiers(StatType.Atk, "+30 Equipment, +20 Pet, +10% Equipment, +20% Run"))
-                .Concat(Modifiers(StatType.Def, "+12.5% Equipment"))
-                .Concat(Modifiers(StatType.Spd, "-3 Run"))
-                .Concat(Modifiers(StatType.CritRate, "+12.5 Equipment, +8 Pet"))
-                .Concat(Modifiers(StatType.Dodge, "+70 Equipment"))
-                .Concat(Modifiers(StatType.EnergyMax, "+1 Talent"))
-                .Concat(Modifiers(StatType.EnergyGainPerBasic, "+1 Talent"))
+            setup.BattleId = "b_stat_001";
+            setup.Player.Modifiers = Modifiers(StatType.Hp, "+200 Equipment:2")
+                .Concat(Modifiers(StatType.Atk, "+30 Equipment:1, +20 Pet:1, +10% Equipment:3, +20% Run:1"))
+                .Concat(Modifiers(StatType.Def, "+12.5% Equipment:2"))
+                .Concat(Modifiers(StatType.Spd, "-3 Run:2"))
+                .Concat(Modifiers(StatType.CritRate, "+12.5 Equipment:3, +8 Pet:2"))
+                .Concat(Modifiers(StatType.Dodge, "+70 Equipment:4"))
+                .Concat(Modifiers(StatType.EnergyMax, "+1 Talent:1"))
+                .Concat(Modifiers(StatType.EnergyGainPerBasic, "+1 Talent:2"))
                 .ToList();
             setup.Enemies[0].BaseStats = Stats(1000, 60, 9, new EnergySetup(3, 0, 0, 1));
             setup.Enemies[1].BaseStats = Stats(400, 45, 8);
@@ -361,6 +375,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 guard,
                 Enemy(2, hp: 200, atk: 40, spd: 8));
             setup.Seed = 918273;
+            setup.BattleId = "b_target_001";
             UseDataFileStats(setup);
             return setup;
         }

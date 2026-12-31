@@ -186,7 +186,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = new BattleTestKit(Setup(Player(skills: Skill(1)), Enemy(0)));
             IReadOnlyList<BattleUnit> given = null;
-            kit.Rules.OnFilterTargets = (battle, actor) => given = battle.State.Units;
+            kit.Rules.Filter = candidates =>
+            {
+                given = candidates;
+                return candidates;
+            };
             kit.Step();
             var state = kit.Battle.State;
             var sums = Calculate(StatType.Atk, "100", Modifiers(StatType.Atk, "+30 Equipment, +10% Pet"));
