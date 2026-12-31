@@ -37,7 +37,7 @@ namespace DungeonGO2.Battle
         {
             Skill = skill;
             SnapshotAtk = atk;
-            Stacks = Math.Min(Def.MaxStacks, Stacks + grant.Stacks);
+            Stacks += Math.Min(grant.Stacks, Def.MaxStacks - Stacks);
             RemainingTurns = grant.DurationTurns;
             AppliedTurn = turn;
             ShieldGranted = grant.ShieldAmount;

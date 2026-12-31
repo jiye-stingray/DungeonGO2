@@ -12,7 +12,7 @@ internal static class SkillFiles
         var skills = new Dictionary<string, SkillDef>();
         foreach (var file in BattleFiles.Read<List<SkillFile>>(path))
         {
-            if (file == null) throw new ArgumentException("skills has a null value");
+            if (file == null) throw new ArgumentException(path + ": skills has a null value");
             var skill = BattleFiles.At("skill " + file.Id, () => ToSkill(file, statuses));
             if (!skills.TryAdd(skill.Id, skill)) throw new ArgumentException("skill " + skill.Id + " is defined twice");
         }

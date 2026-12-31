@@ -94,7 +94,7 @@ namespace DungeonGO2.Battle
                 case StatusCategory.StatMod:
                     return target.StatusList.FirstOrDefault(status => status.Def.Category == StatusCategory.StatMod && status.Skill == skill && status.Def.IsSameStatMod(def));
                 default:
-                    return target.StatusList.FirstOrDefault(status => status.Def == def);
+                    return target.StatusList.FirstOrDefault(status => status.Def.Id == def.Id);
             }
         }
 

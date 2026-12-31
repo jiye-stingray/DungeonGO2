@@ -11,7 +11,7 @@ internal static class StatusFiles
         var statuses = new Dictionary<string, StatusDef>();
         foreach (var file in BattleFiles.Read<List<StatusFile>>(path))
         {
-            if (file == null) throw new ArgumentException("statuses has a null value");
+            if (file == null) throw new ArgumentException(path + ": statuses has a null value");
             var status = BattleFiles.At("status " + file.Id, () => ToStatus(file));
             if (!statuses.TryAdd(status.Id, status)) throw new ArgumentException("status " + status.Id + " is defined twice");
         }

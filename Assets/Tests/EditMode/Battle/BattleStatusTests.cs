@@ -303,6 +303,26 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void Stack_StopsAtTheLargestCap()
+        {
+            const int half = int.MaxValue / 2 + 1;
+            var up = StatMod("up", StatType.Atk, ModifierKind.Flat, 1, RefreshMode.Stack, half);
+
+            var kit = Use(Setup(Hero(Give("s", TargetType.Self, up, half)), Enemy(0)), 0, 0);
+            Assert.AreEqual(half, kit.Unit(0).Statuses.Single().Stacks);
+        }
+
+        /// <summary>같은 상태인지는 이름으로 본다. 정의를 따로 만들었어도 하나로 합친다.</summary>
+        [Test]
+        public void SameId_IsTheSameStatus()
+        {
+            var both = Active(1, TargetType.Self, "s", new ApplyStatusEffect(Dot("ache")), new ApplyStatusEffect(Dot("ache")));
+            var kit = Use(Setup(Hero(both), Enemy(0)), 0);
+
+            Assert.AreEqual("0:ache 1 - 0", Attached(kit, 0));
+        }
+
+        [Test]
         public void Ignore_KeepsTheFirstOne()
         {
             var sting = Dot("sting", 10, RefreshMode.Ignore, turns: 3);

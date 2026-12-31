@@ -340,7 +340,7 @@ for text in '' '[' null '[null]' '{}'; do
   fails skills --seed 1 --skills "$tmp/skills.json"
   fails skills --seed 1 --skills "$tmp/skills.json" --stats 0
 done
-fails_def "skills has a null value" skill_smash 'skills.append(None)'
+fails_def "$tmp/skills.json: skills has a null value" skill_smash 'skills.append(None)'
 fails_def "skill skill_smash is defined twice" skill_smash 'skills.append(s)'
 fails_def "skill a b: id" skill_smash 's["id"] = "a b"'
 fails_def "skill skill_smash: kind of OnSelect must be Active" skill_smash 's["kind"] = "Passive"'
@@ -401,8 +401,8 @@ fails_status() { # 오류에 있어야 할 말, 상태 id, 바꾸는 파이썬
 fails missing.json --seed 1 --statuses "$tmp/missing.json"
 for text in '' '[' null '[null]' '{}'; do
   echo "$text" >"$tmp/statuses.json"
-  fails statuses --seed 1 --statuses "$tmp/statuses.json"
-  fails statuses --seed 1 --statuses "$tmp/statuses.json" --stats 0
+  fails "$tmp/statuses.json" --seed 1 --statuses "$tmp/statuses.json"
+  fails "$tmp/statuses.json" --seed 1 --statuses "$tmp/statuses.json" --stats 0
 done
 echo '[]' >"$tmp/statuses.json"
 fails "statusId is unknown: status_burn" --seed 1 --statuses "$tmp/statuses.json"
