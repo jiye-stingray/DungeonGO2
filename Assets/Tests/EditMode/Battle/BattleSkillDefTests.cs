@@ -26,13 +26,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             yield return Wrong("id is empty", () => Def(id: ""));
             yield return Wrong("id is empty or has a space", () => Def(id: "a b"));
+            yield return Wrong("id is empty or has a space or a control", () => Def(id: "a\u0001"));
+            yield return Wrong("id is empty or has", () => Def(id: "a\u3000b"));
             yield return Wrong("trigger is unknown", () => Def((SkillTrigger)99));
             yield return Wrong("targetType is unknown", () => Def(target: (TargetType)99));
             yield return Wrong("effect targetType is unknown", () => new DamageEffect(100, targetType: (TargetType)99));
             yield return Wrong("cost of an active skill", () => Def(cost: 0));
             yield return Wrong("cost of a passive", () => Def(SkillTrigger.OnKill, cost: 1));
+            yield return Wrong("cost of a passive must be 0", () => Def(SkillTrigger.OnKill, cost: -1));
             yield return Wrong("chance of an active skill", () => Def(chance: 99));
             yield return Wrong("maxTriggersPerTurn of an active skill", () => Def(max: 2));
+            yield return Wrong("maxTriggersPerTurn of OnHpBelow must be 1", () => Def(SkillTrigger.OnHpBelow, param: 30, max: 2));
+            yield return Wrong("maxTriggersPerTurn of OnEveryNRounds must be 1", () => Def(SkillTrigger.OnEveryNRounds, param: 2, max: 2));
             yield return Wrong("maxTriggersPerTurn must be 1", () => Def(SkillTrigger.OnKill, max: 0));
             yield return Wrong("chance must be between 0 and 100", () => Def(SkillTrigger.OnKill, chance: 101));
             yield return Wrong("chance must be between", () => Def(SkillTrigger.OnKill, chance: -1));
@@ -51,14 +56,22 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("effects[0]: targetType of Damage cannot be", () => Def(effect: new DamageEffect(100, targetType: TargetType.Self)));
             yield return Wrong("targetType of Heal cannot be SingleEnemy", () => Def(effect: new HealEffect(100)));
             yield return Wrong("targetType of Shield cannot be AllEnemies", () => Def(target: TargetType.AllEnemies, effect: new ShieldEffect(100)));
+            yield return Wrong("targetType of Heal cannot be Attacker", () => Def(SkillTrigger.OnHitTaken, TargetType.Attacker, new HealEffect(100)));
+            yield return Wrong("targetType Attacker is only for", () => Def(target: TargetType.Attacker, effect: HealSelf));
             yield return Wrong("targetType Attacker is only for OnHitTaken", () => Def(target: TargetType.Attacker));
             yield return Wrong("targetType Attacker is only", () => Def(SkillTrigger.OnKill, effect: new DamageEffect(100, targetType: TargetType.Attacker)));
             yield return Wrong("targetType ActionTarget is only for OnAttack and OnAfterAction", () => Def(SkillTrigger.OnHitTaken, TargetType.ActionTarget));
+            yield return Wrong("targetType ActionTarget is only for", () => Def(SkillTrigger.OnKill, TargetType.ActionTarget));
             yield return Wrong("ActionTarget is only", () => Def(target: TargetType.ActionTarget));
 
             yield return Wrong("levelTable 1 has another coefPercent", () => Def(levels: Levels(1, new SkillLevel(coefPercent: 101))));
             yield return Wrong("levelTable 1 has another maxHpPercent", () => Def(levels: Levels(1, new SkillLevel(maxHpPercent: 10))));
             yield return Wrong("levelTable 1 has another chance", () => Def(SkillTrigger.OnKill, chance: 30, levels: Levels(1, new SkillLevel(chance: 31))));
+            yield return Wrong("levelTable 1 has another chance than", () => Def(SkillTrigger.OnKill, chance: 30, levels: Levels(1, new SkillLevel(chance: 29))));
+            yield return Wrong("levelTable 1 has another maxHpPercent than", () => Def(SkillTrigger.OnKill, TargetType.Self, new HealEffect(maxHpPercent: 1), levels: Levels(1, new SkillLevel(maxHpPercent: Tenths(15)))));
+            yield return Wrong("coefPercent must be", () => Def(levels: Levels(2, new SkillLevel(coefPercent: -5))));
+            yield return Wrong("maxHpPercent must be greater", () => Def(levels: Levels(2, new SkillLevel(maxHpPercent: 101))));
+            yield return Wrong("chance must be between 0", () => Def(levels: Levels(2, new SkillLevel(chance: 900))));
             yield return Wrong("levelTable has a level below 1", () => Def(levels: Levels(0, new SkillLevel())));
             yield return Wrong("levelTable has a level below 1 or a null", () => Def(levels: Levels(2, null)));
 
@@ -78,6 +91,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("durationTurns must be 1", () => new ApplyStatusEffect("status_burn", durationTurns: 0));
             yield return Wrong("maxStacks must be 1", () => new StatModEffect(StatType.Atk, ModifierKind.Flat, 1, 0));
             yield return Wrong("modifier kind of CritRate must be Flat", () => new StatModEffect(StatType.CritRate, ModifierKind.Percent, 1));
+            yield return Wrong("value of statModifier cannot be 0", () => new StatModEffect(StatType.Atk, ModifierKind.Flat, 0));
+            yield return Wrong("skill source is unknown", () => new SkillSetup(Def(), (SkillSource)99));
+            yield return Wrong("skills has a null value", () => new SkillSetup(null, SkillSource.Run));
             yield return Wrong("energyAmount cannot be 0", () => new EnergyEffect(0));
         }
 
@@ -93,6 +109,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1, Def(SkillTrigger.OnHpBelow, param: 1).TriggerParam);
             Assert.AreEqual(100, Def(SkillTrigger.OnHpBelow, param: 100).TriggerParam);
             Assert.AreEqual(1, Def(SkillTrigger.OnEveryNRounds, param: 1).TriggerParam);
+            Assert.AreEqual(101, Def(SkillTrigger.OnEveryNRounds, param: 101).TriggerParam);
             Assert.AreEqual(0, Def(SkillTrigger.OnKill, chance: 0).Chance);
             Assert.AreEqual("100", new ShieldEffect(maxHpPercent: 100).MaxHpPercent.ToString());
             Assert.AreEqual(1, Def(SkillTrigger.OnHitTaken, TargetType.Attacker).Effects.Count);

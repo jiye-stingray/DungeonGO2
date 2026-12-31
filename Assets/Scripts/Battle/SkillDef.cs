@@ -64,7 +64,7 @@ namespace DungeonGO2.Battle
         public IReadOnlyList<EffectDef> Effects { get; }
         /// <summary>패시브가 발동할 확률. 능동은 100 이다.</summary>
         public int Chance { get; }
-        /// <summary>유닛 턴 하나 안에서 발동할 수 있는 횟수. OnEveryNRounds 는 세지 않는다.</summary>
+        /// <summary>유닛 턴 하나 안에서 발동할 수 있는 횟수. 능동, OnHpBelow, OnEveryNRounds 는 쓰지 않으므로 1 이다.</summary>
         public int MaxTriggersPerTurn { get; }
         public string VfxKey { get; }
         /// <summary>레벨별 수치. 전투는 레벨 1 만 쓰고, 그 값은 기본값과 같다.</summary>
@@ -98,6 +98,7 @@ namespace DungeonGO2.Battle
 
             var needsParam = Trigger == SkillTrigger.OnEveryNRounds || Trigger == SkillTrigger.OnHpBelow;
             if (needsParam != TriggerParam.HasValue) throw new ArgumentException("triggerParam is " + (needsParam ? "required" : "not allowed") + " for " + Trigger);
+            if (needsParam && MaxTriggersPerTurn != 1) throw new ArgumentException("maxTriggersPerTurn of " + Trigger + " must be 1");
             if (TriggerParam < 1) throw new ArgumentException("triggerParam must be 1 or more");
             if (Trigger == SkillTrigger.OnHpBelow && TriggerParam > 100) throw new ArgumentException("triggerParam of OnHpBelow must be at most 100");
         }
@@ -129,6 +130,13 @@ namespace DungeonGO2.Battle
         private void CheckLevels()
         {
             if (Levels.Any(level => level.Key < 1 || level.Value == null)) throw new ArgumentException("levelTable has a level below 1 or a null value");
+            foreach (var level in Levels.Values)
+            {
+                if (level.CoefPercent.HasValue) DamageRequest.CheckCoef(level.CoefPercent.Value);
+                if (level.MaxHpPercent.HasValue) AmountEffect.CheckMaxHp(level.MaxHpPercent.Value);
+                if (level.Chance.HasValue) CheckChance(level.Chance.Value);
+            }
+
             if (!Levels.TryGetValue(1, out var first)) return;
 
             CheckFirstLevel("coefPercent", first.CoefPercent, Effects.Select(effect => (effect as DamageEffect)?.CoefPercent ?? (effect as AmountEffect)?.CoefPercent));

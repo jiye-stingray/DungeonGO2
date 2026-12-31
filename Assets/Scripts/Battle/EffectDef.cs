@@ -55,11 +55,7 @@ namespace DungeonGO2.Battle
         {
             if (coefPercent.HasValue == maxHpPercent.HasValue) throw new ArgumentException("one of coefPercent and maxHpPercent is required");
             if (coefPercent.HasValue) DamageRequest.CheckCoef(coefPercent.Value);
-            if (maxHpPercent.HasValue && (maxHpPercent.Value.Tenths <= 0 || maxHpPercent.Value.Tenths > 1000))
-            {
-                throw new ArgumentException("maxHpPercent must be greater than 0 and at most 100");
-            }
-
+            if (maxHpPercent.HasValue) CheckMaxHp(maxHpPercent.Value);
             CoefPercent = coefPercent;
             MaxHpPercent = maxHpPercent;
         }
@@ -68,6 +64,11 @@ namespace DungeonGO2.Battle
         public StatNumber? MaxHpPercent { get; }
 
         internal override bool CanTarget(TargetType type) => type == Battle.TargetType.Self;
+
+        internal static void CheckMaxHp(StatNumber maxHpPercent)
+        {
+            if (maxHpPercent.Tenths <= 0 || maxHpPercent.Tenths > 1000) throw new ArgumentException("maxHpPercent must be greater than 0 and at most 100");
+        }
     }
 
     public sealed class HealEffect : AmountEffect
@@ -120,6 +121,7 @@ namespace DungeonGO2.Battle
             Kind = kind;
             Value = value;
             MaxStacks = maxStacks ?? 1;
+            if (value.Tenths == 0) throw new ArgumentException("value of statModifier cannot be 0");
             if (MaxStacks < 1) throw new ArgumentException("maxStacks must be 1 or more");
             ModifierFrom(0);
         }
@@ -131,6 +133,7 @@ namespace DungeonGO2.Battle
         /// <summary>같은 스킬이 한 유닛의 같은 스탯에 붙일 수 있는 수.</summary>
         public int MaxStacks { get; }
 
+        /// <summary>출처 번호는 스킬 번호다. 번호가 같은 다른 Buff 보정이 있으면 maxStacks 를 함께 센다.</summary>
         internal StatModifier ModifierFrom(int skillInstanceId)
         {
             return new StatModifier(Stat, Kind, Value, new StatSource(StatSourceKind.Buff, skillInstanceId));
