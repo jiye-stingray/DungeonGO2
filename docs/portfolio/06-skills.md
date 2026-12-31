@@ -93,6 +93,7 @@ skill 0 2:skill_fireball source=Weapon slot=1 locked=True
 | 잘못된 스킬 데이터의 거절 | `BattleSkillDefTests`, `Tools/check.sh` 의 CLI 오류 검사 180가지 |
 | 로그 글만으로 HP 와 쉴드를 되살린다 | `BattleReplayTests` |
 | 테스트가 틀린 규칙을 잡는다 | 189가지 중 117가지를 처음부터 잡았고, 놓친 55가지는 테스트를 더하고 다시 돌려 모두 잡았다. 나머지 17가지는 결과가 같거나 지금은 드러나지 않는다 |
+| 여러 판을 돌리는 도구([BattleLab](ai-player.md))가 새 스킬 데이터로도 돈다 | `Tools/battlelab-check.sh`. 테스트 37개 통과 |
 | .NET 과 유니티에서 같은 테스트가 돈다 | .NET 752개 통과. 유니티 쪽 수와 결과는 [PR #23](https://github.com/jiye-stingray/DungeonGO2/pull/23) 의 완료조건 표와 체크에 있다 |
 
 확인하지 않은 것: 화면(스킬 버튼, 잠김 표시, 발동 연출), 실제 기기(IL2CPP)에서 같은 로그가 나오는지. 화상은 확률만 굴리고 아직 아무 일도 하지 않는다. 자동전투는 스킬 판에서 회복과 전체 베기를 한 번도 고르지 않는다(시드 200개). 고르는 규칙은 이번에 바꾸지 않았다.
