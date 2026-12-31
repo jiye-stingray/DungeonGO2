@@ -57,11 +57,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             bool fallback = false, bool filter = false)
         {
             var last = kit.Resolved().Last();
-            CollectionAssert.AreEqual(requested, last.RequestedIds);
-            CollectionAssert.AreEqual(resolved, last.ResolvedIds);
+            AssertResolved(last, requested, resolved, fallback, filter);
             Assert.AreEqual(rule, last.Rule, "rule");
-            Assert.AreEqual(fallback, last.FallbackApplied, "fallback");
-            Assert.AreEqual(filter, last.FilterApplied, "filter");
         }
 
         [Test]

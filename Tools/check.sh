@@ -38,10 +38,10 @@ tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=8"
 tail -n 1 "$tmp/out" | grep -F "result=Lose reason=PlayerDied round=8"
 
 # 두 판의 플레이어는 같다.
-player_json() { tr -d '[:space:]' <"$1" | sed -n 's/.*\("player":.*\)"enemies":.*/\1/p'; }
+player_json() { python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["player"], sort_keys=True))' "$1"; }
 sample_player=$(player_json Assets/Data/Battle/sample-battle.json)
-[[ -n $sample_player ]]
-diff <(echo "$sample_player") <(echo "$(player_json "$boss")")
+boss_player=$(player_json "$boss")
+diff <(echo "$sample_player") <(echo "$boss_player")
 
 # 자동전투가 고른 행동을 그대로 넣으면 고른 주체와 대상 규칙만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
@@ -49,8 +49,8 @@ tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=11"
 actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
   -e 's/.* ActionChosen actor=0 action=Skill skill=[0-9]*:\([^ ]*\) .*/\1/p' "$tmp/auto" | paste -sd, -)
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions "$actions" >"$tmp/manual"
-unchosen() { sed -e 's/ by=.*//' -e 's/ rule=[A-Za-z]*//' "$1"; }
-diff <(unchosen "$tmp/auto") <(unchosen "$tmp/manual")
+without_chooser_and_rule() { sed -e 's/ by=.*//' -e 's/ rule=[A-Za-z]*//' "$1"; }
+diff <(without_chooser_and_rule "$tmp/auto") <(without_chooser_and_rule "$tmp/manual")
 
 stats='"stats":{"hp":300,"atk":40,"spd":8}'
 energy='"energy":{"maxEnergy":3,"initialEnergy":2,"gainPerTurn":0,"gainPerBasicAttack":1}'

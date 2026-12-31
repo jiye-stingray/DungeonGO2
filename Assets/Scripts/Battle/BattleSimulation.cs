@@ -65,6 +65,9 @@ namespace DungeonGO2.Battle
         /// <summary>결과가 정해졌거나 예외로 멈췄다. 어느 쪽이든 더 나아가지 않는다.</summary>
         internal bool IsOver => _broken || State.Result != Result.None;
 
+        /// <summary>플레이어의 행동을 기다리는 중이고 아직 받지 않았다.</summary>
+        private bool AcceptsInput => !IsOver && _waiting && !_submitted;
+
         /// <summary>첫 Step 전에만 등록한다. 콜백은 시점, 유닛, 원인 유닛을 받는다.</summary>
         public void Subscribe(TriggerType trigger, Action<TriggerType, BattleUnit, BattleUnit> callback)
         {
@@ -112,7 +115,7 @@ namespace DungeonGO2.Battle
         /// <summary>입력 대기 중인 턴의 행동을 넣는다. 한 턴에 처음 하나만 받는다. 코스트가 모자란 스킬은 받지 않는다.</summary>
         public bool SubmitAction(ActionType action, int? skillInstanceId = null)
         {
-            if (IsOver || !_waiting || _submitted || !Enum.IsDefined(typeof(ActionType), action)) return false;
+            if (!AcceptsInput || !Enum.IsDefined(typeof(ActionType), action)) return false;
 
             SkillInstance skill = null;
             if (action == ActionType.Skill)
@@ -130,7 +133,7 @@ namespace DungeonGO2.Battle
         /// <summary>적을 탭한다. 입력 대기 중, 행동을 넣기 전, 수동일 때 살아 있는 적만 받는다.</summary>
         public bool SetFocus(int unitId)
         {
-            if (IsOver || !_waiting || _submitted || State.AutoBattle) return false;
+            if (!AcceptsInput || State.AutoBattle) return false;
             if (!State.UnitList.Any(unit => unit.UnitId == unitId && unit.Side == Side.Enemy && unit.IsAlive)) return false;
 
             if (State.Focus.UnitId != unitId) ChangeFocus(unitId, FocusSource.PlayerTap);

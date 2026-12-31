@@ -212,10 +212,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(11, auto.Battle.State.Round);
             Assert.AreEqual(71, auto.Unit(0).CurrentHp);
             Assert.AreEqual(0, manual.PlayerChoices(Chooser.AutoBattle));
-            Assert.AreEqual(WithoutChooser(auto), WithoutChooser(manual));
+            Assert.AreEqual(WithoutChooserAndRule(auto), WithoutChooserAndRule(manual));
         }
 
-        private static string WithoutChooser(BattleTestKit kit)
+        private static string WithoutChooserAndRule(BattleTestKit kit)
         {
             return Regex.Replace(BattleLogText.Write(kit.Battle.State), " (by|rule)=[A-Za-z]+", "");
         }

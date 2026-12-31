@@ -73,7 +73,9 @@ namespace DungeonGO2.Battle
         public IReadOnlyList<int> ResolvedIds { get; }
         /// <summary>죽은 단일 대상을 다른 적으로 바꿨는가.</summary>
         public bool FallbackApplied { get; }
-        /// <summary>필터 때문에 대상이 달라졌는가.</summary>
+        /// <summary>
+        /// 최종 대상을 고른 마지막 선택에서 필터 때문에 대상이 달라졌는가. RandomEnemy 는 후보가 줄었는가다.
+        /// </summary>
         public bool FilterApplied { get; }
     }
 

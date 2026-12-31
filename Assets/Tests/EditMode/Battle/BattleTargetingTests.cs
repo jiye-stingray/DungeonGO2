@@ -56,15 +56,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return random.Range(0, 1000000);
         }
 
-        private static void AssertResolved(TargetsResolvedPayload resolved, int[] requested, int[] final,
-            bool fallback = false, bool filter = false)
-        {
-            CollectionAssert.AreEqual(requested, resolved.RequestedIds);
-            CollectionAssert.AreEqual(final, resolved.ResolvedIds);
-            Assert.AreEqual(fallback, resolved.FallbackApplied, "fallback");
-            Assert.AreEqual(filter, resolved.FilterApplied, "filter");
-        }
-
         [Test]
         public void SingleEnemy_TakesTheFrontEnemy()
         {
@@ -327,6 +318,50 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             CollectionAssert.AreEqual(order, Hit(kit));
             Assert.AreEqual(RandomAfter(draws), next);
+        }
+
+        [Test]
+        public void AllEnemies_KeepsItsListBetweenHits()
+        {
+            var kit = Kit(TargetType.AllEnemies, new[] { 100, 1000, 1000 });
+            kit.Rules.Filter = Only(1);
+            kit.Rules.Hits = 2;
+
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { 1 }, Hit(kit));
+        }
+
+        [Test]
+        public void AllEnemies_KeepsItsListBeforeResolve()
+        {
+            var kit = Kit(TargetType.AllEnemies, new[] { 1000, 1000, 1000 });
+            kit.Rules.Filter = Only(1);
+            kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
+
+            kit.Step();
+
+            AssertResolved(kit.Resolved()[0], new[] { 1 }, new int[0], filter: true);
+        }
+
+        [TestCase(TargetType.SingleEnemy)]
+        [TestCase(TargetType.AllEnemies)]
+        [TestCase(TargetType.RandomEnemy)]
+        public void NextHit_LeavesOutUnitsKilledAfterResolve(TargetType type)
+        {
+            var kit = Kit(null, new[] { 1000, 1000 });
+            IReadOnlyList<BattleUnit> hit = null;
+            kit.On(TriggerType.BeforeAction, 0, () =>
+            {
+                var targets = kit.Battle.SelectTargets(kit.Unit(0), type);
+                kit.Kill(1);
+                kit.Kill(2);
+                hit = targets.NextHit();
+            });
+
+            kit.Step();
+
+            Assert.IsEmpty(hit);
         }
 
         [Test]

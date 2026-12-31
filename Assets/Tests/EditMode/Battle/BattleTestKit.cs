@@ -298,6 +298,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(before, kit.Snapshot());
         }
 
+        /// <summary>1차 대상과 최종 대상, 바뀐 이유.</summary>
+        public static void AssertResolved(TargetsResolvedPayload resolved, int[] requested, int[] final,
+            bool fallback = false, bool filter = false)
+        {
+            CollectionAssert.AreEqual(requested, resolved.RequestedIds);
+            CollectionAssert.AreEqual(final, resolved.ResolvedIds);
+            Assert.AreEqual(fallback, resolved.FallbackApplied, "fallback");
+            Assert.AreEqual(filter, resolved.FilterApplied, "filter");
+        }
+
         /// <summary>전투를 만들 수 없고 오류가 field 를 가리킨다.</summary>
         public static void AssertRejected(BattleSetup setup, string field)
         {
