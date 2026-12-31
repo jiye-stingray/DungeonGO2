@@ -20,11 +20,27 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return kit;
         }
 
+        private static string Snapshot(BattleTestKit kit)
+        {
+            var state = kit.Battle.State;
+            var units = state.Units.Select(unit => unit.CurrentHp + ":" + unit.IsAlive);
+            return string.Join(" ", units) + " queue=" + string.Join(",", state.TurnQueue) + " index=" + state.TurnIndex +
+                " round=" + state.Round + " phase=" + state.Phase + " events=" + state.Events.Count + " calls=" + kit.Log.Count;
+        }
+
+        /// <summary>예외를 던지고 전투는 그대로여야 한다.</summary>
+        private static void AssertRejected<T>(BattleTestKit kit, Action call) where T : Exception
+        {
+            var before = Snapshot(kit);
+            Assert.Throws<T>(() => call());
+            Assert.AreEqual(before, Snapshot(kit));
+        }
+
         [Test]
         public void NegativeDamage_Throws()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                AtFirstTurn(Valid(), kit => kit.Battle.ApplyDamage(kit.Unit(1), -1, kit.Unit(0))));
+            AtFirstTurn(Valid(), kit => AssertRejected<ArgumentOutOfRangeException>(kit,
+                () => kit.Battle.ApplyDamage(kit.Unit(1), -1, kit.Unit(0))));
         }
 
         [Test]
@@ -44,16 +60,23 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void StepInsideTrigger_Throws()
         {
-            Assert.Throws<InvalidOperationException>(() => AtFirstTurn(Valid(), kit => kit.Battle.Step()));
+            AtFirstTurn(Valid(), kit => AssertRejected<InvalidOperationException>(kit, () => kit.Battle.Step()));
         }
 
         [Test]
         public void StepInsideRule_Throws()
         {
             var kit = new BattleTestKit(Valid());
-            kit.Rules.AfterResolve = (battle, actor) => battle.Step();
+            var calls = 0;
+            kit.Rules.AfterResolve = (battle, actor) =>
+            {
+                calls++;
+                AssertRejected<InvalidOperationException>(kit, () => battle.Step());
+            };
 
-            Assert.Throws<InvalidOperationException>(() => kit.Step());
+            kit.Step();
+
+            Assert.AreEqual(1, calls);
         }
 
         [Test]
@@ -62,14 +85,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var kit = new BattleTestKit(Valid());
             kit.Step();
 
-            Assert.Throws<InvalidOperationException>(() => kit.Battle.Subscribe(TriggerType.TurnStart, (t, u, s) => { }));
+            AssertRejected<InvalidOperationException>(kit, () => kit.Battle.Subscribe(TriggerType.TurnStart, (t, u, s) => { }));
         }
 
         [Test]
         public void SubscribeInsideTrigger_Throws()
         {
-            Assert.Throws<InvalidOperationException>(() =>
-                AtFirstTurn(Valid(), kit => kit.Battle.Subscribe(TriggerType.TurnStart, (t, u, s) => { })));
+            AtFirstTurn(Valid(), kit => AssertRejected<InvalidOperationException>(kit,
+                () => kit.Battle.Subscribe(TriggerType.TurnStart, (t, u, s) => { })));
         }
 
         [Test]
@@ -140,17 +163,39 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.Throws<InvalidOperationException>(() => kit.Step());
             Assert.Throws<InvalidOperationException>(() => kit.Step());
+            CollectionAssert.AreEqual(
+                new[] { EventType.RoundStarted, EventType.Damaged, EventType.UnitDied }, kit.EventTypes());
         }
 
         [Test]
-        public void RandomOutsideStep_Throws()
+        public void SwallowedExceptionAfterLastKill_DoesNotWin()
         {
-            var kit = new BattleTestKit(Setup(Player(), Enemy(0)), 5);
+            var kit = new BattleTestKit(Setup(Player(atk: 100), Enemy(0, hp: 10)));
+            kit.On(TriggerType.UnitDied, 0, () => throw new NotSupportedException());
+            kit.On(TriggerType.AfterAction, 0, () =>
+            {
+                try { kit.Kill(0); }
+                catch (NotSupportedException) { }
+            });
 
-            Assert.Throws<InvalidOperationException>(() =>
-                kit.Rules.ResolveAction(kit.Battle, kit.Unit(0), ActionType.BasicAttack, new[] { kit.Unit(1) }));
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
 
-            AtFirstTurn(Valid(), other => Assert.AreEqual(new BattleRandom(1).Next(), other.Battle.Random.Next()));
+            Assert.AreEqual(Result.None, kit.Battle.State.Result);
+            Assert.AreEqual(EventType.UnitDied, kit.Battle.State.Events.Last().Type);
+            Assert.IsFalse(kit.Log.Contains("BattleEnd"));
+        }
+
+        [Test]
+        public void RollOutsideStep_ThrowsAndDoesNotAdvanceRandom()
+        {
+            var kit = new BattleTestKit(Valid());
+            Assert.Throws<InvalidOperationException>(() => kit.Battle.Roll(0, 1000000));
+            var first = -1;
+            kit.On(TriggerType.TurnStart, 0, () => first = kit.Battle.Roll(0, 1000000));
+
+            kit.Step();
+
+            Assert.AreEqual(new BattleRandom(1).Range(0, 1000000), first);
         }
 
         [Test]
@@ -179,7 +224,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Assert.AreEqual(0, kit.Unit(1).CurrentHp);
                 CollectionAssert.AreEqual(events, kit.EventTypes());
                 CollectionAssert.AreEqual(Sequence(log, "Resolve 0"), kit.Log);
-                Assert.AreEqual(new BattleRandom(1).Next(), kit.Battle.Random.Next());
+                Assert.AreEqual(new BattleRandom(1).Range(0, 1000000), kit.Battle.Roll(0, 1000000));
             });
         }
 
@@ -198,7 +243,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
                 CollectionAssert.AreEqual(events, kit.EventTypes());
                 CollectionAssert.AreEqual(Sequence(log, "Resolve 0"), kit.Log);
-                Assert.AreEqual(new BattleRandom(1).Next(), kit.Battle.Random.Next());
+                Assert.AreEqual(new BattleRandom(1).Range(0, 1000000), kit.Battle.Roll(0, 1000000));
             });
         }
 

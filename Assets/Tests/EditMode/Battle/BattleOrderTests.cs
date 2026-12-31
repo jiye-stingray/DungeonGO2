@@ -26,6 +26,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void Queue_PutsPlayerFirstEvenWithLargerSlot()
+        {
+            var player = Player(spd: 10);
+            player.SlotIndex = 3;
+            var kit = new BattleTestKit(Setup(player, Enemy(0, spd: 10), Enemy(1, spd: 10)));
+
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, kit.Battle.State.TurnQueue);
+        }
+
+        [Test]
         public void SpdChange_AppliesFromNextRound()
         {
             var kit = new BattleTestKit(Setup(Player(spd: 10), Enemy(0, spd: 8), Enemy(1, spd: 8)));

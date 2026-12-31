@@ -52,13 +52,10 @@ namespace DungeonGO2.Battle
 
         public BattleState State { get; }
 
-        /// <summary>트리거와 규칙 안에서만 쓴다. 밖에서 뽑으면 같은 입력의 결과가 달라진다.</summary>
-        public BattleRandom Random =>
-            _inStep ? _random : throw new InvalidOperationException("Random is allowed only from a trigger or a rule");
-
         private BattleUnit Player => State.UnitList[0];
 
-        private bool IsOver => State.Result != Result.None;
+        /// <summary>결과가 정해졌거나 예외로 멈췄다. 어느 쪽이든 더 나아가지 않는다.</summary>
+        private bool IsOver => _broken || State.Result != Result.None;
 
         /// <summary>첫 Step 전에만 등록한다. 콜백은 시점, 유닛, 원인 유닛을 받는다.</summary>
         public void Subscribe(TriggerType trigger, Action<TriggerType, BattleUnit, BattleUnit> callback)
@@ -127,6 +124,14 @@ namespace DungeonGO2.Battle
 
             State.Speed = speed;
             return true;
+        }
+
+        /// <summary>min 이상 max 이하의 난수. 트리거와 규칙 안에서만 뽑는다. 밖에서 뽑으면 같은 입력의 결과가 달라진다.</summary>
+        public int Roll(int min, int max)
+        {
+            if (!_inStep) throw new InvalidOperationException("Roll is allowed only from a trigger or a rule");
+            ThrowIfBroken();
+            return _random.Range(min, max);
         }
 
         /// <summary>HP 를 바꾸는 단 하나의 창구. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
@@ -314,7 +319,7 @@ namespace DungeonGO2.Battle
 
             foreach (var callback in list)
             {
-                if (IsOver && trigger != TriggerType.BattleEnd) break;
+                if (_broken || (IsOver && trigger != TriggerType.BattleEnd)) break;
                 try
                 {
                     callback(trigger, unit, source);
