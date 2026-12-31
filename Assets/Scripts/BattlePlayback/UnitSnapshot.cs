@@ -50,7 +50,8 @@ namespace DungeonGO2.Battle.Playback
                 case CueKind.Death: return With(Hp, Shield, false);
                 case CueKind.HpSet: return With(cue.MaxHpAfter, cue.HpAfter, Shield, IsAlive);
                 case CueKind.Heal: return With(cue.HpAfter, Shield, IsAlive);
-                case CueKind.ShieldGain: return With(Hp, cue.ShieldAfter, IsAlive);
+                case CueKind.ShieldGain:
+                case CueKind.ShieldLoss: return With(Hp, cue.ShieldAfter, IsAlive);
                 default: return this;
             }
         }

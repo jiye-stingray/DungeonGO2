@@ -28,7 +28,8 @@ namespace DungeonGO2.Battle.Playback
                 case CueKind.Lunge: return LungeMs;
                 case CueKind.Hit: return HitMs;
                 case CueKind.Miss: return MissMs;
-                case CueKind.ShieldBreak: return ShieldBreakMs;
+                case CueKind.ShieldBreak:
+                case CueKind.ShieldLoss: return ShieldBreakMs;
                 case CueKind.Death: return DeathMs;
                 case CueKind.HpSet: return HpSetMs;
                 case CueKind.Heal: return HealMs;

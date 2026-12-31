@@ -20,7 +20,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             { "stat", StatBattle },
             { "damage", DamageBattle },
             { "target", TargetBattle },
-            { "skill", SkillBattle }
+            { "skill", SkillBattle },
+            { "status", StatusBattle }
         };
 
         private static IEnumerable<string> Names => Battles.Keys;
@@ -147,10 +148,66 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             AssertEachUnitInEventOrder(script);
         }
 
+        /// <summary>
+        /// 피격 묶음 하나는 한 발동의 한 효과, 한 히트다. 같은 히트의 피격이 이어지면 한 묶음이고, 다른 발동이 끼면 거기서 나뉜다.
+        /// </summary>
+        [TestCaseSource(nameof(Names))]
+        public void HitGroups_AreOneHitOfOneActivation(string name)
+        {
+            var (script, state) = RecordWithState(name);
+            var bySeq = state.Events.ToDictionary(e => e.Seq);
+            var hitKinds = new[] { CueKind.Hit, CueKind.Miss };
+            string At(PlaybackCue cue) => bySeq[cue.Seq].Origin is EventOrigin origin ? origin.ActivationId + "/" + origin.Effect + "/" + origin.Hit : "none " + cue.Seq;
+
+            var groups = script.Groups.Select(group => group.Cues.Where(cue => hitKinds.Contains(cue.Kind)).Select(At).ToArray()).Where(hits => hits.Length > 0).ToArray();
+            foreach (var hits in groups) Assert.AreEqual(1, hits.Distinct().Count(), string.Join(", ", hits));
+
+            var hitEvents = state.Events.Where(e => e.Type == EventType.Damaged || e.Type == EventType.Miss || e.Type == EventType.StatusTicked)
+                .Select(e => e.Origin is EventOrigin origin ? origin.ActivationId + "/" + origin.Effect + "/" + origin.Hit : "none " + e.Seq).ToArray();
+            var runs = hitEvents.Where((at, i) => i == 0 || at != hitEvents[i - 1]).Count();
+            Assert.AreEqual(runs, groups.Length, "이어진 같은 히트마다 묶음 하나");
+        }
+
+        /// <summary>지속 피해는 상태의 발동이라 그 틱 하나가 혼자인 피격 묶음이다.</summary>
+        [Test]
+        public void StatusTick_IsAHitOfItsOwn()
+        {
+            var (script, state) = RecordWithState("status");
+            var ticks = state.Events.Where(e => e.Type == EventType.StatusTicked).ToArray();
+            Assert.IsNotEmpty(ticks, "상태 판에는 지속 피해가 있다");
+
+            foreach (var tick in ticks)
+            {
+                var group = script.Groups.Single(g => g.Cues.Any(cue => cue.Seq == tick.Seq && cue.Kind == CueKind.Hit));
+                Assert.AreEqual(new[] { tick.TargetId }, group.Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId).ToArray());
+                Assert.AreEqual(((StatusTickedPayload)tick.Payload).Damage.TargetHpAfter, group.Cues.Single(cue => cue.Seq == tick.Seq).HpAfter);
+            }
+
+            CollectionAssert.IsEmpty(script.Skipped, "07 의 이벤트도 아는 것이다");
+        }
+
+        /// <summary>시한 쉴드가 끝나 줄어든 쉴드는 얻음이 아니라 잃음이고, 남은 쉴드가 이벤트의 값이다.</summary>
+        [Test]
+        public void TimedShieldEnd_IsAShieldLoss()
+        {
+            var guard = Active(1, TargetType.Self, "guard", new ShieldEffect(maxHpPercent: 10, durationTurns: 1));
+            var setup = Setup(Player(1000, 100, 10, new EnergySetup(3, 3, 0, 0), guard), Enemy(0, hp: 5000));
+            var battle = new BattleSimulation(setup, new TemporaryBattleRules());
+            var start = battle.State.Units.Select(UnitSnapshot.Of).ToArray();
+            while (battle.Step() != StepResult.Ended) { }
+            var script = PlaybackScript.Build(start, battle.State, setup.Config.SpeedOptions);
+
+            var ended = battle.State.Events.First(e => e.Type == EventType.ShieldChanged && ((ShieldChangedPayload)e.Payload).Applied < 0);
+            var loss = script.Groups.SelectMany(group => group.Cues).Single(cue => cue.Seq == ended.Seq);
+            Assert.AreEqual(CueKind.ShieldLoss, loss.Kind);
+            Assert.AreEqual(((ShieldChangedPayload)ended.Payload).Shield, loss.ShieldAfter);
+            Assert.Less(loss.Applied, 0);
+        }
+
         /// <summary>재생이 한 유닛의 값을 바꾸는 동작은 이벤트 순서와 같다. 묶음 사이에서도, 미뤄 둔 동작이 있어도 그렇다.</summary>
         private static void AssertEachUnitInEventOrder(PlaybackScript script)
         {
-            var changesValues = new[] { CueKind.Hit, CueKind.ShieldBreak, CueKind.Death, CueKind.HpSet, CueKind.Heal, CueKind.ShieldGain };
+            var changesValues = new[] { CueKind.Hit, CueKind.ShieldBreak, CueKind.Death, CueKind.HpSet, CueKind.Heal, CueKind.ShieldGain, CueKind.ShieldLoss };
             foreach (var unit in script.Groups.SelectMany(group => group.Cues).Where(cue => cue.UnitId.HasValue && changesValues.Contains(cue.Kind)).GroupBy(cue => cue.UnitId.Value))
             {
                 CollectionAssert.IsOrdered(unit.Select(cue => cue.Seq).ToArray(), "유닛 " + unit.Key + " 의 동작 순서");
@@ -512,51 +569,6 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
-        public void OwnPassiveDuringRandomHits_DoesNotJoinThem()
-        {
-            var flurry = Active(1, TargetType.RandomEnemy, "flurry", new DamageEffect(10, hits: 3));
-            // 두 번째와 세 번째 히트가 슬롯 순서로 서로 다른 적을 맞히는 첫 시드.
-            BattleSetup setup = null;
-            BattleSimulation battle = null;
-            UnitSnapshot[] start = null;
-            BattleEvent[] turn = null;
-            BattleEvent[] hits = null;
-            for (var seed = 1; seed < 100; seed++)
-            {
-                setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: flurry), Enemy(0), Enemy(1), Enemy(2));
-                setup.Seed = seed;
-                battle = new BattleSimulation(setup, new TemporaryBattleRules());
-                start = battle.State.Units.Select(UnitSnapshot.Of).ToArray();
-                while (battle.Step() != StepResult.Ended) { }
-                turn = battle.State.Events.SkipWhile(e => e.Type != EventType.ActionChosen).TakeWhile(e => e.Type != EventType.TurnStarted).ToArray();
-                hits = turn.Where(e => e.Type == EventType.Damaged).ToArray();
-                if (hits.Length == 3 && start[hits[2].TargetId.Value].SlotIndex > start[hits[1].TargetId.Value].SlotIndex) break;
-            }
-
-            var damage = RecordWithState("damage").State.Events;
-            var passive = damage.First(e => e.Type == EventType.PassiveTriggered).Payload;
-            var single = damage.First(e => e.Type == EventType.TargetsResolved && e.ActorId == 0
-                && ((TargetsResolvedPayload)e.Payload).TargetType == TargetType.SingleEnemy).Payload;
-            var later = hits.Skip(1).ToArray();
-            Assert.IsTrue(start[later[1].TargetId.Value].SlotIndex > start[later[0].TargetId.Value].SlotIndex, "슬롯 순서로 이어지는 두 히트가 있다");
-            var events = turn.TakeWhile(e => e != hits[0]).Concat(new[]
-            {
-                hits[0],
-                NewEvent(9001, EventType.PassiveTriggered, 0, null, passive),
-                NewEvent(9002, EventType.TargetsResolved, 0, null, single),
-                later[0],
-                later[1],
-                battle.State.Events.Last()
-            });
-
-            var script = PlaybackScript.Build(start, events, start, Result.Win, setup.Config.SpeedOptions, 1);
-            var playerHits = script.Groups.Where(group => group.Cues.Any(cue => cue.Kind == CueKind.Hit)).ToArray();
-
-            Assert.IsTrue(playerHits.All(group => group.Cues.Count == 1), "자기 패시브가 끼어도 무작위 연타는 차례로 맞는다");
-            Assert.AreEqual(1, script.Groups.Count(group => group.Cues[0].Kind == CueKind.Lunge), "피해 없는 패시브는 돌진하지 않는다");
-        }
-
-        [Test]
         public void ActionTargetPassiveOnAttack_LeavesTheRandomHitsOneByOne()
         {
             var flurry = Active(1, TargetType.RandomEnemy, "flurry", new DamageEffect(10, hits: 6));
@@ -720,31 +732,6 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
-        public void TwoEnemiesAimingDuringAnAttack_EachLungeWhenTheyStrike()
-        {
-            var (script, state) = RecordWithState("damage");
-            var byPlayer = state.Events.First(e => e.Type == EventType.Damaged && e.ActorId == 0);
-            var byEnemy = state.Events.First(e => e.Type == EventType.Damaged && e.ActorId != 0);
-            var aim = state.Events.First(e => e.Type == EventType.TargetsResolved && e.ActorId == byEnemy.ActorId
-                && ((TargetsResolvedPayload)e.Payload).ResolvedIds.SequenceEqual(new[] { 0 })).Payload;
-            var events = new[]
-            {
-                byPlayer,
-                NewEvent(9001, EventType.TargetsResolved, 1, null, aim),
-                NewEvent(9002, EventType.TargetsResolved, 2, null, aim),
-                NewEvent(9003, EventType.Damaged, 1, 0, byEnemy.Payload),
-                NewEvent(9004, EventType.Damaged, 2, 0, byEnemy.Payload),
-                state.Events.Last()
-            };
-
-            var mixed = PlaybackScript.Build(script.Start, events, script.Final, script.Result, script.SpeedOptions, script.Speed);
-            var kinds = mixed.Groups.Select(group => group.Cues[0].Kind + ":" + group.Cues[0].UnitId).ToArray();
-
-            CollectionAssert.AreEqual(new[] { "Hit:" + byPlayer.TargetId, "Lunge:1", "Hit:0", "Lunge:2", "Hit:0", "BattleEnd:" }, kinds,
-                "공격 도중 대상을 잡은 적들은 각자 때릴 때 돌진한다");
-        }
-
-        [Test]
         public void Lists_CannotBeChangedFromOutside()
         {
             var script = Record("damage");
@@ -769,7 +756,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         private static BattleEvent NewEvent(int seq, EventType type, int? actorId, int? targetId, object payload)
         {
             var ctor = typeof(BattleEvent).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
-            return (BattleEvent)ctor.Invoke(new object[] { seq, type, actorId, targetId, null, payload });
+            return (BattleEvent)ctor.Invoke(new object[] { seq, type, actorId, targetId, null, payload, null });
         }
 
         [TestCaseSource(nameof(Names))]

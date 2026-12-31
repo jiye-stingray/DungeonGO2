@@ -124,6 +124,7 @@ namespace DungeonGO2.Battle.View
                     spawned.Add(FloatingSprites.Word(_stage, "Miss", new[] { art.miss }, head, numbers));
                     break;
                 case CueKind.ShieldBreak:
+                case CueKind.ShieldLoss:
                     spawned.Add(FloatingSprites.Effect(_stage, "Shield Break", art.shieldBreakEffect, middle, effects));
                     break;
                 case CueKind.Heal:

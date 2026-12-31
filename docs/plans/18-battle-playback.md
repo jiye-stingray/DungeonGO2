@@ -39,20 +39,21 @@ flowchart LR
 |---|---|---|
 | `RoundStarted` | `RoundStart` (잠깐 멈춤) | 혼자 |
 | `TurnStarted` | `TurnStart` (그 유닛이 2px 뛴다) | 혼자 |
-| `TargetsResolved` | 상대 진영이 대상에 있으면 `Lunge`. 자기·아군에게 거는 것은 돌진하지 않는다 | 혼자. 그 유닛의 다음 피격 바로 앞에 낸다(앞의 피격은 닫힌다). 피격이 따르지 않는 고름(피해 없는 효과)은 돌진하지 않는다. 피격 앞에 고름이 여럿이면 그 피격의 스킬이 고른 것 중 마지막을 쓰고, 그 스킬이 이번 행동에서 처음 때리면 마지막 고름을 쓴다. 고름의 스킬은 그 유닛이 마지막으로 고른 행동, 발동한 패시브, 때린 스킬이다 |
-| `ShieldBroken` + `Damaged` | `ShieldBreak` + `Hit`. 각 동작은 자기 이벤트의 번호를 지닌다 | 같은 유닛이 같은 스킬로 슬롯 순서대로 잇달아 맞히는 피격은 한 묶음(전체 공격은 함께 맞는다). 때린 유닛이나 스킬이 바뀌거나(반격, 지속 피해, 패시브), 같은 적이나 앞 슬롯을 맞히거나(여러 번 때리기, 스킬의 다음 효과), 그 스킬이 쓰는 고름(`TargetsResolved`)이 히트마다 다시 고르는 무작위·최저 HP 이면 다음 묶음 |
+| `TargetsResolved` | 상대 진영이 대상에 있으면 `Lunge`. 자기·아군에게 거는 것은 돌진하지 않는다 | 혼자. 그 고름을 쓰는 첫 피격 바로 앞에 낸다(앞의 피격은 닫힌다). 피격의 고름은 같은 발동에서 그 효과가 따로 고른 것이고, 없으면 그 발동의 스킬 전체 대상이다(`Origin` 의 효과 번호가 없는 고름). 한 고름에는 한 번만 돌진하고, 피격이 따르지 않는 고름은 돌진하지 않는다 |
+| `ShieldBroken` + `Damaged` | `ShieldBreak` + `Hit`. 각 동작은 자기 이벤트의 번호를 지닌다 | 이벤트의 `Origin` 이 같은 발동, 같은 효과, 같은 히트이고 이어진 피격은 한 묶음(전체 공격의 한 히트는 함께 맞는다). 히트·효과·발동이 바뀌면 다음 묶음이다. 히트마다 다시 고르는 무작위·최저 HP 도 히트 번호로 나뉜다. 발동 도중 다른 발동(반격, 맞은 적의 패시브)의 피격이 끼면 거기서 나뉜다 |
 | `Miss` | `Miss` | 피격과 같다 |
+| `StatusTicked` | `Hit` (지속 피해의 값) | 상태 하나의 틱이 혼자인 피격 묶음이다. 쉴드를 깨면 `ShieldBreak` 와 함께 |
 | `UnitDied` | `Death` | 바로 앞 피격 묶음 다음의 묶음 |
-| `StatChanged` 중 HP 나 최대 HP 가 바뀐 것 | `HpSet` (보이는 동작 없음. 바뀐 HP 와 최대 HP 를 지닌다) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
-| `Healed` | `Heal` (실제로 회복한 양을 초록 숫자로) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
-| `ShieldChanged` | `ShieldGain` (쉴드 깨짐 조각이 거꾸로 모이는 이펙트와 얻은 양의 청록 숫자) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 공격의 피격과 사망 뒤로 미룬다 |
+| `StatChanged` 중 HP 나 최대 HP 가 바뀐 것 | `HpSet` (보이는 동작 없음. 바뀐 HP 와 최대 HP 를 지닌다) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 히트의 피격과 사망 뒤로 미룬다 |
+| `Healed` | `Heal` (실제로 회복한 양을 초록 숫자로) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 히트의 피격과 사망 뒤로 미룬다 |
+| `ShieldChanged` | 얻었으면 `ShieldGain` (쉴드 깨짐 조각이 거꾸로 모이는 이펙트와 얻은 양의 청록 숫자). 시한 쉴드가 끝나 줄었으면 `ShieldLoss` (쉴드 깨짐 이펙트, 숫자 없음, 시간은 쉴드 깨짐과 같다) | 혼자. 피격을 모으는 중에 나오면(맞은 적의 패시브) 그 히트의 피격과 사망 뒤로 미룬다 |
 | `BattleEnded` | `BattleEnd` | 혼자 |
-| `ActionChosen`, `EnergyChanged`, `FocusChanged`, `PassiveTriggered`, HP 와 최대 HP 가 그대로인 `StatChanged` | 없음. 에너지와 포커스는 HUD 의 일이고, 패시브는 그 효과의 이벤트가 보인다 | |
+| `ActionChosen`, `EnergyChanged`, `FocusChanged`, `PassiveTriggered`, `StatusApplied`, `StatusExpired`, `StatusRemoved`, `ActionSkipped`, HP 와 최대 HP 가 그대로인 `StatChanged` | 없음. 에너지, 포커스, 상태 아이콘, 행동을 거른 표시는 HUD 의 일이고, 발동과 상태는 그것이 바꾼 HP·쉴드의 이벤트가 보인다 | |
 | 그 밖의 모든 이벤트 | 건너뛰고 `PlaybackScript.Skipped` 에 번호와 이름을 남긴다. 화면은 경고 로그를 한 번 쓴다 | |
 
 묶음의 길이는 안에서 가장 긴 동작의 시간이다. 돌진만 예외로, 상대에 닿는 때(`lungeImpactMs`)에 다음 묶음(피격)이 시작하고 돌진은 돌아오는 동안 이어진다. 시간은 `BattlePlaybackSettings` 에셋 하나에 1배속 밀리초로 두고, 재생을 시작할 때 한 번 읽어 그 판 동안 쓴다.
 
-재생이 끝나거나 건너뛰면 모델을 전투가 끝난 값(`PlaybackScript.Final`)으로 맞춘다. 07 이 더할 이벤트처럼 재생이 아직 모르는 이벤트가 HP 를 바꿔도 마지막 HP 와 생존은 전투 결과와 같다.
+재생이 끝나거나 건너뛰면 모델을 전투가 끝난 값(`PlaybackScript.Final`)으로 맞춘다. 재생이 아직 모르는 이벤트가 HP 를 바꿔도 마지막 HP 와 생존은 전투 결과와 같다.
 
 ## 정한 것 (AI 결정, 지예 님 확인 전)
 
@@ -77,7 +78,7 @@ flowchart LR
 | P17 | `PassiveTriggered` 는 보이는 동작이 없다 | 발동의 결과(피해, 회복, 쉴드)가 각자 보인다. 발동 표시(스킬 이름 등)는 HUD·이펙트 시안과 함께 정한다 |
 | P18 | 판 JSON 읽기는 `DungeonGO2.Battle.Data` 어셈블리의 `BattleDataReader` 하나다. 파일 경로가 아니라 내용(바이트)을 받는다. 테스트의 `BattleDataFile` 은 파일을 찾아 넘기는 창구로 남는다 | 테스트는 파일, 데모는 TextAsset 에서 같은 읽기를 쓴다. 06 의 테스트 파일 세 곳을 고치지 않아 07 과 겹치는 곳이 적다 |
 | P19 | 데모는 `damage-battle.json` 을 시드 918273 자동전투로 재생한다. 스페이스는 배속, S 는 건너뛰기, R 은 다시 보기 | 치명타·빗나감·쉴드 생김과 깨짐·사망이 한 판에 다 나온다. 키는 Input System 이고 버튼(HUD)은 만들지 않는다 |
-| P20 | 피격 묶음은 때린 유닛, 스킬 번호, 슬롯 순서, 마지막으로 고른 상대의 종류로 나눈다. 묶음은 이벤트만 보고 나눈다. 로그에 효과 경계가 없어, 한 스킬의 효과들이 상대를 고르는 방식을 서로 다르게 쓰면(효과에 상대를 고르는 `targetType` 을 스킬과 다르게 적으면) 묶음이 실제 효과와 다를 수 있다. 예: 무작위·최저 HP 로 고른 효과 뒤의 전체 효과가 하나씩 보이거나, 한 적을 고른 효과 뒤의 무작위 연타가 슬롯 순서로 이어지면 함께 보이거나, 한 적을 쓰러뜨린 피해 바로 뒤의 전체 효과가 그 피해와 함께 보인다. 자기·아군을 고르는 효과는 섞여도 된다. 또 상대 고름에는 어느 스킬의 것인지 적혀 있지 않아, 행동 도중 같은 유닛의 패시브가 발동하면 그 뒤의 고름을 패시브의 것으로 본다. 그 고름이 실은 행동이 다시 고른 것이면 그 돌진이 빠지고 연타의 다시 고름을 놓칠 수 있다. 이 경우는 이슈 #28 에서 규칙 쪽 로그로 푼다 | 규칙 어셈블리를 바꾸지 않는다(AC-9, 07 과 겹침). 지금 판 데이터에는 이런 스킬이 없다 |
+| P20 | 피격 묶음과 돌진은 규칙이 이벤트에 싣는 `Origin`(발동 번호, 효과 번호, 히트 번호, 이슈 #28)으로 정한다. 대상 종류, 고른 대상, 슬롯 순서로 짐작하지 않는다 | 짐작은 새 스킬 조합마다 틀렸다. 규칙이 아는 사실을 로그에 남기면 재생은 읽기만 한다 |
 | P21 | 피해 숫자와 MISS 는 글자로 본다. "글자" 절(픽셀 글꼴, 정수배, 외곽선)을 따르고 칸은 글자 크기(숫자 5×7, 큰 숫자 7×9, MISS 20×7)로 둔다. "팩에 없는 것을 만들 때" 의 16 배수 캔버스는 타일·물체 그림의 규칙으로 본다 | 글자를 16 칸에 넣으면 빈 칸이 생기고 띄울 때 위치 계산만 늘어난다. style.md 에 글자 칸 규칙을 더하자고 보고서에 적는다 |
 
 ## 데모 씬과 JSON
@@ -96,13 +97,14 @@ HUD(HP·에너지 게이지, 라운드, 버튼, 스킬 슬롯), 화면 배치, �
 
 | # | 조건 | 확인 |
 |---|---|---|
-| AC-1 | 이벤트가 표의 순서와 묶음대로 동작이 된다. 유니티 화면 없이 확인한다. 로그에 효과 경계가 없어 P20 의 경우(효과마다 상대를 고르는 방식이 다른 스킬, 행동 도중 같은 유닛의 패시브 발동)는 예외로 둔다(이슈 #28) | `BattlePlaybackScriptTests` (유니티 EditMode, 저장소 밖 dotnet 에서도 같은 소스) |
+| AC-1 | 이벤트가 표의 순서와 묶음대로 동작이 된다. 유니티 화면 없이 확인한다 | `BattlePlaybackScriptTests` (유니티 EditMode, 저장소 밖 dotnet 에서도 같은 소스) |
 | AC-2 | 모르는 이벤트가 와도 멈추지 않고 건너뛰어 기록하며, 묶음이 달라지지 않는다. 그 이벤트가 HP 를 바꿔도 끝 값이 전투 결과다 | `UnknownEvent_*` |
-| AC-3 | 동작만 차례로 넣어도 여섯 판 모두 전투 결과의 HP·쉴드·생존이 된다 | `Cues_AloneReachTheBattleResult` |
+| AC-3 | 동작만 차례로 넣어도 일곱 판 모두 전투 결과의 HP·쉴드·생존이 된다 | `Cues_AloneReachTheBattleResult` |
 | AC-4 | 어느 때 건너뛰어도 모델과 화면(보임)이 전투 결과다. 끝 알림은 한 번 | `Skip_*` |
 | AC-5 | 배속은 전투 설정의 목록(1·2·3)만 받고 시간에 곱한다. 0 이하가 든 목록은 거절한다 | `Speed_IsOneOfTheOptionsAndScalesTime`, `BadInput_IsRejected` |
 | AC-6 | 대기·달리기 애니메이션, 돌진, 피격 번쩍임, 사망 깜빡임, 숫자, 치명타 큰 숫자, MISS, 쉴드 깨짐이 화면에 나온다 | `BattlePlaybackViewTests` 와 캡처(공격, 치명타, 쉴드 깨짐, 빗나감, 사망, 끝), 짧은 영상 |
 | AC-7 | 모든 그림이 원본 픽셀 격자 위에 있고 회전·비정수 배율이 없다. 캡처의 색이 모두 팩의 66색 안이고 반투명이 없다. 원본과 나란히 놓은 비교 그림이 한 팩처럼 보인다 | `Everything_StaysOnThePixelGrid`, 캡처 색 검사, 비교 그림, `ArtImportSettingsTests` |
 | AC-8 | 데모 씬이 판 JSON 하나를 읽어 자동전투로 끝까지 재생하고, 끝난 화면이 전투 결과와 같다 | `BattlePlaybackDemoTests`(PlayMode), `Demo_PlaysTheBattleJsonOfTheTests` |
 | AC-10 | 06 의 `Healed`·`ShieldChanged` 가 회복·쉴드 동작이 되고 값이 이벤트와 같다. `PassiveTriggered` 는 건너뛴 목록에 들지 않는다 | `HealsAndShields_CarryTheEventValues`, `Passives_ShowOnlyTheirEffects`, `Heal_ShowsAGreenNumber`, `ShieldGain_GathersTheShieldAndShowsTheAmount`, 캡처(쉴드 생김, 회복) |
+| AC-11 | 07 의 지속 피해가 피격이 되고 시한 쉴드가 끝나 준 쉴드는 `ShieldLoss` 가 되며 값이 이벤트와 같다. 상태 이벤트는 건너뛴 목록에 들지 않는다 | `StatusTick_IsAHitOfItsOwn`, `TimedShieldEnd_IsAShieldLoss`, `HitGroups_AreOneHitOfOneActivation` |
 | AC-9 | 전투 규칙 어셈블리를 바꾸지 않았다. 06 의 파일은 읽기를 옮기는 데 필요한 것(`BattleDataFile.cs`, `Tools/BattleTests` 프로젝트)만 고쳤다. 새 패키지·외부 에셋이 없다 | `git diff --stat origin/dev` |
