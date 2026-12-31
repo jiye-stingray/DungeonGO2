@@ -512,6 +512,19 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void PassiveThatMarksOneEnemy_ThenSweeps_HitsTogether()
+        {
+            var opening = Passive(SkillTrigger.OnBattleStart, TargetType.AllEnemies,
+                new StatModEffect(StatType.Atk, ModifierKind.Flat, -1),
+                new StatModEffect(StatType.Def, ModifierKind.Flat, -1, targetType: TargetType.SingleEnemy),
+                new DamageEffect(100));
+            var setup = Setup(Player(atk: 100, skills: opening), Enemy(0), Enemy(1), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, HitGroups(script).First(), "패시브가 처음 고른 전체 대상을 치는 효과는 함께 맞는다");
+        }
+
+        [Test]
         public void MultiHitAllEnemies_ShowsEachHitTogether()
         {
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies, hits: 2)), Enemy(0), Enemy(1), Enemy(2));
