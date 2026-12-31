@@ -38,7 +38,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "BattleStart", "RoundStart", "TurnStart 0", "CanAct 0", "FilterTargets 0",
+                    "BattleStart", "RoundStart", "TurnStart 0", "FilterTargets 0",
                     "BeforeAction 0", "AfterAction 0", "TurnEnd 0"
                 },
                 kit.Log);

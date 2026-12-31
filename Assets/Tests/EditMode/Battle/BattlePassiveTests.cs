@@ -94,7 +94,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void OnAttack_ComesBeforeTheHitAndReachesItsTarget()
         {
-            var weaken = new SkillDef("weaken", SkillTrigger.OnAttack, TargetType.ActionTarget, new[] { new StatModEffect(StatType.DmgTaken, ModifierKind.Flat, 50) });
+            var weaken = new SkillDef("weaken", SkillTrigger.OnAttack, TargetType.ActionTarget, new[] { new StatModEffect(new StatChange(StatType.DmgTaken, ModifierKind.Flat, 50)) });
             var kit = Waiting(Setup(Player(atk: 100, skills: weaken), Enemy(0), Enemy(1)));
             kit.Battle.SetFocus(2);
             kit.Battle.SubmitAction(ActionType.BasicAttack);
@@ -108,7 +108,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void OnAttack_ReachesEveryTargetOfTheAction()
         {
-            var weaken = new SkillDef("weaken", SkillTrigger.OnAttack, TargetType.ActionTarget, new[] { new StatModEffect(StatType.DmgTaken, ModifierKind.Flat, 5) });
+            var weaken = new SkillDef("weaken", SkillTrigger.OnAttack, TargetType.ActionTarget, new[] { new StatModEffect(new StatChange(StatType.DmgTaken, ModifierKind.Flat, 5)) });
             var kit = UseFirstSkill(Setup(Player(energy: new EnergySetup(3, 1, 0, 0), skills: new[] { Skill(1, TargetType.AllEnemies), weaken }), Enemy(0), Enemy(1)));
 
             Assert.AreEqual(2, kit.Lines(EventType.StatChanged).Length);
@@ -128,7 +128,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void ActionTarget_FollowsTheRetargetedAction()
         {
-            SkillDef Slow(SkillTrigger trigger) => new SkillDef(trigger.ToString(), trigger, TargetType.ActionTarget, new[] { new StatModEffect(StatType.Spd, ModifierKind.Flat, -1) });
+            SkillDef Slow(SkillTrigger trigger) => new SkillDef(trigger.ToString(), trigger, TargetType.ActionTarget, new[] { new StatModEffect(new StatChange(StatType.Spd, ModifierKind.Flat, -1)) });
             var kit = Auto(Player(skills: new[] { Slow(SkillTrigger.OnAttack), Slow(SkillTrigger.OnAfterAction) }), Enemy(0), Enemy(1));
             kit.On(TriggerType.BeforeAction, 0, () => kit.Kill(1));
             kit.Step();
@@ -301,7 +301,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var fired = Array.Empty<string>();
             var kit = Auto(Player(hp: 1000, spd: 1, skills: new[]
             {
-                On(SkillTrigger.OnHpBelow, "half", 50, 1, 100, new StatModEffect(StatType.Hp, ModifierKind.Percent, 100)), On(SkillTrigger.OnHpBelow, "third", 30)
+                On(SkillTrigger.OnHpBelow, "half", 50, 1, 100, new StatModEffect(new StatChange(StatType.Hp, ModifierKind.Percent, 100))), On(SkillTrigger.OnHpBelow, "third", 30)
             }), Enemy(0));
             kit.On(TriggerType.TurnStart, 1, () =>
             {
@@ -427,7 +427,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(StepResult.Ended, kit.Step());
             CollectionAssert.AreEqual(new[] { "0 sweep" }, kit.Fired());
             Assert.AreEqual(EventType.BattleEnded, kit.EventTypes().Last());
-            Assert.AreEqual(0, kit.Count("CanAct 0"));
+            Assert.IsEmpty(kit.PlayerChoices());
         }
 
         [Test]

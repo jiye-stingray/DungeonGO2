@@ -201,8 +201,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 auto.PlayerChoices().Select(choice => choice.SkillInstanceId).ToArray());
 
             Assert.AreEqual(Result.Win, auto.Battle.State.Result);
-            Assert.AreEqual(15, auto.Battle.State.Round);
-            Assert.AreEqual(157, auto.Unit(0).CurrentHp);
+            Assert.AreEqual(13, auto.Battle.State.Round);
+            Assert.AreEqual(303, auto.Unit(0).CurrentHp);
             Assert.AreEqual(0, manual.PlayerChoices(Chooser.AutoBattle));
             Assert.AreEqual(WithoutChooserAndRule(auto), WithoutChooserAndRule(manual));
         }
@@ -240,8 +240,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var kit = new BattleTestKit(Setup(
                 Player(hp: 100, atk: 50),
                 Enemy(0, hp: 100, atk: 10, spd: 8),
-                Enemy(1, hp: 50, atk: 10, spd: 5)));
-            kit.Rules.CanActOverride = unit => unit.UnitId != 2 || kit.Battle.State.Round != 1;
+                Enemy(1, hp: 50, atk: 10, spd: 5, skills: Passive(SkillTrigger.OnBattleStart, TargetType.Self, new ApplyStatusEffect(Stun)))));
 
             while (kit.Step() != StepResult.Ended) { }
 
@@ -249,10 +248,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "FocusChanged - -", "RoundStarted - -",
+                    "FocusChanged - -", "PassiveTriggered 2 -", "TargetsResolved 2 -", "StatusApplied 2 2", "RoundStarted - -",
                     "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1",
                     "TurnStarted 1 -", "ActionChosen 1 -", "TargetsResolved 1 -", "Damaged 1 0",
-                    "TurnStarted 2 -",
+                    "TurnStarted 2 -", "ActionSkipped 2 -", "StatusExpired 2 2",
                     "RoundStarted - -",
                     "TurnStarted 0 -", "ActionChosen 0 -", "TargetsResolved 0 -", "Damaged 0 1", "UnitDied 0 1", "FocusChanged - -",
                     "TurnStarted 2 -", "ActionChosen 2 -", "TargetsResolved 2 -", "Damaged 2 0",
@@ -267,7 +266,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         private static IEnumerable<TestCaseData> DataBattles()
         {
-            foreach (var name in new[] { "sample", "boss", "target", "stat", "damage", "skill" })
+            foreach (var name in new[] { "sample", "boss", "target", "stat", "damage", "skill", "status" })
             {
                 foreach (var seed in new[] { 918273, 1, 2, 3 }) yield return new TestCaseData(name + "-battle.json", seed);
             }
@@ -282,20 +281,67 @@ namespace DungeonGO2.Tests.EditMode.Battle
             AssertLogRebuildsHpAndShield(Play(setup));
         }
 
+        /// <summary>로그 글만 읽어도 매 순간 누구에게 무엇이 몇 스택, 몇 턴 붙어 있는지 안다.</summary>
+        [TestCaseSource(nameof(DataBattles))]
+        public void LogText_RebuildsStatusesAtEveryStep(string file, int seed)
+        {
+            var setup = BattleDataFile.Battle(file);
+            setup.Seed = seed;
+            var kit = new BattleTestKit(setup);
+            StepResult result;
+            do
+            {
+                result = kit.Step();
+                CollectionAssert.AreEqual(
+                    kit.Battle.State.Units.SelectMany(unit => unit.Statuses.Select(status => unit.UnitId + " " + status.InstanceId + ":" + status.Def.Id + " " + status.Stacks + " " + (status.RemainingTurns?.ToString() ?? "-"))),
+                    StatusesInLog(kit));
+            }
+            while (result != StepResult.Ended);
+        }
+
+        /// <summary>끝난 턴까지의 로그에서 되살린 상태. 남은 턴은 걸린 뒤에 시작한 그 유닛의 턴만큼 준다.</summary>
+        private static IEnumerable<string> StatusesInLog(BattleTestKit kit)
+        {
+            var statuses = new List<(string Id, string Target, string Stacks, string Turns, int At)>();
+            var turns = new List<(string Unit, int At)>();
+            var lines = kit.Lines();
+            for (var at = 0; at < lines.Length; at++)
+            {
+                var words = lines[at].Split(' ');
+                string Value(string key) => words.First(word => word.StartsWith(key + "=", StringComparison.Ordinal)).Substring(key.Length + 1);
+                if (words[0] == "TurnStarted") turns.Add((Value("actor"), at));
+                if (words[0] != "StatusApplied" && words[0] != "StatusExpired" && words[0] != "StatusRemoved") continue;
+
+                var index = statuses.FindIndex(status => status.Id == Value("status"));
+                if (words[0] != "StatusApplied") statuses.RemoveAt(index);
+                else
+                {
+                    Assert.AreEqual(index >= 0, words.Contains("refreshed=True"), lines[at]);
+                    var status = (Value("status"), Value("target"), Value("stacks"), Value("turns"), at);
+                    if (index < 0) statuses.Add(status);
+                    else statuses[index] = status;
+                }
+            }
+
+            return statuses.OrderBy(status => Whole(status.Target)).Select(status => status.Target + " " + status.Id + " " + status.Stacks + " " +
+                (status.Turns == "-" ? "-" : (Whole(status.Turns) - turns.Count(turn => turn.Unit == status.Target && turn.At > status.At)).ToString()));
+        }
+
         /// <summary>넘친 회복, 상한에 닿은 쉴드, 관통, 최대 HP 가 줄어 잘린 HP 까지 있는 판.</summary>
         [Test]
         public void LogText_RebuildsHpAndShield_ThroughEveryKindOfChange()
         {
             var player = Player(hp: 400, atk: 100, skills: new[]
             {
-                Passive("shrink", SkillTrigger.OnTurnStart, TargetType.Self, new StatModEffect(StatType.Hp, ModifierKind.Percent, -10, 3)),
+                Passive("shrink", SkillTrigger.OnTurnStart, TargetType.Self, new StatModEffect(new StatChange(StatType.Hp, ModifierKind.Percent, -10), 3)),
                 Passive("guard", SkillTrigger.OnTurnEnd, TargetType.Self, new ShieldEffect(maxHpPercent: 20)),
                 Passive("regen", SkillTrigger.OnTurnStart, TargetType.Self, new HealEffect(maxHpPercent: 30))
             });
             var kit = Play(Setup(player, Enemy(0, hp: 900, atk: 90, skills: Passive("pierce", SkillTrigger.OnTurnStart, TargetType.SingleEnemy, new DamageEffect(100, piercesShield: true)))));
 
             Assert.IsTrue(kit.Lines(EventType.Healed).Any(line => line.Contains("amount=108 applied=0 ")));
-            Assert.AreEqual(3, kit.Lines(EventType.StatChanged).Length);
+            // 셋까지 쌓이고 전투가 끝나며 하나로 떼인다.
+            Assert.AreEqual(4, kit.Lines(EventType.StatChanged).Length);
             Assert.IsNotEmpty(kit.Lines(EventType.ShieldBroken));
             AssertLogRebuildsHpAndShield(kit);
         }
@@ -323,7 +369,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 var target = words.FirstOrDefault(word => word.StartsWith("target=", StringComparison.Ordinal))?.Substring("target=".Length);
                 if (target == null) continue;
 
-                if (words[1] == "Damaged")
+                if (words[1] == "Damaged" || words[1] == "StatusTicked")
                 {
                     shield[target] -= Value("absorbed") ?? 0;
                     hp[target] = Math.Max(0, hp[target] - (Value("hpDamage") ?? Value("damage").Value));

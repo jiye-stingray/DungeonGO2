@@ -7,32 +7,32 @@ using DungeonGO2.Battle;
 /// <summary>스킬 정의 파일의 모양과 SkillDef 로 옮기는 방법. 잘못된 값은 스킬과 효과의 자리를 댄 ArgumentException 이다.</summary>
 internal static class SkillFiles
 {
-    public static Dictionary<string, SkillDef> Load(string path)
+    public static Dictionary<string, SkillDef> Load(string path, IReadOnlyDictionary<string, StatusDef> statuses)
     {
         var skills = new Dictionary<string, SkillDef>();
         foreach (var file in BattleFiles.Read<List<SkillFile>>(path))
         {
-            if (file == null) throw new ArgumentException("skills has a null value");
-            var skill = Named("skill " + file.Id, () => ToSkill(file));
+            if (file == null) throw new ArgumentException(path + ": skills has a null value");
+            var skill = BattleFiles.At("skill " + file.Id, () => ToSkill(file, statuses));
             if (!skills.TryAdd(skill.Id, skill)) throw new ArgumentException("skill " + skill.Id + " is defined twice");
         }
 
         return skills;
     }
 
-    private static SkillDef ToSkill(SkillFile skill)
+    private static SkillDef ToSkill(SkillFile skill, IReadOnlyDictionary<string, StatusDef> statuses)
     {
         if (skill.Effects == null) throw new ArgumentException("effects is null");
         if (skill.CooldownTurns != 0) throw new ArgumentException("cooldownTurns is not supported, it must be 0");
 
         var def = new SkillDef(skill.Id, BattleFiles.Named<SkillTrigger>("trigger", skill.Trigger), BattleFiles.Named<TargetType>("targetType", skill.TargetType),
-            skill.Effects.Select((effect, i) => Named("effects[" + i + "]", () => ToEffect(effect))).ToList(),
+            skill.Effects.Select((effect, i) => BattleFiles.At("effects[" + i + "]", () => ToEffect(effect, statuses))).ToList(),
             skill.Cost, skill.TriggerParam, skill.Chance, skill.MaxTriggersPerTurn, skill.Name, skill.VfxKey, ToLevels(skill.LevelTable));
         if (def.Kind != BattleFiles.Named<SkillKind>("kind", skill.Kind)) throw new ArgumentException("kind of " + def.Trigger + " must be " + def.Kind);
         return def;
     }
 
-    private static EffectDef ToEffect(EffectFile effect)
+    private static EffectDef ToEffect(EffectFile effect, IReadOnlyDictionary<string, StatusDef> statuses)
     {
         if (effect == null) throw new ArgumentException("the effect is null");
 
@@ -61,18 +61,18 @@ internal static class SkillFiles
                 def = new HealEffect(Take("coefPercent", effect.CoefPercent), Take("maxHpPercent", effect.MaxHpPercent), targetType);
                 break;
             case EffectType.Shield:
-                NoDuration(type, Take("durationTurns", effect.DurationTurns));
-                def = new ShieldEffect(Take("coefPercent", effect.CoefPercent), Take("maxHpPercent", effect.MaxHpPercent), targetType);
+                def = new ShieldEffect(Take("coefPercent", effect.CoefPercent), Take("maxHpPercent", effect.MaxHpPercent),
+                    Take("durationTurns", effect.DurationTurns), targetType);
                 break;
             case EffectType.ApplyStatus:
-                def = new ApplyStatusEffect(Take("statusId", effect.StatusId), Take("chance", effect.Chance), Take("stacks", effect.Stacks),
+                var statusId = Take("statusId", effect.StatusId) ?? throw new ArgumentException(type + " needs statusId");
+                if (!statuses.TryGetValue(statusId, out var status)) throw new ArgumentException("statusId is unknown: " + statusId);
+                def = new ApplyStatusEffect(status, Take("chance", effect.Chance), Take("stacks", effect.Stacks),
                     Take("durationTurns", effect.DurationTurns), targetType);
                 break;
             case EffectType.StatMod:
-                NoDuration(type, Take("durationTurns", effect.DurationTurns));
                 var modifier = Take("statModifier", effect.StatModifier) ?? throw new ArgumentException(type + " needs statModifier");
-                def = new StatModEffect(BattleFiles.Named<StatType>("modifier stat", modifier.Stat), BattleFiles.Named<ModifierKind>("modifier kind", modifier.Kind),
-                    modifier.Value, Take("maxStacks", effect.MaxStacks), targetType);
+                def = new StatModEffect(modifier.ToChange(), Take("maxStacks", effect.MaxStacks), Take("durationTurns", effect.DurationTurns), targetType);
                 break;
             case EffectType.EnergyMod:
                 def = new EnergyEffect(Need("energyAmount", effect.EnergyAmount), targetType);
@@ -85,28 +85,10 @@ internal static class SkillFiles
         return def;
     }
 
-    private static void NoDuration(EffectType type, int? durationTurns)
-    {
-        if (durationTurns != null) throw new ArgumentException("durationTurns of " + type + " is not supported yet, it must be null");
-    }
-
     private static Dictionary<int, SkillLevel> ToLevels(Dictionary<int, LevelFile> levels)
     {
         return levels?.ToDictionary(level => level.Key,
             level => level.Value == null ? null : new SkillLevel(level.Value.CoefPercent, level.Value.MaxHpPercent, level.Value.Chance));
-    }
-
-    /// <summary>안에서 난 오류의 앞에 자리를 붙인다.</summary>
-    private static T Named<T>(string place, Func<T> read)
-    {
-        try
-        {
-            return read();
-        }
-        catch (ArgumentException e)
-        {
-            throw new ArgumentException(place + ": " + e.Message);
-        }
     }
 
     private sealed class SkillFile
@@ -139,7 +121,7 @@ internal static class SkillFiles
         public string StatusId { get; set; }
         public int? Chance { get; set; }
         public int? Stacks { get; set; }
-        public ModifierFile StatModifier { get; set; }
+        public StatChangeFile StatModifier { get; set; }
         public int? MaxStacks { get; set; }
         public int? DurationTurns { get; set; }
         public int? EnergyAmount { get; set; }
@@ -159,13 +141,6 @@ internal static class SkillFiles
         public bool Unavoidable { get; set; }
         public StatNumber IgnoreDefensePercent { get; set; }
         public bool PiercesShield { get; set; }
-    }
-
-    private sealed class ModifierFile
-    {
-        public required string Stat { get; set; }
-        public required string Kind { get; set; }
-        public required StatNumber Value { get; set; }
     }
 
     private sealed class LevelFile

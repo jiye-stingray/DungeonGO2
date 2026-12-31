@@ -251,7 +251,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             // 시작 쉴드의 확률이 난수를 하나 쓴다.
             Assert.AreEqual(RollAfter(1, shield > 0 ? 1 : 0), example.NextRoll);
             Assert.AreEqual(layers == "", !BattleLogText.Write(example.Kit.Battle.State).Contains("layers=Target:80\n"));
-            Assert.AreEqual(1, example.Kit.Count("HitTaken 1 by 0"));
+            Assert.AreEqual(kind == DamageKind.Dot ? 0 : 1, example.Kit.Count("HitTaken 1 by 0"));
         }
 
         [TestCase(100, 60, 399, true)]

@@ -462,5 +462,102 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { target }, effect.ResolvedIds);
             Assert.AreEqual(rule, effect.Rule);
         }
+
+        /// <summary>대상을 하나씩 따로 고르는 스킬과, 행동 안팎의 모든 시점에서 때리는 패시브와 펫. 펫의 스킬이 0 번, 능동 스킬이 1 번이다.</summary>
+        private static BattleSetup StrikingEverywhere()
+        {
+            var strike = new DamageEffect(1, targetType: TargetType.SingleEnemy);
+            var player = Player(energy: new EnergySetup(3, 3, 0, 0), skills: new[]
+            {
+                Active(1, TargetType.SingleEnemy, "slash", new DamageEffect(1), new DamageEffect(1, 2, targetType: TargetType.SingleEnemy), new ApplyStatusEffect(Stun, targetType: TargetType.SingleEnemy)),
+                Passive("attack", SkillTrigger.OnAttack, TargetType.SingleEnemy, strike),
+                Passive("after", SkillTrigger.OnAfterAction, TargetType.SingleEnemy, strike),
+                Passive("end", SkillTrigger.OnTurnEnd, TargetType.SingleEnemy, strike)
+            });
+            var setup = Setup(player, Enemy(0), Enemy(1));
+            setup.Companions.Add(new CompanionSetup { PetId = "p", Skills = { Passive("pet", SkillTrigger.OnEveryNRounds, TargetType.SingleEnemy, new DamageEffect(1)) } });
+            return setup;
+        }
+
+        /// <summary>플레이어가 고른 대상을 순서대로.</summary>
+        private static string PlayerTargets(BattleTestKit kit)
+        {
+            return string.Join(" ", kit.Battle.State.Events.Where(e => e.Type == EventType.TargetsResolved && e.ActorId == 0).Select(e => ((TargetsResolvedPayload)e.Payload).ResolvedIds.Single()));
+        }
+
+        /// <summary>
+        /// 행동 하나는 그 행동을 고른 쪽의 기준을 끝까지 쓴다. 행동이 끝난 뒤의 턴 끝 패시브와 펫은 그때의 자동전투 여부를 본다.
+        /// </summary>
+        [TestCase(false, "2 2 2 2 2 2 2")]
+        [TestCase(true, "2 2 2 2 2 1 1")]
+        public void ManualAction_KeepsTheFocusWhenAutoBattleIsTurnedOn(bool turnOn, string targets)
+        {
+            var kit = Waiting(StrikingEverywhere());
+            kit.Battle.SetFocus(2);
+            kit.Battle.SubmitAction(ActionType.Skill, 1);
+            if (turnOn) kit.Battle.SetAutoBattle(true);
+            while (kit.Battle.State.Round == 1) kit.Step();
+
+            // 행동 전 패시브, 스킬, 대상을 따로 고르는 효과 둘, 행동 뒤 패시브, 턴 끝 패시브, 라운드 끝의 펫
+            Assert.AreEqual(targets, string.Join(" ", PlayerTargets(kit).Split(' ').Take(7)));
+        }
+
+        [Test]
+        public void AutoAction_KeepsTheFrontWhenAutoBattleIsTurnedOff()
+        {
+            var kit = Waiting(StrikingEverywhere(), k => k.On(TriggerType.BeforeAction, 0, () => k.Battle.SetAutoBattle(false)));
+            kit.Battle.SetFocus(2);
+            kit.Battle.SetAutoBattle(true);
+            kit.Step(4);
+
+            Assert.AreEqual("1 1 1 1 1 2 2", PlayerTargets(kit));
+        }
+
+        /// <summary>한 턴에 처음 낸 행동만 받고, 그 뒤에 자동전투를 켜도 그 행동을 한 번만 한다.</summary>
+        [Test]
+        public void OnlyTheFirstSubmission_IsUsed()
+        {
+            var kit = Waiting(StrikingEverywhere());
+            kit.Battle.SetFocus(2);
+            Assert.IsTrue(kit.Battle.SubmitAction(ActionType.Skill, 1));
+            Assert.IsFalse(kit.Battle.SubmitAction(ActionType.BasicAttack));
+            Assert.IsFalse(kit.Battle.SetFocus(1));
+            kit.Battle.SetAutoBattle(true);
+            kit.Step();
+
+            Assert.AreEqual(1, kit.PlayerChoices().Length);
+            Assert.AreEqual(Chooser.Manual, kit.PlayerChoices()[0].ChosenBy);
+            Assert.AreEqual("status=0:status_stun", kit.Lines(EventType.StatusApplied).Single().Split(' ')[3]);
+        }
+
+        /// <summary>행동 전 구독이 묻는 대상과, 행동이 부른 처치 패시브도 그 행동의 기준을 쓴다.</summary>
+        [Test]
+        public void SubscriberAndKillPassive_UseTheRuleOfTheAction()
+        {
+            var reap = Passive("reap", SkillTrigger.OnKill, TargetType.SingleEnemy, new DamageEffect(1));
+            var asked = 0;
+            var kit = Waiting(Setup(Player(energy: new EnergySetup(3, 3, 0, 0), skills: new[] { Skill(1, TargetType.LowestHpEnemy), reap }), Enemy(0), Enemy(1, hp: 1), Enemy(2)),
+                k => k.On(TriggerType.BeforeAction, 0, () => asked = k.Battle.SelectTargets(k.Unit(0), TargetType.SingleEnemy).NextHit()[0].UnitId));
+            kit.Battle.SetFocus(3);
+            kit.Battle.SubmitAction(ActionType.Skill, 0);
+            kit.Battle.SetAutoBattle(true);
+            kit.Step();
+
+            Assert.AreEqual(3, asked);
+            Assert.AreEqual("3 2 3", PlayerTargets(kit));
+        }
+
+        /// <summary>적의 행동 중에 발동한 플레이어의 패시브는 적의 기준이 아니라 포커스를 따른다.</summary>
+        [Test]
+        public void PassiveInAnEnemyAction_UsesTheFocus()
+        {
+            var answer = Passive("answer", SkillTrigger.OnHitTaken, TargetType.SingleEnemy, new DamageEffect(1));
+            var kit = Waiting(Setup(Player(skills: answer), Enemy(0), Enemy(1)));
+            kit.Battle.SetFocus(2);
+            kit.Battle.SubmitAction(ActionType.BasicAttack);
+            while (kit.Battle.State.Round == 1) kit.Step();
+
+            Assert.AreEqual("2 2 2", PlayerTargets(kit));
+        }
     }
 }

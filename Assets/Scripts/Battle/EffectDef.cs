@@ -81,63 +81,51 @@ namespace DungeonGO2.Battle
 
     public sealed class ShieldEffect : AmountEffect
     {
-        public ShieldEffect(StatNumber? coefPercent = null, StatNumber? maxHpPercent = null, TargetType? targetType = null)
-            : base(coefPercent, maxHpPercent, targetType) { }
-
-        public override EffectType Type => EffectType.Shield;
-    }
-
-    /// <summary>확률을 통과하면 IBattleRules.ApplyStatus 에 넘긴다.</summary>
-    public sealed class ApplyStatusEffect : EffectDef
-    {
-        public ApplyStatusEffect(string statusId, int? chance = null, int? stacks = null, int? durationTurns = null, TargetType? targetType = null)
-            : base(targetType)
+        public ShieldEffect(StatNumber? coefPercent = null, StatNumber? maxHpPercent = null, int? durationTurns = null, TargetType? targetType = null)
+            : base(coefPercent, maxHpPercent, targetType)
         {
-            StatusId = statusId;
-            Chance = chance ?? 100;
-            Stacks = stacks ?? 1;
-            SkillDef.CheckId("statusId", StatusId);
-            SkillDef.CheckChance(Chance);
-            if (Stacks < 1) throw new ArgumentException("stacks must be 1 or more");
-            if (durationTurns < 1) throw new ArgumentException("durationTurns must be 1 or more");
-
+            StatusDef.CheckDuration("durationTurns", durationTurns);
             DurationTurns = durationTurns;
         }
 
-        public override EffectType Type => EffectType.ApplyStatus;
-        public string StatusId { get; }
-        public int Chance { get; }
-        public int Stacks { get; }
-        /// <summary>null 이면 상태의 기본 지속을 쓴다.</summary>
+        public override EffectType Type => EffectType.Shield;
+        /// <summary>null 이면 전투가 끝날 때까지 남는다.</summary>
         public int? DurationTurns { get; }
     }
 
-    /// <summary>스탯 보정을 전투가 끝날 때까지 붙인다.</summary>
+    /// <summary>확률을 통과하면 상태를 붙인다.</summary>
+    public sealed class ApplyStatusEffect : EffectDef
+    {
+        public ApplyStatusEffect(StatusDef status, int? chance = null, int? stacks = null, int? durationTurns = null, TargetType? targetType = null)
+            : base(targetType)
+        {
+            if (status == null) throw new ArgumentException("status is null");
+            if (status.IsBuiltIn) throw new ArgumentException(status.Id + " is made only by its own effect");
+            Chance = chance ?? 100;
+            Grant = new StatusGrant(status, stacks ?? 1, durationTurns ?? status.DefaultDurationTurns);
+            SkillDef.CheckChance(Chance);
+            if (Grant.Stacks < 1 || Grant.Stacks > status.MaxStacks) throw new ArgumentException("stacks of " + status.Id + " must be between 1 and " + status.MaxStacks);
+            StatusDef.CheckDuration("durationTurns", durationTurns);
+        }
+
+        public override EffectType Type => EffectType.ApplyStatus;
+        public int Chance { get; }
+        /// <summary>지속을 적지 않으면 상태의 기본 지속이다. 그것도 없으면 전투가 끝날 때까지다.</summary>
+        public StatusGrant Grant { get; }
+    }
+
+    /// <summary>확률 없이 스탯 보정을 상태로 붙인다. maxStacks 는 같은 스킬의 이 효과가 한 유닛에 쌓을 수 있는 수다.</summary>
     public sealed class StatModEffect : EffectDef
     {
-        public StatModEffect(StatType stat, ModifierKind kind, StatNumber value, int? maxStacks = null, TargetType? targetType = null) : base(targetType)
+        public StatModEffect(StatChange change, int? maxStacks = null, int? durationTurns = null, TargetType? targetType = null) : base(targetType)
         {
-            Stat = stat;
-            Kind = kind;
-            Value = value;
-            MaxStacks = maxStacks ?? 1;
-            if (value.Tenths == 0) throw new ArgumentException("value of statModifier cannot be 0");
-            if (MaxStacks < 1) throw new ArgumentException("maxStacks must be 1 or more");
-            ModifierFrom(0);
+            var status = StatusDef.ForStatMod(change ?? throw new ArgumentException("statModifier is null"), maxStacks ?? 1);
+            StatusDef.CheckDuration("durationTurns", durationTurns);
+            Grant = new StatusGrant(status, 1, durationTurns);
         }
 
         public override EffectType Type => EffectType.StatMod;
-        public StatType Stat { get; }
-        public ModifierKind Kind { get; }
-        public StatNumber Value { get; }
-        /// <summary>같은 스킬이 한 유닛의 같은 스탯에 붙일 수 있는 수.</summary>
-        public int MaxStacks { get; }
-
-        /// <summary>출처 번호는 스킬 번호다. 번호가 같은 다른 Buff 보정이 있으면 maxStacks 를 함께 센다.</summary>
-        internal StatModifier ModifierFrom(int skillInstanceId)
-        {
-            return new StatModifier(Stat, Kind, Value, new StatSource(StatSourceKind.Buff, skillInstanceId));
-        }
+        public StatusGrant Grant { get; }
     }
 
     public sealed class EnergyEffect : EffectDef

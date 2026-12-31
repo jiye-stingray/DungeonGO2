@@ -51,11 +51,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var kit = new BattleTestKit(Valid());
             var calls = 0;
-            kit.Rules.CanActOverride = unit =>
+            kit.Rules.OnFilterTargets = (battle, unit) =>
             {
                 calls++;
                 AssertRejected<InvalidOperationException>(kit, () => kit.Battle.Step());
-                return true;
             };
 
             kit.Step();
@@ -174,7 +173,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void RuleException_StopsTheBattle()
         {
             var kit = new BattleTestKit(Valid());
-            kit.Rules.CanActOverride = unit => throw new NotSupportedException();
+            kit.Rules.OnFilterTargets = (battle, unit) => throw new NotSupportedException();
 
             Assert.Throws<NotSupportedException>(() => kit.Step());
 

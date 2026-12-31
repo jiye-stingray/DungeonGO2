@@ -85,13 +85,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("one of coefPercent and", () => new ShieldEffect(100, 10));
             yield return Wrong("maxHpPercent must be greater than 0", () => new HealEffect(maxHpPercent: 0));
             yield return Wrong("maxHpPercent must be", () => new ShieldEffect(maxHpPercent: Tenths(1001)));
-            yield return Wrong("statusId is empty", () => new ApplyStatusEffect(null));
-            yield return Wrong("chance must be", () => new ApplyStatusEffect("status_burn", 101));
-            yield return Wrong("stacks must be 1", () => new ApplyStatusEffect("status_burn", stacks: 0));
-            yield return Wrong("durationTurns must be 1", () => new ApplyStatusEffect("status_burn", durationTurns: 0));
-            yield return Wrong("maxStacks must be 1", () => new StatModEffect(StatType.Atk, ModifierKind.Flat, 1, 0));
-            yield return Wrong("modifier kind of CritRate must be Flat", () => new StatModEffect(StatType.CritRate, ModifierKind.Percent, 1));
-            yield return Wrong("value of statModifier cannot be 0", () => new StatModEffect(StatType.Atk, ModifierKind.Flat, 0));
+            yield return Wrong("status is null", () => new ApplyStatusEffect(null));
+            yield return Wrong("chance must be", () => new ApplyStatusEffect(Burn, 101));
+            yield return Wrong("stacks of status_burn must be between 1 and 1", () => new ApplyStatusEffect(Burn, stacks: 0));
+            yield return Wrong("durationTurns must be 1", () => new ApplyStatusEffect(Burn, durationTurns: 0));
+            yield return Wrong("maxStacks must be 1", () => new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, 1), 0));
+            yield return Wrong("modifier kind of CritRate must be Flat", () => new StatModEffect(new StatChange(StatType.CritRate, ModifierKind.Percent, 1)));
+            yield return Wrong("value of statModifier cannot be 0", () => new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, 0)));
             yield return Wrong("skill source is unknown", () => new SkillSetup(Def(), (SkillSource)99));
             yield return Wrong("skills has a null value", () => new SkillSetup(null, SkillSource.Run));
             yield return Wrong("energyAmount cannot be 0", () => new EnergyEffect(0));
@@ -122,12 +122,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var def = new SkillDef("s", SkillTrigger.OnKill, TargetType.SingleEnemy, new[] { Hit });
             var hit = (DamageEffect)Hit;
-            var status = new ApplyStatusEffect("status_burn");
+            var status = new ApplyStatusEffect(Burn);
 
             Assert.AreEqual("100 1", def.Chance + " " + def.MaxTriggersPerTurn);
             Assert.AreEqual("1 Skill", hit.Hits + " " + hit.Kind);
-            Assert.AreEqual("100 1", status.Chance + " " + status.Stacks);
-            Assert.AreEqual(1, new StatModEffect(StatType.Atk, ModifierKind.Flat, 1).MaxStacks);
+            Assert.AreEqual("100 1", status.Chance + " " + status.Grant.Stacks);
+            Assert.AreEqual(1, new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, 1)).Grant.Status.MaxStacks);
         }
 
         [Test]
@@ -190,7 +190,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var hit = (DamageEffect)fireball.Effects[0];
             Assert.AreEqual("150 1 Skill", string.Join(" ", hit.CoefPercent, hit.Hits, hit.Kind));
             var burn = (ApplyStatusEffect)fireball.Effects[1];
-            Assert.AreEqual("status_burn 30 1 2", string.Join(" ", burn.StatusId, burn.Chance, burn.Stacks, burn.DurationTurns));
+            Assert.AreEqual("status_burn 30 1 2", string.Join(" ", burn.Grant.Status.Id, burn.Chance, burn.Grant.Stacks, burn.Grant.DurationTurns));
 
             var counter = BattleDataFile.Skills["passive_counter"];
             Assert.AreEqual("반격 OnHitTaken 0 Attacker 30 1", string.Join(" ", counter.Name, counter.Trigger, counter.Cost, counter.TargetType, counter.Chance, counter.MaxTriggersPerTurn));
@@ -200,7 +200,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual("OnEveryNRounds 2 SingleEnemy 100", string.Join(" ", freya.Trigger, freya.TriggerParam, freya.TargetType, freya.Chance));
             Assert.AreEqual("200", ((DamageEffect)freya.Effects[0]).CoefPercent.ToString());
             var buff = (StatModEffect)freya.Effects[1];
-            Assert.AreEqual("SkillDmg Flat 15 3 Self", string.Join(" ", buff.Stat, buff.Kind, buff.Value, buff.MaxStacks, buff.TargetType));
+            Assert.AreEqual("SkillDmg Flat 15 3 Self", string.Join(" ", buff.Grant.Status.StatModifier.Stat, buff.Grant.Status.StatModifier.Kind, buff.Grant.Status.StatModifier.Value, buff.Grant.Status.MaxStacks, buff.TargetType));
         }
     }
 }

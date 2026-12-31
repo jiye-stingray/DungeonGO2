@@ -17,6 +17,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
     {
         private static readonly Dictionary<string, XElement> Files = new Dictionary<string, XElement>();
         private static Dictionary<string, SkillDef> _skills;
+        private static Dictionary<string, StatusDef> _statuses;
+
+        public static IReadOnlyDictionary<string, StatusDef> Statuses =>
+            _statuses ?? (_statuses = Read("statuses.json").Elements().Select(ToStatus).ToDictionary(status => status.Id));
 
         /// <summary>파일에 적힌 스킬. 정의는 바뀌지 않으므로 한 번만 만든다.</summary>
         public static IReadOnlyDictionary<string, SkillDef> Skills =>
@@ -74,7 +78,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 BaseStats = new StatBlock(stat => Number(unit.Element("stats"), Key(stat))),
                 Modifiers = Items(unit, "modifiers").Select(ToModifier).ToList(),
                 InitialEnergy = OptionalWhole(unit, "initialEnergy"),
-                Skills = Items(unit, "skills").Select(skill => new SkillSetup(Skills[Text(skill, "id")], Named<SkillSource>(skill, "source"))).ToList()
+                Skills = Items(unit, "skills").Select(skill => new SkillSetup(Skills[Text(skill, "id")], Named<SkillSource>(skill, "source"))).ToList(),
+                ImmuneCategories = Items(unit, "immuneCategories").Select(name => (StatusCategory)Enum.Parse(typeof(StatusCategory), name.Value)).ToList()
             };
         }
 
@@ -102,6 +107,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 new StatSource(Named<StatSourceKind>(modifier, "source"), Whole(modifier, "sourceId")));
         }
 
+        private static StatusDef ToStatus(XElement status)
+        {
+            return new StatusDef(Text(status, "id"), Named<StatusCategory>(status, "category"), Text(status, "isDebuff") == "true", Named<RefreshMode>(status, "refreshMode"),
+                OptionalWhole(status, "maxStacks"), OptionalWhole(status, "defaultDurationTurns"), OptionalNumber(status, "tickCoefPercent"),
+                Has(status, "controlType") ? Named<ControlType>(status, "controlType") : (ControlType?)null,
+                Has(status, "statModifier") ? ToChange(status.Element("statModifier")) : null,
+                Has(status, "dispellable") ? Text(status, "dispellable") == "true" : (bool?)null, Text(status, "name"), Has(status, "iconKey") ? Text(status, "iconKey") : null);
+        }
+
+        private static StatChange ToChange(XElement modifier)
+        {
+            return new StatChange(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"));
+        }
+
         private static SkillDef ToSkill(XElement skill)
         {
             return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
@@ -125,14 +144,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 case EffectType.Heal:
                     return new HealEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
                 case EffectType.Shield:
-                    return new ShieldEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
+                    return new ShieldEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.ApplyStatus:
-                    return new ApplyStatusEffect(Text(effect, "statusId"), OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
+                    return new ApplyStatusEffect(Statuses[Text(effect, "statusId")], OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
                         OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.StatMod:
-                    var modifier = effect.Element("statModifier");
-                    return new StatModEffect(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"),
-                        OptionalWhole(effect, "maxStacks"), target);
+                    return new StatModEffect(ToChange(effect.Element("statModifier")), OptionalWhole(effect, "maxStacks"), OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.EnergyMod:
                     return new EnergyEffect(Whole(effect, "energyAmount"), target);
                 default:
