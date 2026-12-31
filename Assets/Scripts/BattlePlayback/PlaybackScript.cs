@@ -172,11 +172,11 @@ namespace DungeonGO2.Battle.Playback
             }
 
             /// <summary>
-            /// 새 대상이 정해지면 앞의 피격을 닫는다. 상대 진영을 칠 때만 돌진하고, 자기와 아군에게 거는 것은 제자리에서 한다.
+            /// 상대 진영을 칠 때만 돌진하고 앞의 피격을 닫는다. 자기와 아군에게 거는 것은 제자리에서 하며 묶음을 나누지 않는다.
+            /// 전체 공격 도중 맞은 적의 보이지 않는 패시브가 같은 공격의 피격을 갈라놓지 않는다.
             /// </summary>
             private void AddLunge(BattleEvent e)
             {
-                Flush();
                 if (!e.ActorId.HasValue || !_units.TryGetValue(e.ActorId.Value, out var actor)) return;
 
                 var resolved = ((TargetsResolvedPayload)e.Payload).ResolvedIds;

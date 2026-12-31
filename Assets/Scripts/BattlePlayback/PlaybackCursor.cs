@@ -27,19 +27,22 @@ namespace DungeonGO2.Battle.Playback
             _startMs = new int[script.Groups.Count];
             _durationMs = new int[script.Groups.Count];
             var at = 0;
+            var end = 0;
             for (var i = 0; i < script.Groups.Count; i++)
             {
                 _startMs[i] = at;
                 _durationMs[i] = script.Groups[i].Cues.Max(cue => timing.StepOf(cue.Kind));
+                end = Math.Max(end, at + script.Groups[i].Cues.Max(cue => timing.Of(cue.Kind)));
                 at += _durationMs[i];
             }
 
-            TotalMs = at;
+            TotalMs = Math.Max(at, end);
             Model = new PlaybackModel(script);
             _speed = script.Speed;
         }
 
         public PlaybackModel Model { get; }
+        /// <summary>모든 동작이 끝나는 때. 마지막 묶음의 돌진이 다음 묶음보다 늦게 돌아오면 그때까지다.</summary>
         public int TotalMs { get; }
         /// <summary>1배속 기준의 재생 위치.</summary>
         public double PositionMs { get; private set; }
@@ -105,7 +108,8 @@ namespace DungeonGO2.Battle.Playback
             if (elapsed < 0) progress = 0;
             else if (duration == 0) progress = 1;
             else progress = Math.Min(1, elapsed / duration);
-            return new CueMoment(cue, Math.Max(0, elapsed), duration, progress);
+            var handOver = duration == 0 ? 1 : (double)_timing.StepOf(cue.Kind) / duration;
+            return new CueMoment(cue, Math.Max(0, elapsed), duration, progress, handOver);
         }
 
         private int Begin(int group)

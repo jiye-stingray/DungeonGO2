@@ -22,6 +22,7 @@ namespace DungeonGO2.Battle.View
         public bool tickOnUpdate = true;
 
         private readonly Dictionary<int, UnitView> _views = new Dictionary<int, UnitView>();
+        private IReadOnlyDictionary<int, UnitView> _viewsReadOnly;
         private readonly List<Active> _active = new List<Active>();
         private PlaybackScript _script;
         private PlaybackCursor _cursor;
@@ -29,12 +30,15 @@ namespace DungeonGO2.Battle.View
 
         public PlaybackScript Script => _script;
         public PlaybackCursor Cursor => _cursor;
-        public IReadOnlyDictionary<int, UnitView> Views => _views;
+        public IReadOnlyDictionary<int, UnitView> Views => _viewsReadOnly ?? (_viewsReadOnly = new System.Collections.ObjectModel.ReadOnlyDictionary<int, UnitView>(_views));
         public bool IsFinished => _cursor != null && _cursor.IsFinished && _active.Count == 0;
         /// <summary>끝까지 재생했거나 건너뛰었을 때 한 번.</summary>
         public event Action Finished;
 
-        /// <summary>앞의 재생을 치우고 처음부터 재생한다. 시간은 이때의 설정으로 정해진다.</summary>
+        /// <summary>
+        /// 앞의 재생을 치우고 처음부터 재생한다. 동작의 시간은 이때의 설정으로 정해진다.
+        /// 대기 프레임과 깜빡임의 빠르기, 움직임 크기는 그릴 때마다 설정을 읽는다.
+        /// </summary>
         public void Play(PlaybackScript script)
         {
             if (script == null) throw new ArgumentNullException(nameof(script));
@@ -62,7 +66,8 @@ namespace DungeonGO2.Battle.View
 
         public bool SetSpeed(int speed) => _cursor != null && _cursor.SetSpeed(speed);
 
-        public int CycleSpeed() => _cursor?.CycleSpeed() ?? 0;
+        /// <summary>다음 배속. 재생을 시작하기 전이면 null 이다.</summary>
+        public int? CycleSpeed() => _cursor?.CycleSpeed();
 
         /// <summary>남은 동작을 보여 주지 않고 전투가 끝난 모습으로 맞춘다.</summary>
         public void Skip()

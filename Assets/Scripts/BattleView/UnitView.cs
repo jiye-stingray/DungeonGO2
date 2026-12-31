@@ -61,7 +61,7 @@ namespace DungeonGO2.Battle.View
                         break;
                     case CueKind.Lunge:
                         if (_sprites.run.Length > 0) frames = _sprites.run;
-                        offset.x = dir * (int)System.Math.Round(_settings.lungePx * Lunge(m.Progress));
+                        offset.x = dir * (int)System.Math.Round(_settings.lungePx * Lunge(m.Progress, m.HandOverProgress));
                         break;
                     case CueKind.Hit:
                         flash = m.Progress < 0.5 && m.BlinkOn(_settings.blinkMs);
@@ -88,12 +88,14 @@ namespace DungeonGO2.Battle.View
             if (wanted != null && _renderer.sharedMaterial != wanted) _renderer.sharedMaterial = wanted;
         }
 
-        /// <summary>앞으로 나갔다가 잠깐 멈추고 돌아온다.</summary>
-        private static double Lunge(double p)
+        /// <summary>상대에 닿는 때(impact)까지 앞으로 나가고, 남은 시간의 3분의 1 동안 멈췄다가 돌아온다.</summary>
+        private static double Lunge(double p, double impact)
         {
-            if (p < 0.4) return p / 0.4;
-            if (p < 0.6) return 1;
-            return (1 - p) / 0.4;
+            if (impact <= 0) impact = 1e-9;
+            if (p < impact) return p / impact;
+            var back = impact + (1 - impact) / 3;
+            if (p < back || back >= 1) return 1;
+            return (1 - p) / (1 - back);
         }
     }
 }

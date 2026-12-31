@@ -5,6 +5,7 @@ using System.Reflection;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.Playback;
 using NUnit.Framework;
+using DungeonGO2.Tests.EditMode.Battle;
 using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
 
 namespace DungeonGO2.Tests.EditMode.BattlePlayback
@@ -52,6 +53,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var kit = PlayTaps(SkillBattle(), (new[] { 3 }, null), (new int[0], 2), (new int[0], 5),
                 (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null));
             var state = kit.Battle.State;
+            var golden = BattleGoldenLogTests.FindAsset("Tests", "EditMode", "Battle", "Golden", "seed-918273-skill-actions.txt");
+            Assert.AreEqual(System.IO.File.ReadAllText(golden), BattleLogText.Write(state), "기준 로그의 행동과 같다");
             return (PlaybackScript.Build(start, state, SkillBattle().Config.SpeedOptions), state);
         }
 
@@ -191,6 +194,20 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             CollectionAssert.AreEquivalent(lunge.group.Cues[0].TargetIds, hits.Select(cue => cue.UnitId.Value));
         }
 
+        [Test]
+        public void SelfPassive_DuringAnAllEnemiesSkill_KeepsTheHitsTogether()
+        {
+            var rage = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new StatModEffect(StatType.Atk, ModifierKind.Flat, 1));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
+                Enemy(0, skills: rage), Enemy(1, skills: rage), Enemy(2, skills: rage));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var lunge = script.Groups.Select((group, i) => (group, i))
+                .First(item => item.group.Cues[0].Kind == CueKind.Lunge && item.group.Cues[0].TargetIds.Count == 3);
+            var hits = script.Groups[lunge.i + 1].Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId.Value);
+
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, hits, "맞은 적의 보이지 않는 패시브가 같은 공격의 피격을 나누지 않는다");
+        }
+
         /// <summary>보스 판에서 첫 행동부터 전체 베기를 쓴다.</summary>
         private static BattleSetup ManualBoss()
         {
@@ -283,6 +300,36 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             CollectionAssert.AreEqual(broken, cues);
             CollectionAssert.IsNotEmpty(cues);
+        }
+
+        [Test]
+        public void LongLunge_StillEndsThePlayback()
+        {
+            var script = Record("damage");
+            var timing = Timing();
+            timing.LungeMs = 2000;
+            var cursor = new PlaybackCursor(script, timing);
+            var started = new List<int>();
+            while (!cursor.IsFinished) started.AddRange(cursor.Advance(0.05));
+
+            foreach (var group in started)
+            {
+                foreach (var cue in script.Groups[group].Cues) Assert.IsTrue(cursor.Moment(group, cue).IsOver, cue.Kind + " " + cue.Seq);
+            }
+        }
+
+        [Test]
+        public void Lunge_HandsOverWhereTheTimingSays()
+        {
+            var script = Record("damage");
+            var timing = Timing();
+            timing.LungeMs = 500;
+            timing.LungeImpactMs = 150;
+            var cursor = new PlaybackCursor(script, timing);
+            var group = script.Groups.Select((g, i) => (g, i)).First(item => item.g.Cues[0].Kind == CueKind.Lunge).i;
+
+            Assert.AreEqual(0.3, cursor.Moment(group, script.Groups[group].Cues[0]).HandOverProgress, 1e-9);
+            Assert.AreEqual(1, cursor.Moment(group + 1, script.Groups[group + 1].Cues[0]).HandOverProgress, "돌진 말고는 끝날 때 넘긴다");
         }
 
         [Test]
@@ -499,11 +546,11 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         {
             var cue = Record("damage").Groups[0].Cues[0];
 
-            Assert.IsTrue(new CueMoment(cue, 0, 600, 0).BlinkOn(60));
-            Assert.IsTrue(new CueMoment(cue, 59, 600, 0.1).BlinkOn(60));
-            Assert.IsFalse(new CueMoment(cue, 60, 600, 0.1).BlinkOn(60));
-            Assert.IsTrue(new CueMoment(cue, 120, 600, 0.2).BlinkOn(60));
-            Assert.IsFalse(new CueMoment(cue, 1, 600, 0).BlinkOn(0), "0 이하는 1ms 간격");
+            Assert.IsTrue(new CueMoment(cue, 0, 600, 0, 1).BlinkOn(60));
+            Assert.IsTrue(new CueMoment(cue, 59, 600, 0.1, 1).BlinkOn(60));
+            Assert.IsFalse(new CueMoment(cue, 60, 600, 0.1, 1).BlinkOn(60));
+            Assert.IsTrue(new CueMoment(cue, 120, 600, 0.2, 1).BlinkOn(60));
+            Assert.IsFalse(new CueMoment(cue, 1, 600, 0, 1).BlinkOn(0), "0 이하는 1ms 간격");
         }
 
         [Test]

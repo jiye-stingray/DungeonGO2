@@ -109,6 +109,36 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void Lunge_ReachesTheTargetWhenTheHitStarts()
+        {
+            var settings = UnityEngine.Object.Instantiate(_director.settings);
+            settings.lungeMs = 500;
+            settings.lungeImpactMs = 150;
+            _director.settings = settings;
+            try
+            {
+                _director.Play(_script);
+                var group = GroupWith(cue => cue.Kind == CueKind.Lunge && cue.UnitId == 0);
+                var player = _director.Views[0];
+                TickTo(_director.Cursor.StartMs(group) + _director.Cursor.DurationMs(group) - 1);
+
+                Assert.AreEqual(150, _director.Cursor.DurationMs(group));
+                Assert.AreEqual(player.Home.x + settings.lungePx, PixelSnap.ToPixel(player.transform.localPosition).x, "피격이 시작하는 때 상대에 닿아 있다");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(settings);
+            }
+        }
+
+        [Test]
+        public void Camera_UsesThePixelsPerUnitOfTheScreen()
+        {
+            var pixelPerfect = new SerializedObject(Camera.main.GetComponents<MonoBehaviour>().Single(c => c.GetType().Name == "PixelPerfectCamera"));
+            Assert.AreEqual(PixelSnap.PixelsPerUnit, pixelPerfect.FindProperty("m_AssetsPPU").intValue, "화면 좌표와 카메라가 같은 PPU 를 쓴다");
+        }
+
+        [Test]
         public void Heal_ShowsAGreenNumber()
         {
             var (script, _) = BattlePlaybackScriptTests.SkillBattleWithActions();
@@ -283,6 +313,11 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             return palette;
         }
 
+        /// <summary>쉴드 깨짐과 겹치지 않는 치명타 묶음. 두 장면이 같은 그림이 되지 않는다.</summary>
+        private int CritWithoutShieldBreak() => _script.Groups.Select((group, i) => (group, i))
+            .First(item => item.group.Cues.Any(cue => cue.Kind == CueKind.Hit && cue.IsCrit && cue.HpDamage > 0)
+                           && item.group.Cues.All(cue => cue.Kind != CueKind.ShieldBreak)).i;
+
         [Test]
         public void Capture_KeyMomentsAndFrames()
         {
@@ -317,7 +352,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                 var moments = new (string Name, int Group, double At)[]
                 {
                     ("1-attack", GroupWith(cue => cue.Kind == CueKind.Lunge && cue.UnitId == 0), 0.99),
-                    ("2-crit", GroupWith(cue => cue.Kind == CueKind.Hit && cue.IsCrit && cue.HpDamage > 0), 0.3),
+                    ("2-crit", CritWithoutShieldBreak(), 0.3),
                     ("3-shield-break", GroupWith(cue => cue.Kind == CueKind.ShieldBreak), 0.25),
                     ("4-miss", GroupWith(cue => cue.Kind == CueKind.Miss), 0.3),
                     ("5-death", GroupWith(cue => cue.Kind == CueKind.Death), 0.05),
@@ -334,6 +369,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                     Assert.Greater(colors.Count, 6, name + ": 화면에 그림이 그려졌다");
                 }
 
+                Assert.AreEqual(moments.Length, moments.Select(moment => moment.Group).Distinct().Count(), "장면마다 다른 묶음이다");
                 foreach (var (name, group, at) in moments.OrderBy(moment => moment.Group))
                 {
                     TickTo(_director.Cursor.StartMs(group) + _director.Cursor.DurationMs(group) * at);
