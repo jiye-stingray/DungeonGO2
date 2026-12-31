@@ -99,7 +99,7 @@ flowchart LR
 턴 흐름에서 바뀌는 곳
 1. 에너지 충전 단계: 에너지가 있고 `GainPerTurn` 이 0 보다 크면 `ChangeEnergy`. 행동 가능 판정보다 앞이라 행동 불가여도 일어난다.
 2. 행동 선택: 넣어 둔 입력(`Manual`) → 에너지가 없으면 일반 공격(`chosenBy` 비움) → 플레이어가 아니고 `TryGetPattern` 이 true 면 그 스킬(`Pattern`. null 은 일반 공격, 코스트가 부족하면 일반 공격) → `AutoBattlePolicy.Choose`(`AutoBattle`).
-3. 고른 직후, `SelectTargets` 를 부르기 전에 코스트를 뺀다. 돌려주는 길은 없다. `TryGetPattern` 과 `SelectTargets` 는 고르기만 한다. 그 안에서 `ApplyDamage` 나 `ChangeEnergy` 를 부르면 `InvalidOperationException` 이다. `SelectTargets` 에서 전투가 끝나면 이미 뺀 코스트가 어느 이벤트에도 남지 않고, `TryGetPattern` 에서 그 유닛이 죽으면 죽은 유닛이 행동하기 때문이다.
+3. 고른 직후, `SelectTargets` 를 부르기 전에 코스트를 뺀다. 돌려주는 길은 없다. `TryGetPattern` 과 `SelectTargets` 는 고르기만 한다. 그 안에서 `ApplyDamage`, `ChangeEnergy`, `SetAutoBattle`, `SetSpeed` 를 부르면 `InvalidOperationException` 이다. `SelectTargets` 에서 전투가 끝나면 이미 뺀 코스트가 어느 이벤트에도 남지 않고, `TryGetPattern` 에서 그 유닛이 죽으면 죽은 유닛이 행동하기 때문이다.
 4. `ResolveAction` 이 끝나고 일반 공격이면 AfterAction 을 부르기 직전에 `GainPerBasicAttack` 만큼 `ChangeEnergy`.
 
 `ChangeEnergy` 의 약속: 트리거와 규칙 안에서만 부른다(밖이면 `InvalidOperationException`). 이 전투의 유닛이 아니면 `ArgumentException`. 에너지가 없는 유닛, 죽은 유닛, 끝난 전투에는 아무 일도 하지 않는다. 0 과 `MaxEnergy` 사이로 자른다.
@@ -187,7 +187,7 @@ flowchart LR
 - **AC-6 차감 시점과 환불 없음. (4-1, 4-2)**
   - 에너지 2 에서 코스트 2 → `SelectTargets` 와 BeforeAction 콜백이 읽은 에너지가 모두 0, `ActionChosen` 은 `energyBefore` 2, `energyAfter` 0.
   - 대상이 BeforeAction 에서 죽어 때리지 못함, 판정이 피해를 주지 않음 → 에너지 0 그대로.
-  - `SelectTargets` 안에서 `ApplyDamage`, `ChangeEnergy` → `InvalidOperationException`, HP·에너지·이벤트 그대로.
+  - `SelectTargets` 안에서 `ApplyDamage`, `ChangeEnergy`, `SetAutoBattle`, `SetSpeed` → `InvalidOperationException`, HP·에너지·이벤트 그대로.
 - **AC-7 에너지 조작. (5-1 의 획득·소모, 5-2, 5-3)**
   - TurnStart 콜백에서 상한 3, 현재 2 인 유닛에 +5 → 3, 이벤트 `amount=1`. 이어 -9 → 0, `amount=-3`. 이어 -1, 0 → 이벤트 없음. `int.MaxValue`, `int.MinValue` 도 넘치지 않는다.
   - 에너지 없는 유닛, 죽은 유닛, BattleEnd 콜백 안 → 아무 일도 없다.
@@ -222,9 +222,10 @@ flowchart LR
 - **AC-11 잘못된 값은 전투를 만들 때 이름을 대고 거절한다.** 모두 `ArgumentException` 이고 메시지에 이름이 있다.
   - `maxEnergy`·`initialEnergy`·`gainPerTurn`·`gainPerBasicAttack` 음수, 시작이 상한보다 큼(`initialEnergy`).
   - 플레이어·보스·스킬 있는 엘리트에 에너지 설정 없음, 일반 몬스터·스킬 없는 엘리트에 에너지 설정 있음(`energy`), 일반 몬스터에 스킬 있음, 스킬 목록이나 항목이 null(`skills`).
-  - 스킬 id 가 비었거나 공백 문자가 있음(`id`. 로그 한 줄을 지킨다), 코스트 0 이하(`cost`), `coefPercent` 가 1~10000 밖, 없는 `targetType`·`effect`·`unitType` 이름(쉼표로 이은 것 포함), 피해인데 Self 이거나 회복인데 Self 가 아님(`targetType`).
+  - 스킬 id 가 비었거나 공백·제어 문자가 있음(`id`. 로그 한 줄을 지킨다), 코스트 0 이하(`cost`), `coefPercent` 가 1~10000 밖, 없는 `targetType`·`effect`·`unitType` 이름(쉼표로 이은 것 포함), 피해인데 Self 이거나 회복인데 Self 가 아님(`targetType`).
   - 정책 없음(`autoBattlePolicy`), 없는 `skillPriority`, `healThresholdPercent` 가 0~100 밖, `preferAoeWhenEnemies` 0 이하.
   - CLI 에 위의 값이 든 JSON → 종료 코드 1, 표준 출력 없음, 표준 오류 한 줄에 위의 이름.
+  - CLI 에 같은 인자를 두 번 줌 → 위와 같고 오류에 그 인자. 앞의 값을 조용히 버리지 않는다.
   - `--actions` 에 모르는 행동, 빈 칸, 비용이 모자란 스킬 → 위와 같고 오류에 `--actions` 와 몇 번째 행동인지. 전투가 끝나고 행동이 남음 → `--actions` 와 남은 수. 플레이어의 스킬 id 가 겹치거나 `basic` 이거나 쉼표가 있어 글로 가리킬 수 없음 → `--actions` 와 그 id.
 - **AC-12 빌드와 테스트.** `Tools/check.sh`, PR 의 `Battle .NET Tests` 와 `Unity Tests` 통과. .NET 과 유니티의 전투 테스트 이름과 결과가 같다. 규칙 어셈블리의 엔진 비참조 검사가 새 파일까지 본다.
 

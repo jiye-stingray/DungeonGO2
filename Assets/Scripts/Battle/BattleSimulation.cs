@@ -129,6 +129,7 @@ namespace DungeonGO2.Battle
 
         public bool SetAutoBattle(bool autoBattle)
         {
+            ThrowIfSelecting();
             if (IsOver) return false;
 
             State.AutoBattle = autoBattle;
@@ -137,6 +138,7 @@ namespace DungeonGO2.Battle
 
         public bool SetSpeed(int speed)
         {
+            ThrowIfSelecting();
             if (IsOver || Array.IndexOf(_speedOptions, speed) < 0) return false;
 
             State.Speed = speed;

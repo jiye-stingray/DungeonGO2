@@ -154,7 +154,11 @@ fails_skill id 'a b' 1 SingleEnemy Damage 100
 fails_skill targetType s 1 Self Damage 100
 fails_skill targetType s 1 SingleEnemy Heal 100
 
+fails_skill id 'a\u0000b' 1 SingleEnemy Damage 100
+
 # 행동 목록
+fails "--actions is given twice" --seed 1 --actions unknown --actions basic
+fails "--seed is given twice" --seed 1 --seed 2
 fails "--actions needs a value" --seed 1 --actions
 fails "--actions: action 2 is unknown: nope" --seed 1 --actions basic,nope
 fails "--actions: action 2 is unknown: " --seed 1 --actions basic,,basic

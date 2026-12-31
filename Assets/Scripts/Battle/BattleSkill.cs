@@ -8,7 +8,12 @@ namespace DungeonGO2.Battle
     {
         public SkillDef(string id, int cost, TargetType targetType, EffectType effect, int coefPercent)
         {
-            if (string.IsNullOrEmpty(id) || id.Any(char.IsWhiteSpace)) throw new ArgumentException("skill id is empty or has a space");
+            if (string.IsNullOrEmpty(id) || id.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                throw new ArgumentException("skill id is empty or has a space or a control character");
+            }
+
+
             if (cost <= 0) throw new ArgumentException("skill cost must be 1 or more");
             if (!Enum.IsDefined(typeof(TargetType), targetType)) throw new ArgumentException("skill targetType is unknown");
             if (!Enum.IsDefined(typeof(EffectType), effect)) throw new ArgumentException("skill effect is unknown");

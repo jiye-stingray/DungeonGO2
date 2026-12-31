@@ -12,11 +12,13 @@ try
     var config = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
     var battleFile = Path.Combine(AppContext.BaseDirectory, "sample-battle.json");
 
+    var given = new HashSet<string>();
     for (var i = 0; i < args.Length; i += 2)
     {
         var name = args[i];
         if (name != "--seed" && name != "--config" && name != "--battle" && name != "--actions") throw new ArgumentException("unknown argument: " + name);
         if (i + 1 == args.Length) throw new ArgumentException(name + " needs a value");
+        if (!given.Add(name)) throw new ArgumentException(name + " is given twice");
 
         var value = args[i + 1];
         if (name == "--config") config = value;

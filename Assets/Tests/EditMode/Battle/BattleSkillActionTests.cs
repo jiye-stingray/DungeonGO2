@@ -221,6 +221,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void SettingChangeInSelectTargets_Throws()
+        {
+            AssertSelectTargetsCannot(kit => kit.Battle.SetAutoBattle(true));
+            AssertSelectTargetsCannot(kit => kit.Battle.SetSpeed(2));
+        }
+
+        [Test]
         public void SkillTurn_DoesNotChargeForBasicAttack()
         {
             var kit = Waiting(2, Skill(1));
@@ -353,6 +360,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void InvalidSkill_Throws(string id, int cost, TargetType targetType, EffectType effect, int coefPercent, string name)
         {
             AssertSkillRejected(() => new SkillDef(id, cost, targetType, effect, coefPercent), name);
+        }
+
+        /// <summary>결과 XML 에 쓸 수 없는 문자라 테스트 이름에 넣지 않는다.</summary>
+        [Test]
+        public void SkillIdWithControlCharacter_Throws()
+        {
+            AssertSkillRejected(() => new SkillDef("a\0b", 1, TargetType.SingleEnemy, EffectType.Damage, 100), "id");
         }
 
         [Test]
