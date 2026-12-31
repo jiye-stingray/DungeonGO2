@@ -279,6 +279,60 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(RollAfter(1, 1), rolls[0]);
         }
 
+        /// <summary>한 피해로 임계치에 닿은 패시브는 앞의 패시브가 HP 를 채워도 모두 발동한다.</summary>
+        [Test]
+        public void OnHpBelow_IsDecidedByTheDamage_NotByAnEarlierHeal()
+        {
+            var kit = Auto(Player(hp: 1000, spd: 1, skills: new[]
+            {
+                On(SkillTrigger.OnHpBelow, "half", 50, 1, 100, new HealEffect(maxHpPercent: 50)), On(SkillTrigger.OnHpBelow, "third", 30)
+            }), Enemy(0));
+            kit.On(TriggerType.TurnStart, 1, () => kit.DealPiercing(0, 700, 1));
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { "0 half", "0 third" }, kit.Fired());
+        }
+
+        /// <summary>앞의 패시브가 최대 HP 를 올려 비율이 내려가도, 뒤의 패시브는 다음 피해까지 난수도 쓰지 않는다.</summary>
+        [Test]
+        public void OnHpBelow_IsDecidedByTheDamage_NotByAnEarlierMaxHpChange()
+        {
+            var next = 0;
+            var fired = Array.Empty<string>();
+            var kit = Auto(Player(hp: 1000, spd: 1, skills: new[]
+            {
+                On(SkillTrigger.OnHpBelow, "half", 50, 1, 100, new StatModEffect(StatType.Hp, ModifierKind.Percent, 100)), On(SkillTrigger.OnHpBelow, "third", 30)
+            }), Enemy(0));
+            kit.On(TriggerType.TurnStart, 1, () =>
+            {
+                kit.DealPiercing(0, 699, 1);
+                fired = kit.Fired();
+                next = kit.Battle.Roll(0, 1000000);
+                kit.DealPiercing(0, 1, 1);
+            });
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { "0 half" }, fired);
+            Assert.AreEqual(RollAfter(1, 1), next);
+            CollectionAssert.AreEqual(new[] { "0 half", "0 third" }, kit.Fired());
+        }
+
+        /// <summary>앞의 패시브를 실행하는 중에 또 피해를 받아도 임계치마다 한 번이다.</summary>
+        [TestCase(700)]
+        [TestCase(600)]
+        public void OnHpBelow_FiresOncePerThreshold_WhenDamagedAgainInside(int damage)
+        {
+            var kit = Auto(Player(hp: 1000, spd: 1, skills: new[]
+            {
+                On(SkillTrigger.OnHpBelow, "half", 50, 1, 100, new DamageEffect(10, targetType: TargetType.SingleEnemy)), On(SkillTrigger.OnHpBelow, "third", 30)
+            }), Enemy(0));
+            kit.On(TriggerType.HitTaken, 1, () => kit.DealPiercing(0, 100, 1));
+            kit.On(TriggerType.TurnStart, 1, () => kit.DealPiercing(0, damage, 1));
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { "0 half", "0 third" }, kit.Fired());
+        }
+
         /// <summary>최대 HP 가 줄면 비율은 오르고, 늘면 내려간다. 어느 쪽도 피해가 아니라 발동하지 않는다.</summary>
         [TestCase(-90)]
         [TestCase(300)]

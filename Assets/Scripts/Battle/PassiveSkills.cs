@@ -34,11 +34,14 @@ namespace DungeonGO2.Battle
         {
             if (_running && (trigger == SkillTrigger.OnAttack || trigger == SkillTrigger.OnHitTaken || trigger == SkillTrigger.OnKill)) return;
 
-            foreach (var skill in unit.Skills.Where(skill => skill.Def.Trigger == trigger))
+            // 조건은 효과를 하나라도 실행하기 전에 모두 본다. 앞의 패시브가 바꾼 HP 와 최대 HP 는 뒤의 임계치에 끼어들지 않는다.
+            var ready = unit.Skills.Where(skill => skill.Def.Trigger == trigger && IsReady(unit, skill)).ToArray();
+            if (trigger == SkillTrigger.OnHpBelow)
+                foreach (var skill in ready) skill.HpBelowFired = true;
+
+            foreach (var skill in ready)
             {
                 if (_battle.IsOver || !unit.IsAlive) return;
-                if (!IsReady(unit, skill)) continue;
-                if (trigger == SkillTrigger.OnHpBelow) skill.HpBelowFired = true;
                 if (!_battle.Succeeds(skill.Def.Chance)) continue;
 
                 if (trigger != SkillTrigger.OnEveryNRounds) skill.TriggersThisTurn++;
