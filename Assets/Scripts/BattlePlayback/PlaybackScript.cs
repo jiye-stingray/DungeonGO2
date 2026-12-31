@@ -81,7 +81,7 @@ namespace DungeonGO2.Battle.Playback
             private readonly Dictionary<int, Selection> _latest = new Dictionary<int, Selection>();
             /// <summary>유닛마다 이번 행동이 고른 대상. ActionChosen 바로 뒤의 TargetsResolved 다. 대상을 따로 고르지 않는 효과가 쓴다.</summary>
             private readonly Dictionary<int, Selection> _action = new Dictionary<int, Selection>();
-            /// <summary>행동을 골랐고 그 대상의 TargetsResolved 를 아직 받지 않은 유닛과 고른 대상. 그사이 패시브가 고른 것과 가린다.</summary>
+            /// <summary>행동을 골랐고 그 대상의 TargetsResolved 를 아직 받지 않은 유닛과 고른 대상. 요청한 대상이 같은 것으로 그사이 패시브가 고른 것과 가린다.</summary>
             private readonly Dictionary<int, IReadOnlyList<int>> _choosing = new Dictionary<int, IReadOnlyList<int>>();
             /// <summary>모으는 피격이 맞히는 대상과 마지막으로 맞힌 슬롯.</summary>
             private Selection _strikeSelection;
@@ -232,7 +232,7 @@ namespace DungeonGO2.Battle.Playback
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
                 var repicks = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
                 var selection = new Selection(opponents, repicks);
-                if (_choosing.TryGetValue(actor.UnitId, out var chosen) && chosen.SequenceEqual(payload.ResolvedIds))
+                if (_choosing.TryGetValue(actor.UnitId, out var chosen) && chosen.SequenceEqual(payload.RequestedIds))
                 {
                     _choosing.Remove(actor.UnitId);
                     _action[actor.UnitId] = selection;
@@ -287,12 +287,10 @@ namespace DungeonGO2.Battle.Playback
             }
 
             /// <summary>
-            /// 이 피격이 어느 대상에서 나왔나. 차례로 본다.
-            /// 1. 마지막으로 고른 대상에 있고 아직 안 맞았으면 그 대상이다.
-            /// 2. 마지막으로 고른 대상이 히트마다 다시 고르면(무작위, 최저 HP) 혼자 맞는다.
-            /// 3. 행동이 고른 대상이 따로 있으면 대상을 따로 고르지 않는 효과로 보고 그 대상을 쓴다. 그 대상이 다시 고르면 혼자 맞는다.
-            /// 4. 마지막으로 고른 대상이 여럿을 함께 치면 같은 효과의 다음 히트다.
-            /// 그 밖에는 혼자 맞는다. 이벤트에 효과의 경계가 없어서 2 는 다시 고르는 효과 뒤에 온 전체 효과도 하나씩 보인다.
+            /// 이 피격이 어느 대상에서 나왔나. 마지막으로 고른 대상에 있고 아직 안 맞았으면 그 대상이다.
+            /// 그렇지 않으면 같은 효과의 다음 히트인지, 대상을 따로 고르지 않는 다음 효과의 첫 히트인지 이벤트로는 가릴 수 없다.
+            /// 행동이 고른 대상이 따로 있고 이 적이 거기 들거나 그 대상이 히트마다 다시 고르면 행동이 고른 대상을 따른다.
+            /// 그 밖에는 마지막으로 고른 대상을 따른다. 여럿을 함께 치면 다음 히트이고, 다시 고르면 혼자 맞는다.
             /// </summary>
             private Selection SelectionOf(int? actorId, int targetId)
             {
@@ -301,20 +299,14 @@ namespace DungeonGO2.Battle.Playback
                 _latest.TryGetValue(actorId.Value, out var latest);
                 _action.TryGetValue(actorId.Value, out var action);
                 if (latest != null && latest.Ids.Contains(targetId) && !latest.Hit.Contains(targetId)) return latest;
-                if (latest != null && latest.Repicks) return Alone(targetId);
 
-                if (action != null && action != latest && (action.Repicks || action.Ids.Contains(targetId)))
-                {
-                    if (action.Repicks) return Alone(targetId);
-                    if (action.HitsTogether)
-                    {
-                        _latest[actorId.Value] = action;
-                        return action.Hit.Contains(targetId) ? Restart(action) : action;
-                    }
-                }
+                var follow = action != null && action != latest && (action.Repicks || action.Ids.Contains(targetId)) ? action : latest;
+                if (follow == null || follow.Repicks || !follow.Ids.Contains(targetId)) return Alone(targetId);
+                if (!follow.HitsTogether) return Alone(targetId);
 
-                if (latest != null && latest.HitsTogether && latest.Ids.Contains(targetId)) return Restart(latest);
-                return Alone(targetId);
+                _latest[actorId.Value] = follow;
+                if (follow.Hit.Contains(targetId)) follow.Hit.Clear();
+                return follow;
             }
 
             private static Selection Alone(int targetId) => new Selection(new[] { targetId }, false);

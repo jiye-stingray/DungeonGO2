@@ -455,15 +455,17 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
-        public void LowestHpHits_InsideAnAllEnemiesSkill_AreShownOneByOne()
+        public void LowestHpPick_ThenASweep_ShowsTheSweepTogether()
         {
-            var skill = Active(1, TargetType.AllEnemies, "execute", new DamageEffect(100, hits: 3, targetType: TargetType.LowestHpEnemy));
-            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0, hp: 100), Enemy(1, hp: 100), Enemy(2, hp: 100));
+            var skill = Active(1, TargetType.AllEnemies, "pick_then_sweep",
+                new DamageEffect(10, targetType: TargetType.LowestHpEnemy),
+                new DamageEffect(20));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1, hp: 500), Enemy(2));
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
-            var hits = HitGroups(script).Take(3).ToArray();
+            var hits = HitGroups(script).Take(2).ToArray();
 
-            Assert.AreEqual(3, hits.Length);
-            Assert.IsTrue(hits.All(ids => ids.Length == 1), "히트마다 다시 고른 적은 차례로 맞고 쓰러진다");
+            CollectionAssert.AreEqual(new[] { 2 }, hits[0], "가장 약한 적을 고른 효과");
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[1], "행동이 고른 대상 전체를 치는 효과는 함께 맞는다");
         }
 
         [Test]
@@ -491,6 +493,22 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[0], "전체 효과는 함께 맞는다");
             Assert.IsTrue(hits.Skip(1).All(ids => ids.Length == 1), "스킬이 무작위로 고르는 연타는 차례로 맞는다");
+        }
+
+        [Test]
+        public void PassiveKillBeforeTheAction_KeepsTheActionTargets()
+        {
+            var opener = Passive(SkillTrigger.OnAttack, TargetType.SingleEnemy, new DamageEffect(1000, kind: DamageKind.True));
+            var skill = Active(1, TargetType.AllEnemies, "poke_then_sweep",
+                new DamageEffect(10, targetType: TargetType.SingleEnemy),
+                new DamageEffect(10));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: new[] { skill, opener }), Enemy(0), Enemy(1), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var hits = HitGroups(script).ToArray();
+            var poke = Array.FindIndex(hits, ids => ids.Length == 1 && ids[0] == 2);
+
+            Assert.GreaterOrEqual(poke, 0, "앞선 패시브가 첫 적을 쓰러뜨린 뒤 남은 적을 찌른다");
+            CollectionAssert.AreEqual(new[] { 2, 3 }, hits[poke + 1], "행동이 고른 대상 전체를 치는 효과는 남은 적을 함께 맞힌다");
         }
 
         [Test]
