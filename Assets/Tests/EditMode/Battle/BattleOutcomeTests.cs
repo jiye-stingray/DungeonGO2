@@ -102,6 +102,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void UnitDied_NamesTheKiller()
+        {
+            var seen = "";
+            var kit = Waiting(Setup(Player(atk: 5000), Enemy(0), Enemy(1)),
+                k => k.Battle.Subscribe(TriggerType.UnitDied, (type, unit, source) => seen += unit.UnitId + " by " + source.UnitId));
+            kit.Battle.SubmitAction(ActionType.BasicAttack);
+            kit.Step();
+
+            Assert.AreEqual("1 by 0", seen);
+        }
+
+        [Test]
         public void RoundLimit_Loses()
         {
             var setup = Setup(Player(), Enemy(0));

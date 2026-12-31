@@ -529,5 +529,35 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(Chooser.Manual, kit.PlayerChoices()[0].ChosenBy);
             Assert.AreEqual("status=0:status_stun", kit.Lines(EventType.StatusApplied).Single().Split(' ')[3]);
         }
+
+        /// <summary>행동 전 구독이 묻는 대상과, 행동이 부른 처치 패시브도 그 행동의 기준을 쓴다.</summary>
+        [Test]
+        public void SubscriberAndKillPassive_UseTheRuleOfTheAction()
+        {
+            var reap = Passive("reap", SkillTrigger.OnKill, TargetType.SingleEnemy, new DamageEffect(1));
+            var asked = 0;
+            var kit = Waiting(Setup(Player(energy: new EnergySetup(3, 3, 0, 0), skills: new[] { Skill(1, TargetType.LowestHpEnemy), reap }), Enemy(0), Enemy(1, hp: 1), Enemy(2)),
+                k => k.On(TriggerType.BeforeAction, 0, () => asked = k.Battle.SelectTargets(k.Unit(0), TargetType.SingleEnemy).NextHit()[0].UnitId));
+            kit.Battle.SetFocus(3);
+            kit.Battle.SubmitAction(ActionType.Skill, 0);
+            kit.Battle.SetAutoBattle(true);
+            kit.Step();
+
+            Assert.AreEqual(3, asked);
+            Assert.AreEqual("3 2 3", PlayerTargets(kit));
+        }
+
+        /// <summary>적의 행동 중에 발동한 플레이어의 패시브는 적의 기준이 아니라 포커스를 따른다.</summary>
+        [Test]
+        public void PassiveInAnEnemyAction_UsesTheFocus()
+        {
+            var answer = Passive("answer", SkillTrigger.OnHitTaken, TargetType.SingleEnemy, new DamageEffect(1));
+            var kit = Waiting(Setup(Player(skills: answer), Enemy(0), Enemy(1)));
+            kit.Battle.SetFocus(2);
+            kit.Battle.SubmitAction(ActionType.BasicAttack);
+            while (kit.Battle.State.Round == 1) kit.Step();
+
+            Assert.AreEqual("2 2 2", PlayerTargets(kit));
+        }
     }
 }

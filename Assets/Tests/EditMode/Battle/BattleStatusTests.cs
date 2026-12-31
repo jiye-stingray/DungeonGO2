@@ -266,6 +266,30 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(60, Ticks(kit).Single().Damage.FinalDamage);
         }
 
+        /// <summary>공격력이 낮은 쪽이 갱신하면 틱도 낮아진다.</summary>
+        [Test]
+        public void Refresh_ByAWeakerGiver_LowersTheTick()
+        {
+            var bite = Passive("bite", SkillTrigger.OnAfterAction, TargetType.ActionTarget, new ApplyStatusEffect(Burn));
+            var kit = Waiting(Setup(Hero(), Enemy(0, atk: 200, skills: bite), Enemy(1, atk: 100, skills: bite)));
+            UseNext(kit);
+
+            Assert.AreEqual(30, Ticks(kit).Single().Damage.FinalDamage);
+        }
+
+        /// <summary>한 스킬이 건 보정이어도 스탯, 종류, 상한, 상태 정의 가운데 하나라도 다르면 따로 붙는다.</summary>
+        [Test]
+        public void DifferentModifiersOfOneSkill_StaySeparate()
+        {
+            StatModEffect Mod(StatType stat, ModifierKind kind, int maxStacks) => new StatModEffect(new StatChange(stat, kind, 10), maxStacks);
+            var skill = Active(1, TargetType.Self, "s",
+                Mod(StatType.Atk, ModifierKind.Percent, 1), Mod(StatType.Def, ModifierKind.Percent, 1), Mod(StatType.Atk, ModifierKind.Flat, 1), Mod(StatType.Atk, ModifierKind.Percent, 3),
+                new ApplyStatusEffect(StatMod("x", StatType.Atk, ModifierKind.Percent, 10)), new ApplyStatusEffect(StatMod("y", StatType.Atk, ModifierKind.Percent, 10)));
+            var kit = Use(Setup(Hero(skill), Enemy(0)), 0);
+
+            CollectionAssert.AreEqual(new[] { "status_stat_mod", "status_stat_mod", "status_stat_mod", "status_stat_mod", "x", "y" }, kit.Unit(0).Statuses.Select(status => status.Def.Id));
+        }
+
         /// <summary>스택은 부여한 만큼 더하고 상한에서 멈춘다. 상한에 닿은 뒤에도 남은 턴은 새로 한다.</summary>
         [Test]
         public void Stack_AddsUpToTheCapAndRenewsTheTurns()
@@ -417,6 +441,25 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 kit.Lines(EventType.PassiveTriggered, EventType.Damaged, EventType.StatusApplied, EventType.StatusExpired).Skip(2).Select(line => line.Split(' ')[0]));
             Assert.AreEqual(700, kit.Unit(1).CurrentHp);
             Assert.AreEqual("1:ache 1 1 0", Attached(kit, 0));
+        }
+
+        /// <summary>턴 번호는 턴 시작 구독보다 먼저 오르고, 턴 끝 구독은 남은 턴을 줄인 뒤에 불린다.</summary>
+        [Test]
+        public void TurnSubscribers_AreInsideTheCountedTurn()
+        {
+            var low = Passive("low", SkillTrigger.OnHpBelow, TargetType.Self, new ApplyStatusEffect(StatMod("up", StatType.Atk, ModifierKind.Percent, 20, turns: 2)));
+            var player = Hero(low);
+            player.Skills.Add(new SkillSetup(Opening("ache", new ApplyStatusEffect(Dot("ache"), durationTurns: 1)), SkillSource.Run));
+            var atTheEnd = "";
+            var kit = Waiting(Setup(player, Enemy(0)), k =>
+            {
+                k.On(TriggerType.TurnStart, 0, () => { if (k.Battle.State.Round == 1) k.DealPiercing(0, 600, 1); });
+                k.On(TriggerType.TurnEnd, 0, () => atTheEnd = Attached(k, 0));
+            });
+            kit.Battle.SubmitAction(ActionType.BasicAttack);
+            kit.Step();
+
+            Assert.AreEqual("1:up 1 2 0", atTheEnd);
         }
 
         // 지속 피해
@@ -655,6 +698,19 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1, kit.Lines(EventType.StatusExpired).Length);
         }
 
+        /// <summary>턴 시작 패시브의 피해가 적의 임계치 패시브를 불러 되받은 기절도 그 턴과 다음 턴을 거른다.</summary>
+        [Test]
+        public void StunAnsweredBeforeTheAction_AlsoCostsTheNextTurn()
+        {
+            var poke = Passive("poke", SkillTrigger.OnTurnStart, TargetType.SingleEnemy, new DamageEffect(100, kind: DamageKind.True));
+            var back = new SkillDef("back", SkillTrigger.OnHpBelow, TargetType.SingleEnemy, new EffectDef[] { new ApplyStatusEffect(Stun) }, triggerParam: 99);
+            var kit = new BattleTestKit(Setup(Player(atk: 100, skills: poke), Enemy(0, skills: back)));
+            kit.Step(3);
+
+            CollectionAssert.AreEqual(new[] { "ActionSkipped actor=0 cause=status_stun", "ActionSkipped actor=0 cause=status_stun" }, kit.Lines(EventType.ActionSkipped));
+            Assert.AreEqual(1, kit.Lines(EventType.StatusApplied).Length);
+        }
+
         // 스탯 보정
 
         [Test]
@@ -808,6 +864,39 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(50, kit.Unit(0).Shield);
         }
 
+        /// <summary>만료로 쉴드가 0 이 되면 이번 턴에 받아 아직 줄지 않는 시한 쉴드까지 그 자리에서 치운다.</summary>
+        [Test]
+        public void ShieldThatExpiresToZero_ClearsTheRestAtOnce()
+        {
+            var first = Active(1, TargetType.Self, "a", new ShieldEffect(50, durationTurns: 1));
+            var second = Active(1, TargetType.Self, "b", new ShieldEffect(30, durationTurns: 3));
+            var kit = Waiting(Setup(Hero(first, second), Enemy(0, atk: 45)));
+            UseNext(kit, 0);
+            kit.Battle.SubmitAction(ActionType.Skill, 1);
+            kit.Step();
+
+            // 5 가 남은 첫 쉴드에 30 을 더해 35. 첫 쉴드가 끝나며 50 까지 뺀다.
+            Assert.AreEqual("StatusRemoved actor=0 target=0 status=1:status_shield reason=ShieldBroken", kit.Lines().Last());
+        }
+
+        /// <summary>같은 턴에 끝날 쉴드 둘 가운데 앞의 것이 쉴드를 비우면 뒤의 것은 만료가 아니라 치워진 것이다.</summary>
+        [Test]
+        public void ShieldsEndingTogether_AreEachRemovedOnce()
+        {
+            var both = Active(1, TargetType.Self, "guard", new ShieldEffect(50, durationTurns: 1), new ShieldEffect(30, durationTurns: 1));
+            var kit = Waiting(Setup(Hero(both), Enemy(0, atk: 40)));
+            UseNext(kit, 0);
+            kit.Battle.SubmitAction(ActionType.BasicAttack);
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[]
+            {
+                "StatusExpired actor=0 target=0 status=0:status_shield",
+                "StatusRemoved actor=0 target=0 status=1:status_shield reason=ShieldBroken"
+            }, kit.Lines(EventType.StatusExpired, EventType.StatusRemoved));
+            Assert.IsFalse(Use(Setup(Hero(Active(1, TargetType.Self, "s", new ShieldEffect(50, durationTurns: 9))), Enemy(0)), 0).Unit(0).Statuses.Single().Def.IsDebuff);
+        }
+
         /// <summary>상한에서 잘린 부여는 더해진 만큼만 세고, 하나도 더하지 못하면 상태가 없다.</summary>
         [Test]
         public void TimedShield_CountsWhatWasReallyAdded()
@@ -866,6 +955,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsTrue(kit.Battle.State.Units.All(unit => unit.Statuses.Count == 0));
             CollectionAssert.AreEqual(new[] { "BattleEnd", "BattleEnd", "BattleEnd", "BattleEnd" }, kit.Lines(EventType.StatusRemoved).Select(line => line.Split('=').Last()));
             Assert.AreEqual(EventType.BattleEnded, kit.EventTypes().Last());
+        }
+
+        [Test]
+        public void BattleEnd_ClearsUnitsInOrder()
+        {
+            var ache = Opening("s", new ApplyStatusEffect(Dot("ache")));
+            var setup = Setup(Player(skills: ache), Enemy(0, skills: ache), Enemy(1, skills: ache));
+            setup.Config.MaxRounds = 1;
+            var kit = new BattleTestKit(setup);
+            while (kit.Step() != StepResult.Ended) { }
+
+            CollectionAssert.AreEqual(new int?[] { 0, 1, 2 }, kit.Battle.State.Events.Where(e => e.Type == EventType.StatusRemoved).Select(e => e.TargetId));
         }
 
         [Test]

@@ -430,6 +430,48 @@ namespace DungeonGO2.BattleLabTests
             AssertFails(Run("--battle", BattleFile("boss"), "--skills", bad), "bad.json");
         }
 
+        /// <summary>전투 로그에 나오지 않는 값도 파일에 적힌 대로 읽는다. 적지 않으면 해제할 수 있는 상태다.</summary>
+        [Test]
+        public void StatusFile_IsReadAsWritten()
+        {
+            var path = Path.Combine(_tmp, "statuses.json");
+            File.WriteAllText(path, """
+                [{ "id": "a", "name": "하나", "category": "Dot", "isDebuff": false, "refreshMode": "Refresh", "tickCoefPercent": 1, "dispellable": false, "iconKey": "icon" },
+                 { "id": "b", "name": "둘", "category": "Dot", "isDebuff": true, "refreshMode": "Refresh", "tickCoefPercent": 1 }]
+                """);
+
+            var statuses = StatusFiles.Load(path);
+
+            Assert.That(statuses.Values.Select(s => $"{s.Name} {s.IsDebuff} {s.Dispellable} {s.IconKey ?? "-"} {s.MaxStacks}"),
+                Is.EqualTo(new[] { "하나 False False icon 1", "둘 True True - 1" }));
+        }
+
+        /// <summary>판을 돌리는 중에 원본 상태 파일이 망가져도 시작할 때의 내용으로 끝까지 돈다.</summary>
+        [Test]
+        public void StatusFile_IsReadOnceAtTheStart()
+        {
+            var options = Options(BattleFile("boss"), 3);
+            options.Statuses = Path.Combine(_tmp, "statuses.json");
+            File.Copy(Statuses, options.Statuses);
+            options.Policies.Clear();
+            options.Policies.Add(new PolicyChoice("auto", () =>
+            {
+                File.WriteAllText(options.Statuses, "broken");
+                return new AutoStyle();
+            }));
+            options.Threads = 1;
+
+            Assert.That(Experiment.Run(options).Summaries.Single().Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void AWrongStatusFile_IsNamedByItsOwnPath()
+        {
+            var bad = Path.Combine(_tmp, "bad-statuses.json");
+            File.WriteAllText(bad, "[");
+            AssertFails(Run("--battle", BattleFile("boss"), "--statuses", bad), bad);
+        }
+
         /// <summary>패시브는 모을 스킬이 아니다. 능동 스킬이 없으면 언제나 일반 공격을 고른다.</summary>
         [Test]
         public void Save_IgnoresPassives()
