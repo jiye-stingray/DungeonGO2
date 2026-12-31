@@ -36,25 +36,23 @@ namespace DungeonGO2.Tests.EditMode
         [Test]
         public void AllArt_FollowsStyleGuideImportSettings()
         {
-            string[] paths = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets" })
-                .Select(AssetDatabase.GUIDToAssetPath)
-                .Distinct()
-                .Where(path => !ExcludedFolders.Any(path.StartsWith))
+            (string path, ArtSettings settings)[] art = AssetDatabase.GetAllAssetPaths()
+                .Where(path => path.StartsWith("Assets/") && !ExcludedFolders.Any(path.StartsWith))
                 .OrderBy(path => path)
+                .Select(path => (path, settings: ArtSettings.Read(path)))
+                .Where(item => item.settings != null)
                 .ToArray();
 
-            Assert.IsNotEmpty(paths, "검사할 그림을 찾지 못했다.");
+            Assert.IsNotEmpty(art, "검사할 그림을 찾지 못했다.");
 
-            List<string> violations = paths
-                .Select(path => (path, settings: ArtSettings.Read(path)))
-                .Where(art => art.settings != null)
-                .Select(art => (art.path, problems: FindProblems(art.path, art.settings).ToArray()))
+            List<string> violations = art
+                .Select(item => (item.path, problems: FindProblems(item.path, item.settings).ToArray()))
                 .Where(result => result.problems.Length > 0)
                 .Select(result => $"{result.path}: {string.Join(", ", result.problems)}")
                 .ToList();
 
             Assert.IsEmpty(violations,
-                $"그림 {violations.Count}개가 docs/art/style.md 의 가져오기 설정과 다르다.\n"
+                $"그림 {art.Length}개 중 {violations.Count}개가 docs/art/style.md 의 가져오기 설정과 다르다.\n"
                 + string.Join("\n", violations));
         }
 
@@ -104,7 +102,7 @@ namespace DungeonGO2.Tests.EditMode
             /// <summary>플랫폼별 덮어쓰기가 있으면 그것을, 없으면 기본 설정을 돌려준다.</summary>
             public Func<string, BuildTarget, TextureImporterPlatformSettings> GetEffectivePlatformSettings { get; private set; }
 
-            /// <summary>그림 파일이 아니면(씬 템플릿의 미리보기 등) null.</summary>
+            /// <summary>그림 파일이 아니면 null.</summary>
             public static ArtSettings Read(string path)
             {
                 switch (AssetImporter.GetAtPath(path))
