@@ -27,16 +27,16 @@ namespace DungeonGO2.BattleLab
         {
             ["--battle"] = (request, value) => request.Options.Battles.Add(value),
             ["--config"] = (request, value) => request.Options.Config = value,
-            ["--games"] = (request, value) => request.Options.Games = Int("--games", value, 1),
-            ["--seed"] = (request, value) => request.Options.Seed = Int("--seed", value, int.MinValue),
+            ["--games"] = (request, value) => request.Options.Games = Int(value, 1),
+            ["--seed"] = (request, value) => request.Options.Seed = Int(value, int.MinValue),
             ["--policy"] = (request, value) => AddPolicies(request.Options, value),
-            ["--threads"] = (request, value) => request.Options.Threads = Int("--threads", value, 1),
+            ["--threads"] = (request, value) => request.Options.Threads = Int(value, 1),
             ["--format"] = (request, value) =>
             {
                 if (!Formats.TryGetValue(value, out var write)) throw new ArgumentException("--format is unknown: " + value + " (use " + string.Join(", ", Formats.Keys) + ")");
                 request.Write = write;
             },
-            ["--step-limit"] = (request, value) => request.Options.StepLimit = Int("--step-limit", value, 1)
+            ["--step-limit"] = (request, value) => request.Options.StepLimit = Int(value, 1)
         };
 
         internal static readonly Dictionary<string, Func<LabReport, string>> Formats = new Dictionary<string, Func<LabReport, string>>
@@ -81,7 +81,14 @@ namespace DungeonGO2.BattleLab
                 if (i + 1 == args.Length) throw new ArgumentException(name + " needs a value");
                 if (name != "--battle" && !given.Add(name)) throw new ArgumentException(name + " is given twice");
 
-                apply(request, args[i + 1]);
+                try
+                {
+                    apply(request, args[i + 1]);
+                }
+                catch (FormatException e)
+                {
+                    throw new ArgumentException(name + " " + e.Message);
+                }
             }
 
             if (options.Battles.Count == 0) throw new ArgumentException("--battle is required");
@@ -102,16 +109,17 @@ namespace DungeonGO2.BattleLab
                         "so a search could only look ahead with the real future rolls");
                 }
 
-                if (!PlayStyles.TryGet(policy, out var create)) throw new ArgumentException("--policy is unknown: " + policy + " (use " + string.Join(", ", PlayStyles.Names) + ")");
+                if (!PlayStyles.TryGet(policy, out var choice)) throw new ArgumentException("--policy is unknown: " + policy + " (use " + string.Join(", ", PlayStyles.Names) + ")");
                 if (options.Policies.Any(chosen => chosen.Name == policy)) throw new ArgumentException("--policy has " + policy + " twice");
-                options.Policies.Add(new PolicyChoice(policy, create));
+                options.Policies.Add(choice);
             }
         }
 
-        private static int Int(string name, string value, int min)
+        /// <summary>틀린 값은 FormatException 이고, Parse 가 인자 이름을 앞에 붙인다.</summary>
+        private static int Int(string value, int min)
         {
-            if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)) throw new ArgumentException(name + " is not an int: " + value);
-            if (number < min) throw new ArgumentException(name + " must be " + min + " or more");
+            if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)) throw new FormatException("is not an int: " + value);
+            if (number < min) throw new FormatException("must be " + min + " or more");
             return number;
         }
 
@@ -174,7 +182,7 @@ namespace DungeonGO2.BattleLab
                     pairs.Add(new[]
                     {
                         c.A.Battle, c.A.Style, c.B.Style, Whole(c.Pairs), Whole(c.BothWin), Whole(c.OnlyA), Whole(c.OnlyB), Whole(c.Neither),
-                        Signed(100 * c.WinDiff, 1), Signed(100 * c.WinDiffLow, 1) + ".." + Signed(100 * c.WinDiffHigh, 1),
+                        Signed(100 * c.WinDiff, 2), Signed(100 * c.WinDiffLow, 2) + ".." + Signed(100 * c.WinDiffHigh, 2),
                         Signed(c.HpDiffWhenBothWin, 1), Signed(c.RoundDiffWhenBothWin, 2)
                     });
                 }

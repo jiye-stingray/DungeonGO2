@@ -52,14 +52,18 @@ namespace DungeonGO2.BattleLab
 
         public static IReadOnlyList<string> Names { get; } = Registry.Keys.ToList();
 
-        /// <summary>이름의 방식을 만드는 함수. 없는 이름이면 false 다.</summary>
-        public static bool TryGet(string name, out Func<PlayStyle> create) => Registry.TryGetValue(name, out create);
+        /// <summary>이름의 방식. 없는 이름이면 false 다.</summary>
+        public static bool TryGet(string name, out PolicyChoice choice)
+        {
+            choice = Registry.TryGetValue(name, out var create) ? new PolicyChoice(name, create) : null;
+            return choice != null;
+        }
     }
 
     /// <summary>실험에 넣은 방식 하나. 이름은 결과에 쓰고, 판을 돌릴 때는 Create 로 새로 만든다.</summary>
     internal sealed class PolicyChoice
     {
-        public PolicyChoice(string name, Func<PlayStyle> create)
+        internal PolicyChoice(string name, Func<PlayStyle> create)
         {
             Name = name;
             Create = create;

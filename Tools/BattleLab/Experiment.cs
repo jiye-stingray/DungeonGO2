@@ -49,19 +49,23 @@ namespace DungeonGO2.BattleLab
             var snapshot = Directory.CreateTempSubdirectory("battlelab-");
             try
             {
+                // 판을 돌리기 전에 모든 입력을 확인하고 복사한다. 오류 문구에 원래 경로가 나오게 원본으로 먼저 확인한다.
                 var config = Copy(options.Config, snapshot, "config.json");
-                var summaries = new List<Summary>();
-                var comparisons = new List<Comparison>();
+                var inputs = new List<(string Name, Func<int, BattleSimulation> Create)>();
                 for (var i = 0; i < options.Battles.Count; i++)
                 {
-                    // 오류 문구에 원래 경로가 나오게 원본으로 먼저 확인하고, 복사한 뒤 복사본도 확인한다.
                     BattleFiles.Load(options.Config, options.Battles[i], options.Seed);
                     var battlePath = Copy(options.Battles[i], snapshot, "battle-" + i + ".json");
                     Func<int, BattleSimulation> create = seed => BattleFiles.Load(config, battlePath, seed);
                     create(options.Seed);
+                    inputs.Add((DisplayName(options.Battles[i]), create));
+                }
 
-                    var name = DisplayName(options.Battles[i]);
-                    var perPolicy = options.Policies.Select(policy => new Summary(name, policy.Name, Play(options, create, policy))).ToList();
+                var summaries = new List<Summary>();
+                var comparisons = new List<Comparison>();
+                foreach (var input in inputs)
+                {
+                    var perPolicy = options.Policies.Select(policy => new Summary(input.Name, policy.Name, Play(options, input.Create, policy))).ToList();
                     summaries.AddRange(perPolicy);
                     comparisons.AddRange(perPolicy.Skip(1).Select(other => new Comparison(perPolicy[0], other)));
                 }

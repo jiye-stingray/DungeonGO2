@@ -16,8 +16,8 @@ boss-battle  save     5000  100.0  99.9-100.0     0           0           0     
 win% and rounds count only the games that ended in a win or a loss
 
 same seeds, B minus A
-battle       A     B     pairs  both win  only A  only B  neither  win% diff   95% range  hp diff  round diff
-boss-battle  auto  save   5000      5000       0       0        0       +0.0  +0.0..+0.0    +58.2       -3.21
+battle       A     B     pairs  both win  only A  only B  neither  win% diff     95% range  hp diff  round diff
+boss-battle  auto  save   5000      5000       0       0        0      +0.00  -0.04..+0.04    +58.2       -3.21
 pairs are the seeds both policies finished; hp diff and round diff count only the seeds both won
 ```
 
@@ -50,7 +50,7 @@ pairs are the seeds both policies finished; hp diff and round diff count only th
 
 다섯 판 모두 세 방식이 100% 이긴다(구간 99.9~100). 승률로는 가를 수 없어 라운드와 남은 HP 를 본다. 지금 자동전투는 코스트 1 스킬을 바로 써서 코스트 3 광역기가 나오지 않는다(02 에서 남긴 질문). 이 때문에 슬라임 다섯 마리 판은 auto 1.2%, save 98.6% 로 크게 갈린다.
 
-속도: 맥(성능 코어 5, 효율 코어 10)에서 Release 빌드, 초당 약 4,000~8,000판(다른 작업과 함께 돌 때 낮다). 75,000판이 9~15초다. 한 판 시간의 약 60% 는 판마다 JSON 을 다시 읽는 데 든다.
+속도: 맥(성능 코어 5, 효율 코어 10)에서 Release 빌드, 초당 약 4,000~10,000판(다른 작업과 함께 돌 때 낮다). 75,000판이 7~15초다. 한 판 시간의 약 60% 는 판마다 JSON 을 다시 읽는 데 든다.
 
 ## AI 에게 맡긴 일
 
@@ -66,5 +66,5 @@ pairs are the seeds both policies finished; hp diff and round diff count only th
 
 - Codex 종합 판정(1차 FAIL): 이름이 같은 전투 파일 둘을 주면 서로 다른 전투가 한 묶음으로 비교되었다. 걸음 상한이 한 걸음 늦게 걸렸고, 자동전투에 맡긴 턴의 걸음은 세지 않았다. 적이 HP 를 32비트 끝까지 가지면 남은 HP 합이 넘쳐 실행 전체가 멈췄다. 검사 스크립트의 `search` 확인이 실패해도 통과로 끝났다. "같은 시드면 운이 같다"는 문서 문장이 틀렸다. 모두 고쳤다.
 - Codex 구조 판정(NOT-YET): 방식 이름이 세 곳에 있었고, 실험 실행과 터미널 출력이 한 파일에 있었고, `Decision` 의 "Skill 이 null 이면 일반 공격"이라는 설명이 자동전투 위임과 겹쳤다. 방식 등록을 한 표로, 인자와 출력 형식도 각각 한 표로 모았고, 실험은 `Experiment` 로 나눴다.
-- Codex 2차: 종합 판정 PASS. 주의 둘(승패가 모두 같으면 승률 차 구간이 0 폭, 판마다 파일을 다시 읽어 도는 중에 바뀌면 섞임)과 구조 판정의 남은 지적(방식과 출력 형식을 두 번 찾음, 테스트의 방식 목록이 등록표와 따로임)을 고쳤다. 구간은 Agresti-Min 방식으로 바꾸고, 시작할 때 파일을 복사해 그것만 읽는다.
+- Codex 2차: 종합 판정 PASS. 주의 둘(승패가 모두 같으면 승률 차 구간이 0 폭, 판마다 파일을 다시 읽어 도는 중에 바뀌면 섞임)과 구조 판정의 남은 지적(방식과 출력 형식을 두 번 찾음, 테스트의 방식 목록이 등록표와 따로임)을 고쳤다. 구간은 Agresti-Min 방식으로 바꾸고, 판을 돌리기 전에 모든 파일을 확인·복사해 그것만 읽는다. 표의 승률 차 구간은 소수 둘째 자리까지 쓴다.
 - 일부러 틀리게 바꿔 보기: 처음 8가지 중 3가지(무작위 방식의 시드 고정, 병렬 결과의 자리 섞기, 비교 차이의 부호)를 테스트가 놓쳐 테스트를 더했다. 고친 뒤 14가지 모두 잡는다.

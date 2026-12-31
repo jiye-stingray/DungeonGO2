@@ -14,7 +14,9 @@ namespace DungeonGO2.BattleLabTests
         private static readonly string Data = FindData();
         private static string Config => Path.Combine(Data, "battle-config.json");
         private static string BattleFile(string name) => Path.Combine(Data, name + "-battle.json");
-        private static readonly string[] AllBattles = { "sample", "boss", "damage", "stat", "target" };
+        /// <summary>데이터 폴더의 모든 전투. 이름은 "-battle.json" 앞부분이다.</summary>
+        private static readonly string[] AllBattles = Directory.EnumerateFiles(Data, "*-battle.json")
+            .Select(path => Path.GetFileName(path)[..^"-battle.json".Length]).OrderBy(name => name, StringComparer.Ordinal).ToArray();
 
         private string _tmp;
 
@@ -228,7 +230,7 @@ namespace DungeonGO2.BattleLabTests
             var options = new Options { Games = games, Config = config ?? Config, Threads = 4 };
             options.Battles.Add(battle);
             PlayStyles.TryGet("auto", out var auto);
-            options.Policies.Add(new PolicyChoice("auto", auto));
+            options.Policies.Add(auto);
             return options;
         }
 
@@ -393,6 +395,8 @@ namespace DungeonGO2.BattleLabTests
         [TestCase("zero", new[] { "--games", "0" }, "--games must be 1 or more")]
         [TestCase("text", new[] { "--seed", "x" }, "--seed is not an int: x")]
         [TestCase("format", new[] { "--format", "xml" }, "--format is unknown: xml")]
+        [TestCase("threads", new[] { "--threads", "0" }, "--threads must be 1 or more")]
+        [TestCase("limit", new[] { "--step-limit", "x" }, "--step-limit is not an int: x")]
         public void Arguments_AreChecked(string _, string[] args, string message)
         {
             var withBattle = message == "--battle is required" ? args : new[] { "--battle", BattleFile("boss") }.Concat(args).ToArray();
@@ -412,6 +416,20 @@ namespace DungeonGO2.BattleLabTests
             var bad = Path.Combine(_tmp, "bad.json");
             File.WriteAllText(bad, "{\"battleId\":");
             AssertFails(Run("--battle", bad, "--config", Config), "bad.json");
+        }
+
+        [Test]
+        public void ALaterBrokenBattleFile_StopsBeforeAnyGame()
+        {
+            var bad = Path.Combine(_tmp, "bad.json");
+            File.WriteAllText(bad, "{\"battleId\":");
+            var options = Options(BattleFile("boss"), 1000000);
+            options.Battles.Add(bad);
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var error = Assert.Throws<ArgumentException>(() => Experiment.Run(options));
+            Assert.That(error.Message, Does.StartWith(bad));
+            Assert.That(watch.Elapsed.TotalSeconds, Is.LessThan(10));
         }
 
         private static void AssertFails(CliRun run, string message)
