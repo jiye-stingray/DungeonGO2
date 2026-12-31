@@ -108,6 +108,10 @@ STATS
 
 # 숫자 표기가 다른 지역 설정에서도 같은 값을 읽고 적는다.
 for locale in ar_EG.UTF-8 fa_IR.UTF-8 de_DE.UTF-8; do
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 | diff "$golden" -
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic,skill_cleave,basic,basic,basic,skill_cleave | diff "$boss_golden" -
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$target" \
+    --actions basic@3,basic,skill_execute,skill_arrow@2,basic,basic@1,skill_execute | diff "$target_golden" -
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$stat" --actions basic,skill_cleave,basic,skill_cleave | diff "$stat_golden" -
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$damage" --actions "$damage_actions" | diff "$damage_golden" -
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
