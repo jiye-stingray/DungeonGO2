@@ -361,14 +361,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void StatusRule_MayChangeTheBattle()
         {
+            var next = 0;
             var skill = Active(1, TargetType.AllEnemies, "s", new ApplyStatusEffect("status_burn"), new ShieldEffect(10, targetType: TargetType.Self));
-            var kit = UseFirstSkill(Setup(Hero(skill), Enemy(0), Enemy(1)), k => k.Rules.OnApplyStatus = (owner, target, _, effect) =>
+            var kit = UseFirstSkill(Setup(Hero(skill), Enemy(0), Enemy(1), Enemy(2)), k =>
             {
-                if (target.UnitId == 1) k.Kill(2);
+                k.Rules.OnApplyStatus = (owner, target, _, effect) =>
+                {
+                    if (target.UnitId == 1) k.Kill(2);
+                };
+                k.On(TriggerType.AfterAction, 0, () => next = k.Battle.Roll(0, 1000000));
             });
 
-            // 앞의 부여가 죽인 유닛에게는 부르지 않는다.
-            Assert.AreEqual(1, kit.Log.Count(line => line.StartsWith("ApplyStatus")));
+            // 앞의 부여가 죽인 유닛은 부르지도, 확률을 굴리지도 않는다. 그 뒤의 유닛은 이어진다.
+            CollectionAssert.AreEqual(new[] { "ApplyStatus 1", "ApplyStatus 3" }, kit.Log.Where(line => line.StartsWith("ApplyStatus")));
+            Assert.AreEqual(RollAfter(1, 2), next);
             Assert.AreEqual(10, kit.Unit(0).Shield);
         }
 

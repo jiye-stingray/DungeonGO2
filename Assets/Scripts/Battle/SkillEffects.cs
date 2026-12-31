@@ -46,6 +46,8 @@ namespace DungeonGO2.Battle
                 foreach (var target in chosen.Remaining())
                 {
                     if (!CanGoOn(owner)) break;
+                    // 앞 대상에게 한 일로 죽은 대상에는 확률도 굴리지 않는다.
+                    if (!target.IsAlive) continue;
                     Apply(owner, target, skill, effect);
                 }
             }
