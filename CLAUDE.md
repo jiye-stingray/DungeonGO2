@@ -59,5 +59,5 @@
 ## 코드 규칙
 - 전투 로직은 순수 C#으로 작성하고 UnityEngine 연출 코드와 분리한다. 로직은 시드 하나로 결정적이어야 하며 이벤트 로그를 남긴다(기획서 01 규칙 8).
 - 테스트는 `Assets/Tests/EditMode/` 아래 asmdef에 둔다. 새 게임 코드 어셈블리를 만들면 테스트 asmdef의 references에 추가한다.
-- 전투 규칙은 유니티 없이 확인한다. 빌드·테스트는 `Tools/check.sh`, 한 판 돌리기는 `~/.dotnet/dotnet run --project Tools/BattleCli -- --seed 918273`(플레이어 행동을 넣으려면 `--actions basic,skill_cleave`, 때릴 적까지 정하려면 `--actions basic@3,skill_cleave`, 다른 판은 `--battle <json>`, 전투를 돌리지 않고 유닛의 최종 스탯과 내역만 보려면 `--stats <unitId>`). 같은 테스트를 유니티 EditMode 도 돌린다.
+- 전투 규칙은 유니티 없이 확인한다. 빌드·테스트는 `Tools/check.sh`, 한 판 돌리기는 `~/.dotnet/dotnet run --project Tools/BattleCli -- --seed 918273`(플레이어 행동을 넣으려면 `--actions basic,skill_cleave`, 때릴 적까지 정하려면 `--actions basic@3,skill_cleave`, 다른 판은 `--battle <json>`, 다른 스킬 정의는 `--skills <json>`, 전투를 돌리지 않고 유닛의 최종 스탯과 내역만 보려면 `--stats <unitId>`). 같은 테스트를 유니티 EditMode 도 돌린다.
 - 수치 밸런스 값은 코드에 하드코딩하지 않고 데이터(ScriptableObject 또는 JSON)로 둔다. 기획서의 예시값을 기본값으로 쓴다.
