@@ -130,6 +130,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             StringAssert.Contains(field, exception.Message);
         }
 
+        [TestCase("0.1", "100")]
+        [TestCase("100", "0")]
+        public void DamageConfigAtTheEdge_IsAccepted(string defenseConstant, string variance)
+        {
+            var damage = new DamageConfig(Number(defenseConstant), 1, Number(variance));
+
+            Assert.AreEqual(defenseConstant, damage.DefenseConstant.ToString());
+            Assert.AreEqual(variance, damage.VariancePercent.ToString());
+        }
+
         [Test]
         public void NullDamageConfig_Throws()
         {

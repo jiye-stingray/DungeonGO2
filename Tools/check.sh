@@ -161,6 +161,11 @@ battle "[$(enemy 0),$(enemy 1),$(enemy 2),$(enemy 3),$(enemy 4)]"
 "$dotnet" "$cli" --seed 918273 --battle "$tmp/battle.json" >"$tmp/out"
 tail -n 1 "$tmp/out" | grep -F "result=Lose reason=PlayerDied round=7"
 
+# 피해 설정의 세 값은 소수까지 그대로 쓰인다.
+config 5 50 '[1]' 5 "" "" "$(damage_values 12.5 99 0.5)"
+"$dotnet" "$cli" --seed 918273 --config "$tmp/config.json" --actions skill_fireball >"$tmp/out"
+sed -n '/^6 /p' "$tmp/out" | grep -F "damage=99 " | grep -F "layers=Defense:38.5," | grep -F "Variance:100.4"
+
 # 잘못된 입력은 종료 코드 1, 표준 출력 없음, 표준 오류 한 줄이다.
 fails() { # 오류에 있어야 할 말, CLI 인자...
   local word=$1 status=0

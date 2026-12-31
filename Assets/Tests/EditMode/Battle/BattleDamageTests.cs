@@ -206,6 +206,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void Basic_UsesTheGivenCoef()
+        {
+            // 100 × 1.5 × 100/150 × 1.1 × 0.8 × 1.5
+            Assert.AreEqual(132, new Example { Kind = DamageKind.Basic }.Deal().FinalDamage);
+        }
+
+        [Test]
         public void Basic_AddsBasicDmgOnly()
         {
             var example = new Example { Kind = DamageKind.Basic, Options = request => { } }.Attacker((StatType.CritRate, 0));
@@ -275,6 +282,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var crit = new Example().Attacker((StatType.CritRate, Number(chance)));
             crit.Setup.Seed = SeedWhere(random => random.Next() != 0 && random.Range(0, 999) == roll);
             Assert.AreEqual(succeeds, crit.Deal().IsCrit);
+        }
+
+        [TestCase(744, true)]
+        [TestCase(745, false)]
+        public void Dodge_UsesTenths(int roll, bool hits)
+        {
+            var example = new Example().Target((StatType.Dodge, Number("25.5")));
+            example.Setup.Seed = SeedWhere(random => random.Range(0, 999) == roll);
+
+            Assert.AreEqual(hits, !example.Deal().IsMiss);
         }
 
         [Test]
@@ -409,6 +426,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(damage, example.Deal().FinalDamage);
         }
 
+        [TestCase(DamageKind.Dot)]
+        [TestCase(DamageKind.True)]
+        public void SmallDamageOfEveryKind_IsTheMinimum(DamageKind kind)
+        {
+            var example = new Example { Kind = kind }.Attacker((StatType.Atk, 1));
+            example.Setup.Config.Damage = Damage(0, 5);
+
+            Assert.AreEqual(5, example.Deal().FinalDamage);
+        }
+
         [Test]
         public void HugeDamage_IsCutToInt()
         {
@@ -518,6 +545,46 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void UnitKilledByItsOwnHitTaken_GetsNoMoreCallbacks()
+        {
+            var second = new List<string>();
+            var kit = WithHits(Setup(Player(), Enemy(0), Enemy(1)), new List<string>(), (k, unit, source) => k.Kill(unit.UnitId));
+            kit.Battle.Subscribe(TriggerType.HitTaken, (trigger, unit, source) => second.Add("HitTaken " + unit.UnitId));
+            kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) => kit.DealPiercing(1, 1, 0));
+
+            kit.Step();
+
+            CollectionAssert.IsEmpty(second);
+            Assert.AreEqual(1, kit.Count("UnitDied 1"));
+        }
+
+        /// <summary>적의 피해에 앞의 콜백이 마지막 적을, 뒤의 콜백이 플레이어를 죽인다. 승리는 피해가 다 끝난 뒤에 본다.</summary>
+        [Test]
+        public void HitTakenThatKillsBothSides_Loses()
+        {
+            var kit = WithHits(Setup(Player(), Enemy(0)), new List<string>(), (k, unit, source) => k.Kill(1));
+            kit.Battle.Subscribe(TriggerType.HitTaken, (trigger, unit, source) => kit.DealPiercing(0, 99999, 1));
+            kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) => kit.DealPiercing(0, 1, 1));
+
+            kit.Step();
+
+            Assert.AreEqual(Result.Lose, kit.Battle.State.Result);
+        }
+
+        [Test]
+        public void DamageWhoseHitTakenEndsTheBattle_StillReturnsItsResult()
+        {
+            DamageResult result = null;
+            var kit = WithHits(Setup(Player(), Enemy(0)), new List<string>(), (k, unit, source) => k.Kill(0));
+            kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) => result = kit.DealPiercing(1, 10, 0));
+
+            kit.Step();
+
+            Assert.AreEqual(Result.Lose, kit.Battle.State.Result);
+            Assert.AreEqual(10, result.FinalDamage);
+        }
+
+        [Test]
         public void CounterThatKillsThePlayer_LosesAtOnce()
         {
             var hits = new List<string>();
@@ -585,6 +652,30 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(0, example.Kit.Count("HitTaken 1 by 0"));
         }
 
+        [TestCase(100, 30, EventType.ShieldBroken, EventType.Damaged, EventType.UnitDied)]
+        [TestCase(0, 0, EventType.Miss)]
+        public void SourceOfTheRequest_IsOnEveryEvent(int accuracy, int shield, params EventType[] expected)
+        {
+            var example = new Example().Attacker((StatType.Accuracy, accuracy)).Target((StatType.Hp, 50));
+            example.Setup.Enemies[0].InitialShield = shield;
+            example.Options = request => request.SourceRef = new SourceRef(SourceKind.Companion, 2);
+
+            example.Deal();
+
+            CollectionAssert.AreEqual(expected.Select(type => type + " Companion 2"), example.Kit.Battle.State.Events.Where(e => e.TargetId == 1)
+                .Select(e => e.Type + " " + e.SourceRef.Value.Kind + " " + e.SourceRef.Value.Id));
+        }
+
+        [Test]
+        public void TrueDamage_LogHasNoLayers()
+        {
+            var example = new Example { Kind = DamageKind.True };
+
+            example.Deal();
+
+            StringAssert.Contains(" kind=True damage=150 hp=350 steps=base:150,defense:150,bonus:150,crit:150\n", BattleLogText.Write(example.Kit.Battle.State));
+        }
+
         [Test]
         public void DeadAttacker_StillDealsDamage()
         {
@@ -645,6 +736,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         [TestCase(DamageKind.True, 0)]
         [TestCase(DamageKind.Skill, 10)]
+        [TestCase(DamageKind.Basic, 10)]
+        [TestCase(DamageKind.Dot, 10)]
         public void InvalidFlatDamage_IsRejected(DamageKind kind, int amount)
         {
             AssertInvalid("flatDamage", kit => new DamageRequest(kit.Unit(0), kit.Unit(1), kind) { FlatDamage = amount });
@@ -703,6 +796,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 kit.Kill(1);
                 var before = kit.Snapshot();
                 Assert.IsNull(kit.Battle.DealDamage(new DamageRequest(kit.Unit(0), kit.Unit(1), DamageKind.Basic)));
+                AssertRejected<ArgumentException>(kit, () => kit.Battle.DealDamage(new DamageRequest(kit.Unit(0), kit.Unit(1), DamageKind.Basic) { CoefPercent = 0 }));
                 Assert.AreEqual(before, kit.Snapshot());
                 next = kit.Battle.Roll(0, 1000000);
             });
@@ -710,6 +804,37 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step();
 
             Assert.AreEqual(RollAfter(1, 0), next);
+        }
+
+        [Test]
+        public void BrokenBattle_RejectsDamage()
+        {
+            var kit = new BattleTestKit(Setup(Player(), Enemy(0), Enemy(1)));
+            var calls = 0;
+            kit.On(TriggerType.UnitDied, 1, () => throw new NotSupportedException());
+            kit.Battle.Subscribe(TriggerType.BattleStart, (trigger, unit, source) =>
+            {
+                calls++;
+                Assert.Throws<NotSupportedException>(() => kit.Kill(1));
+                AssertRejected<InvalidOperationException>(kit, () => kit.DealPiercing(2, 1, 0));
+            });
+
+            Assert.Throws<InvalidOperationException>(() => kit.Step());
+            Assert.AreEqual(1, calls);
+        }
+
+        [Test]
+        public void BuffOnTheTargetDuringTheBattle_IsUsed()
+        {
+            var example = new Example();
+            example.Options = request =>
+            {
+                request.CoefPercent = 150;
+                example.Kit.Battle.AddModifier(request.Target, Flat(StatType.DmgTaken, -50));
+            };
+
+            // -20 과 -50 을 더해 -70% 다: 100 × 1.3 × 0.3 × 1.5 = 58.5
+            Assert.AreEqual(58, example.Deal().FinalDamage);
         }
 
         [Test]
