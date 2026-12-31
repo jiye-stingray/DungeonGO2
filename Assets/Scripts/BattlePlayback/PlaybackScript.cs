@@ -77,22 +77,15 @@ namespace DungeonGO2.Battle.Playback
             /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             private int? _strikeActor;
-            /// <summary>유닛·스킬마다 마지막으로 상대를 고른 것이 히트마다 다시 고르는 대상(무작위, 최저 HP)인가.</summary>
+            /// <summary>유닛·스킬마다 이번 행동에서 상대를 고른 것이 히트마다 다시 고르는 대상(무작위, 최저 HP)인가.</summary>
             private readonly Dictionary<(int, int?), bool> _repicks = new Dictionary<(int, int?), bool>();
-            /// <summary>유닛마다 TargetsResolved 가 속한 스킬. 행동을 고르거나 패시브가 발동하거나 그 스킬로 때리면 바뀐다.</summary>
+            /// <summary>유닛마다 지금 돌고 있는 스킬. 행동을 고르거나 패시브가 발동하거나 그 스킬로 때리면 바뀐다.</summary>
             private readonly Dictionary<int, int?> _skillOf = new Dictionary<int, int?>();
-            /// <summary>
-            /// 행동을 골랐고 그 대상을 아직 고르지 않은 유닛의 스킬과 고른 대상. 같은 대상을 요청한 고름이 행동의 것이다.
-            /// 그사이 발동한 패시브(공격 시)의 고름은 발동 바로 뒤의 것이거나 패시브만 쓰는 대상(때린 쪽, 행동의 대상)이라 가린다.
-            /// </summary>
-            private readonly Dictionary<int, (int?, IReadOnlyList<int>)> _choosing = new Dictionary<int, (int?, IReadOnlyList<int>)>();
-            /// <summary>발동했고 아직 대상을 고르지 않은 패시브. 발동 바로 뒤의 고름은 그 패시브의 것이다.</summary>
-            private readonly HashSet<(int, int?)> _freshPassives = new HashSet<(int, int?)>();
-            private int? _strikeSkill;
+            /// <summary>유닛마다 마지막 피격 뒤에 상대를 고른 것. 다음 피격이 어느 스킬의 것인지 보고 그 스킬에 붙인다.</summary>
+            private readonly Dictionary<int, List<Aim>> _aims = new Dictionary<int, List<Aim>>();
             /// <summary>모으는 피격의 스킬과 마지막으로 맞힌 슬롯.</summary>
+            private int? _strikeSkill;
             private int _lastSlot;
-            /// <summary>피격을 모으는 도중 다른 유닛이나 다른 스킬이 상대를 대상으로 잡은 것. 그 유닛이 그 스킬로 실제로 때릴 때 돌진으로 낸다. 다음 차례가 오면 버린다.</summary>
-            private readonly Dictionary<(int, int?), PlaybackCue> _pendingLunges = new Dictionary<(int, int?), PlaybackCue>();
 
             public Builder(IReadOnlyList<UnitSnapshot> start)
             {
@@ -107,16 +100,15 @@ namespace DungeonGO2.Battle.Playback
                 switch (e.Type)
                 {
                     case EventType.RoundStarted:
-                        _pendingLunges.Clear();
                         Single(PlaybackCue.RoundStart(e.Seq, ((RoundStartedPayload)e.Payload).Round));
                         break;
                     case EventType.TurnStarted:
-                        _pendingLunges.Clear();
-                        _freshPassives.Clear();
+                        _aims.Clear();
+                        _repicks.Clear();
                         Single(PlaybackCue.TurnStart(e.Seq, e.ActorId.Value));
                         break;
                     case EventType.TargetsResolved:
-                        AddLunge(e);
+                        AddAim(e);
                         break;
                     case EventType.ShieldBroken:
                         _brokenShields[e.TargetId.Value] = e.Seq;
@@ -160,19 +152,12 @@ namespace DungeonGO2.Battle.Playback
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
                         break;
                     case EventType.ActionChosen:
-                        var chosen = (ActionChosenPayload)e.Payload;
-                        _skillOf[e.ActorId.Value] = chosen.SkillInstanceId;
-                        _choosing[e.ActorId.Value] = (chosen.SkillInstanceId, chosen.TargetIds);
+                        _skillOf[e.ActorId.Value] = ((ActionChosenPayload)e.Payload).SkillInstanceId;
+                        foreach (var key in _repicks.Keys.Where(key => key.Item1 == e.ActorId.Value).ToArray()) _repicks.Remove(key);
                         break;
                     case EventType.PassiveTriggered:
-                        // 보이는 동작은 없고 그 효과의 이벤트가 보인다. 뒤따르는 대상 고름은 이 패시브의 것이다.
-                        if (e.ActorId.HasValue)
-                        {
-                            var passive = ((PassiveTriggeredPayload)e.Payload).SkillInstanceId;
-                            _skillOf[e.ActorId.Value] = passive;
-                            _freshPassives.Add((e.ActorId.Value, passive));
-                        }
-
+                        // 보이는 동작은 없고 그 효과의 이벤트가 보인다. 뒤따르는 대상 고름은 이 패시브의 것으로 본다.
+                        if (e.ActorId.HasValue) _skillOf[e.ActorId.Value] = ((PassiveTriggeredPayload)e.Payload).SkillInstanceId;
                         break;
                     case EventType.EnergyChanged:
                     case EventType.FocusChanged:
@@ -234,50 +219,66 @@ namespace DungeonGO2.Battle.Playback
             }
 
             /// <summary>
-            /// 상대 진영을 칠 때만 돌진하고 앞의 피격을 닫는다. 자기와 아군에게 거는 것은 제자리에서 하며 묶음을 나누지 않는다.
-            /// 다른 유닛이나 다른 스킬의 피격을 모으는 중이면(맞은 적이나 때린 쪽의 패시브) 그 유닛이 그 스킬로 실제로 때릴 때까지 미루고,
-            /// 때리지 않고 끝나면 돌진하지 않는다. 같은 공격의 피격은 갈라지지 않는다.
+            /// 상대 진영을 고르면 그 고름을 그 유닛의 다음 피격까지 들고 있다. 자기와 아군만 고른 것은 제자리에서 하며 묶음에 상관없다.
+            /// 피해 없는 효과(스탯 등)가 고른 것은 피격이 따르지 않으니 돌진하지 않는다.
             /// </summary>
-            private void AddLunge(BattleEvent e)
+            private void AddAim(BattleEvent e)
             {
                 if (!e.ActorId.HasValue || !_units.TryGetValue(e.ActorId.Value, out var actor)) return;
 
                 var payload = (TargetsResolvedPayload)e.Payload;
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
-                _skillOf.TryGetValue(actor.UnitId, out var current);
-                var forPassive = _freshPassives.Remove((actor.UnitId, current)) || payload.TargetType == TargetType.ActionTarget || payload.TargetType == TargetType.Attacker;
-                if (!forPassive && _choosing.TryGetValue(actor.UnitId, out var choosing) && choosing.Item2.SequenceEqual(payload.RequestedIds))
-                {
-                    _choosing.Remove(actor.UnitId);
-                    _skillOf[actor.UnitId] = choosing.Item1;
-                }
-
                 if (opponents.Length == 0) return;
 
+                if (!_aims.TryGetValue(actor.UnitId, out var aims)) _aims[actor.UnitId] = aims = new List<Aim>();
                 _skillOf.TryGetValue(actor.UnitId, out var skillId);
-                var key = (actor.UnitId, skillId);
-                _repicks[key] = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
+                var repicks = payload.TargetType == TargetType.RandomEnemy || payload.TargetType == TargetType.LowestHpEnemy;
+                aims.Add(new Aim(skillId, repicks, PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents)));
+            }
 
-                var lunge = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
-                if (_strike.Count > 0 && (_strikeActor != actor.UnitId || _strikeSkill != skillId)) _pendingLunges[key] = lunge;
-                else Single(lunge);
+            /// <summary>
+            /// 피격 앞에 들고 있던 고름 중 이 피격의 것을 고른다. 같은 스킬이 고른 것 중 마지막이다.
+            /// 그 스킬이 이번 행동에서 아직 고른 적이 없으면 마지막 고름이다. 패시브가 끝난 뒤 행동이 고른 것은 패시브의 것으로 보였기 때문이다.
+            /// 고른 것이 있으면 돌진을 내고(앞의 피격은 닫힌다), 그 스킬이 히트마다 다시 고르는지 적는다.
+            /// </summary>
+            private void TakeAim(int actorId, int? skillId)
+            {
+                _skillOf[actorId] = skillId;
+                if (!_aims.TryGetValue(actorId, out var aims) || aims.Count == 0) return;
+
+                var aim = aims.LastOrDefault(item => item.SkillId == skillId) ?? (_repicks.ContainsKey((actorId, skillId)) ? null : aims.Last());
+                aims.Clear();
+                if (aim == null) return;
+
+                _repicks[(actorId, skillId)] = aim.Repicks;
+                Single(aim.Lunge);
+            }
+
+            /// <summary>상대를 고른 것 하나. SkillId 는 고를 때 돌던 스킬이다.</summary>
+            private sealed class Aim
+            {
+                public Aim(int? skillId, bool repicks, PlaybackCue lunge)
+                {
+                    SkillId = skillId;
+                    Repicks = repicks;
+                    Lunge = lunge;
+                }
+
+                public int? SkillId { get; }
+                public bool Repicks { get; }
+                public PlaybackCue Lunge { get; }
             }
 
             /// <summary>
             /// 같은 유닛이 같은 스킬로 슬롯 순서대로 잇달아 맞히는 피격을 한 묶음으로 모은다(전체 공격은 함께 맞는다).
             /// 때린 유닛이나 스킬이 바뀌거나, 같은 적이나 앞 슬롯을 맞히거나(여러 번 때리기, 스킬의 다음 효과),
-            /// 그 유닛이 그 스킬로 마지막으로 고른 상대가 히트마다 다시 고르는 대상이면 다음 묶음으로 넘긴다. 미뤄 둔 돌진이 그 유닛의 것이면 먼저 낸다.
+            /// 그 유닛이 그 스킬로 마지막으로 고른 상대가 히트마다 다시 고르는 대상이면 다음 묶음으로 넘긴다. 들고 있던 고름이 있으면 돌진을 먼저 낸다.
             /// </summary>
             private void StartHit(BattleEvent e, int targetId)
             {
                 var actorId = e.ActorId;
                 var skillId = ((DamageResult)e.Payload).SkillInstanceId;
-                if (actorId.HasValue) _skillOf[actorId.Value] = skillId;
-                if (actorId.HasValue && _pendingLunges.TryGetValue((actorId.Value, skillId), out var lunge))
-                {
-                    _pendingLunges.Remove((actorId.Value, skillId));
-                    Single(lunge);
-                }
+                if (actorId.HasValue) TakeAim(actorId.Value, skillId);
 
                 KeepOrder(targetId);
 

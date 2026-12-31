@@ -573,6 +573,23 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void TwoStrikePassiveOnAttack_LungesBeforeEachOfItsHits()
+        {
+            var jab = Passive(SkillTrigger.OnAttack, TargetType.SingleEnemy,
+                new DamageEffect(10, targetType: TargetType.SingleEnemy),
+                new DamageEffect(10, targetType: TargetType.SingleEnemy));
+            var setup = Setup(Player(atk: 100, skills: jab), Enemy(0), Enemy(1));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var firstTurn = script.Groups.SkipWhile(group => group.Cues[0].Kind != CueKind.TurnStart)
+                .TakeWhile(group => group.Cues[0].Kind != CueKind.TurnStart || group.Cues[0].UnitId == 0).ToArray();
+            var kinds = firstTurn.Where(group => group.Cues[0].Kind == CueKind.Lunge || group.Cues[0].Kind == CueKind.Hit)
+                .Select(group => group.Cues[0].Kind).ToArray();
+
+            CollectionAssert.AreEqual(new[] { CueKind.Lunge, CueKind.Hit, CueKind.Lunge, CueKind.Hit, CueKind.Lunge, CueKind.Hit }, kinds,
+                "패시브의 두 피격과 기본 공격은 저마다 돌진한 뒤 맞는다");
+        }
+
+        [Test]
         public void MultiHitAllEnemies_ShowsEachHitTogether()
         {
             var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies, hits: 2)), Enemy(0), Enemy(1), Enemy(2));
