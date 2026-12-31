@@ -424,9 +424,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             AssertSame(script.Final, model.Units);
         }
 
-        [TestCase(TargetType.LowestHpEnemy, 2, false)]
         [TestCase(TargetType.SingleEnemy, 1, false)]
-        [TestCase(TargetType.LowestHpEnemy, 2, true)]
+        [TestCase(TargetType.SingleEnemy, 1, true)]
         public void EffectsOfOneSkill_DoNotShareTheirHits(TargetType first, int firstTarget, bool shieldOnAttack)
         {
             var skill = Active(1, TargetType.AllEnemies, "pick_then_sweep",
@@ -441,6 +440,30 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             CollectionAssert.AreEqual(new[] { firstTarget }, hits[0], "대상을 따로 고른 효과");
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, hits[1], "스킬의 대상 전체를 치는 효과는 함께 맞는다");
+        }
+
+        [Test]
+        public void StatModOnOneEnemy_BeforeASweep_KeepsTheSweepTogether()
+        {
+            var skill = Active(1, TargetType.AllEnemies, "mark_then_sweep",
+                new StatModEffect(StatType.Atk, ModifierKind.Flat, -1, targetType: TargetType.SingleEnemy),
+                new DamageEffect(100));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0), Enemy(1), Enemy(2));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, HitGroups(script).First(), "스탯만 바꾼 효과의 대상은 피격을 나누지 않는다");
+        }
+
+        [Test]
+        public void LowestHpHits_InsideAnAllEnemiesSkill_AreShownOneByOne()
+        {
+            var skill = Active(1, TargetType.AllEnemies, "execute", new DamageEffect(100, hits: 3, targetType: TargetType.LowestHpEnemy));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: skill), Enemy(0, hp: 100), Enemy(1, hp: 100), Enemy(2, hp: 100));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var hits = HitGroups(script).Take(3).ToArray();
+
+            Assert.AreEqual(3, hits.Length);
+            Assert.IsTrue(hits.All(ids => ids.Length == 1), "히트마다 다시 고른 적은 차례로 맞고 쓰러진다");
         }
 
         [Test]

@@ -250,7 +250,14 @@ namespace DungeonGO2.Battle.Playback
 
                 var selection = SelectionOf(actorId, targetId);
                 var slot = _units[targetId].SlotIndex;
-                var joins = _strike.Count > 0 && _strikeActor == actorId && _strikeSelection == selection && selection.HitsTogether && slot > _lastSlot;
+                var gathering = _strike.Count > 0 && _strikeActor == actorId && slot > _lastSlot && selection.HitsTogether;
+                var joins = gathering && _strikeSelection == selection;
+                if (gathering && !joins && Widens(selection))
+                {
+                    foreach (var cue in _strike) selection.Hit.Add(cue.UnitId.Value);
+                    joins = true;
+                }
+
                 if (!joins) Flush();
 
                 _strikeActor = actorId;
@@ -260,23 +267,37 @@ namespace DungeonGO2.Battle.Playback
             }
 
             /// <summary>
+            /// 한 적만 고른 대상(다시 고르지 않음)의 피격 뒤에 다른 적을 맞히면 같은 효과일 수 없다.
+            /// 그 적도 행동이 고른 대상에 있으면, 앞의 고름은 피해 없는 효과(스탯 등)의 것이고 둘은 한 전체 공격이다.
+            /// 이벤트에 효과의 경계가 없어서, 한 적을 고른 피해가 그 적을 쓰러뜨린 바로 뒤에 전체 효과가 와도 함께 보인다.
+            /// </summary>
+            private bool Widens(Selection selection)
+            {
+                return _strikeSelection != null && !_strikeSelection.HitsTogether && !_strikeSelection.Repicks
+                    && _strike.All(cue => selection.Ids.Contains(cue.UnitId.Value));
+            }
+
+            /// <summary>
             /// 이 피격이 어느 대상에서 나왔나. 마지막으로 고른 대상에 있고 아직 안 맞았으면 그 대상이다.
             /// 한 번에 여럿을 치는 대상을 다 맞혔으면 같은 효과의 다음 히트다.
             /// 그 밖에는 이번 행동이 고른 대상(대상을 따로 고르지 않는 효과)이고, 거기에도 없으면 혼자 맞는다.
-            /// 이벤트에 효과의 경계가 없어서, 무작위·최저 HP 로 여러 번 때리는 효과 뒤에 전체 효과가 오면 둘을 구분하지 못할 수 있다.
+            /// 무작위·최저 HP 로 고른 뒤의 다른 피격은 히트마다 다시 고른 것으로 보고 혼자 맞는다.
+            /// 이벤트에 효과의 경계가 없어서, 그 뒤에 대상을 따로 고르지 않는 전체 효과가 와도 하나씩 보인다.
             /// </summary>
             private Selection SelectionOf(int? actorId, int targetId)
             {
                 if (!actorId.HasValue) return new Selection(new[] { targetId }, false);
 
-                if (_latest.TryGetValue(actorId.Value, out var latest) && latest.Ids.Contains(targetId))
+                if (_latest.TryGetValue(actorId.Value, out var latest))
                 {
-                    if (!latest.Hit.Contains(targetId)) return latest;
-                    if (latest.HitsTogether)
+                    if (latest.Ids.Contains(targetId) && !latest.Hit.Contains(targetId)) return latest;
+                    if (latest.Ids.Contains(targetId) && latest.HitsTogether)
                     {
                         latest.Hit.Clear();
                         return latest;
                     }
+
+                    if (latest.Repicks) return new Selection(new[] { targetId }, false);
                 }
 
                 if (_action.TryGetValue(actorId.Value, out var action) && action.HitsTogether && action.Ids.Contains(targetId))
@@ -295,10 +316,13 @@ namespace DungeonGO2.Battle.Playback
                 public Selection(IReadOnlyList<int> ids, bool repicks)
                 {
                     Ids = ids;
+                    Repicks = repicks;
                     HitsTogether = !repicks && ids.Count > 1;
                 }
 
                 public IReadOnlyList<int> Ids { get; }
+                /// <summary>히트마다 다시 고른다(무작위, 최저 HP).</summary>
+                public bool Repicks { get; }
                 /// <summary>한 히트에 여럿을 함께 친다. 히트마다 다시 고르는 대상은 한 번에 하나다.</summary>
                 public bool HitsTogether { get; }
                 public HashSet<int> Hit { get; } = new HashSet<int>();
