@@ -27,7 +27,7 @@ namespace DungeonGO2.Tests.PlayMode.BattlePlayback
             CollectionAssert.IsEmpty(demo.Script.Skipped, "판의 이벤트는 모두 재생이 안다");
 
             var director = demo.director;
-            Assert.AreEqual(demo.Script.Start.Count, director.Views.Count, "유닛마다 그림이 선다");
+            Assert.AreEqual(demo.Script.Start.Count, director.Views.Count(), "유닛마다 그림이 선다");
             var before = director.Cursor.PositionMs;
             for (var i = 0; i < 20; i++) yield return null;
             Assert.Greater(director.Cursor.PositionMs, before, "Update 마다 실제 시간만큼 간다");
@@ -42,7 +42,7 @@ namespace DungeonGO2.Tests.PlayMode.BattlePlayback
             Assert.AreEqual(1, finished);
             foreach (var unit in demo.Script.Final)
             {
-                Assert.AreEqual(unit.IsAlive, director.Views[unit.UnitId].Visible, "unit " + unit.UnitId);
+                Assert.AreEqual(unit.IsAlive, director.ViewOf(unit.UnitId).Visible, "unit " + unit.UnitId);
                 Assert.AreEqual(unit.ToString(), director.Cursor.Model[unit.UnitId].ToString());
             }
         }
@@ -71,7 +71,7 @@ namespace DungeonGO2.Tests.PlayMode.BattlePlayback
 
             Assert.IsTrue(director.IsFinished, "끝까지 재생된다");
             Assert.AreEqual(1, finished);
-            foreach (var unit in demo.Script.Final) Assert.AreEqual(unit.IsAlive, director.Views[unit.UnitId].Visible, "unit " + unit.UnitId);
+            foreach (var unit in demo.Script.Final) Assert.AreEqual(unit.IsAlive, director.ViewOf(unit.UnitId).Visible, "unit " + unit.UnitId);
         }
     }
 }

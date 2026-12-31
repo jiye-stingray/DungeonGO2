@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.Data;
 
@@ -14,11 +15,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private const int GoldenSeed = 918273;
 
         private static BattleDataReader _reader;
+        private static Dictionary<string, SkillDef> _skills;
 
         private static BattleDataReader Reader => _reader ?? (_reader = new BattleDataReader(Bytes("skills.json"), Bytes("battle-config.json")));
 
         /// <summary>파일에 적힌 스킬. 정의는 바뀌지 않으므로 한 번만 만든다.</summary>
-        public static IReadOnlyDictionary<string, SkillDef> Skills => Reader.Skills;
+        public static IReadOnlyDictionary<string, SkillDef> Skills => _skills ?? (_skills = Reader.Skills.ToDictionary(skill => skill.Id));
 
         /// <summary>기준 로그와 같은 시드의 자동전투.</summary>
         public static BattleSetup Battle(string name) => Reader.Battle(Bytes(name), GoldenSeed);

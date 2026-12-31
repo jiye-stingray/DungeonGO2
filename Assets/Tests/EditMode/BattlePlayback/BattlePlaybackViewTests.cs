@@ -49,7 +49,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.IsTrue(_director.IsFinished);
             foreach (var unit in _script.Final)
             {
-                Assert.AreEqual(unit.IsAlive, _director.Views[unit.UnitId].Visible, "unit " + unit.UnitId);
+                Assert.AreEqual(unit.IsAlive, _director.ViewOf(unit.UnitId).Visible, "unit " + unit.UnitId);
                 Assert.AreEqual(unit.ToString(), _director.Cursor.Model[unit.UnitId].ToString());
             }
 
@@ -96,16 +96,16 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         [Test]
         public void ShieldGain_GathersTheShieldAndShowsTheAmount()
         {
-            var group = GroupWith(cue => cue.Kind == CueKind.ShieldGain && cue.Amount > 0);
+            var group = GroupWith(cue => cue.Kind == CueKind.ShieldGain && cue.Applied > 0);
             var gain = _script.Groups[group].Cues.First(cue => cue.Kind == CueKind.ShieldGain);
             TickTo(_director.Cursor.StartMs(group) + 10);
 
-            var number = _director.transform.Find("Stage/Number " + gain.Amount);
+            var number = _director.transform.Find("Stage/Number " + gain.Applied);
             Assert.IsNotNull(number, "얻은 쉴드가 뜬다");
             CollectionAssert.Contains(_director.art.smallTeal, number.GetComponentsInChildren<SpriteRenderer>()[0].sprite);
             var effect = _director.transform.Find("Stage/Shield Gain").GetComponentInChildren<SpriteRenderer>();
             Assert.AreSame(_director.art.shieldBreakEffect.Last(), effect.sprite, "깨질 때의 마지막 조각부터 모인다");
-            Assert.IsFalse(_director.Views[gain.UnitId.Value].Flashing, "쉴드를 얻을 때는 번쩍이지 않는다");
+            Assert.IsFalse(_director.ViewOf(gain.UnitId.Value).Flashing, "쉴드를 얻을 때는 번쩍이지 않는다");
         }
 
         [Test]
@@ -119,7 +119,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             {
                 _director.Play(_script);
                 var group = GroupWith(cue => cue.Kind == CueKind.Lunge && cue.UnitId == 0);
-                var player = _director.Views[0];
+                var player = _director.ViewOf(0);
                 TickTo(_director.Cursor.StartMs(group) + _director.Cursor.DurationMs(group) - 1);
 
                 Assert.AreEqual(150, _director.Cursor.DurationMs(group));
@@ -144,11 +144,11 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var (script, _) = BattlePlaybackScriptTests.SkillBattleWithActions();
             _script = script;
             _director.Play(script);
-            var group = GroupWith(cue => cue.Kind == CueKind.Heal && cue.Amount > 0);
+            var group = GroupWith(cue => cue.Kind == CueKind.Heal && cue.Applied > 0);
             var heal = script.Groups[group].Cues.First(cue => cue.Kind == CueKind.Heal);
             TickTo(_director.Cursor.StartMs(group) + 10);
 
-            var number = _director.transform.Find("Stage/Number " + heal.Amount);
+            var number = _director.transform.Find("Stage/Number " + heal.Applied);
             Assert.IsNotNull(number, "회복한 양이 뜬다");
             CollectionAssert.Contains(_director.art.smallGreen, number.GetComponentsInChildren<SpriteRenderer>()[0].sprite);
             Assert.AreEqual(heal.HpAfter, _director.Cursor.Model[heal.UnitId.Value].Hp);
@@ -211,19 +211,19 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var hit = _script.Groups[group].Cues.First(cue => cue.Kind == CueKind.Hit);
             TickTo(_director.Cursor.StartMs(group) + 10);
 
-            Assert.IsTrue(_director.Views[hit.UnitId.Value].Flashing);
+            Assert.IsTrue(_director.ViewOf(hit.UnitId.Value).Flashing);
             var number = _director.transform.Find("Stage/Number " + hit.HpDamage);
             Assert.IsNotNull(number, "피해 숫자가 뜬다");
 
             TickTo(_director.Cursor.StartMs(group) + _director.Cursor.DurationMs(group) + 1);
-            Assert.IsFalse(_director.Views[hit.UnitId.Value].Flashing);
+            Assert.IsFalse(_director.ViewOf(hit.UnitId.Value).Flashing);
         }
 
         [Test]
         public void Lunge_MovesTowardTheTargetAndBack()
         {
             var group = GroupWith(cue => cue.Kind == CueKind.Lunge && cue.UnitId == 0);
-            var view = _director.Views[0];
+            var view = _director.ViewOf(0);
             var home = view.transform.localPosition;
             TickTo(_director.Cursor.StartMs(group) + _director.settings.lungeMs / 2.0);
 
@@ -241,10 +241,10 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var seen = new HashSet<bool>();
             var end = _director.Cursor.StartMs(group) + _director.Cursor.DurationMs(group);
             TickTo(_director.Cursor.StartMs(group));
-            while (_director.Cursor.PositionMs < end) { _director.Tick(0.01); seen.Add(_director.Views[unitId].Visible); }
+            while (_director.Cursor.PositionMs < end) { _director.Tick(0.01); seen.Add(_director.ViewOf(unitId).Visible); }
 
             CollectionAssert.AreEquivalent(new[] { true, false }, seen);
-            Assert.IsFalse(_director.Views[unitId].Visible);
+            Assert.IsFalse(_director.ViewOf(unitId).Visible);
         }
 
         [Test]
@@ -264,7 +264,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         {
             var setup = Setup(Player(), Enemy(10), Enemy(0), Enemy(7), Enemy(3), Enemy(25));
             _director.Play(BattleRecorder.Record(setup, new TemporaryBattleRules()));
-            var homes = _director.Views.Values.Select(view => view.Home).ToArray();
+            var homes = _director.Views.Select(view => view.Home).ToArray();
             var floor = _director.layout.floorTiles * 8;
 
             CollectionAssert.AllItemsAreUnique(homes);
@@ -274,7 +274,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                 Assert.LessOrEqual(Mathf.Abs(home.y), floor.y, home.ToString());
             }
 
-            var order = _director.Script.Start.Where(unit => unit.Side == Side.Enemy).OrderBy(unit => unit.SlotIndex).Select(unit => _director.Views[unit.UnitId].Home);
+            var order = _director.Script.Start.Where(unit => unit.Side == Side.Enemy).OrderBy(unit => unit.SlotIndex).Select(unit => _director.ViewOf(unit.UnitId).Home);
             CollectionAssert.AreEqual(_director.layout.enemiesPx, order, "슬롯 번호가 작은 적부터 자리에 선다");
         }
 
@@ -382,7 +382,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
                 var (healing, _) = BattlePlaybackScriptTests.SkillBattleWithActions();
                 _script = healing;
                 _director.Play(healing);
-                var heal = GroupWith(cue => cue.Kind == CueKind.Heal && cue.Amount > 0);
+                var heal = GroupWith(cue => cue.Kind == CueKind.Heal && cue.Applied > 0);
                 TickTo(_director.Cursor.StartMs(heal) + _director.Cursor.DurationMs(heal) * 0.3);
                 Check("8-heal", Shot("8-heal"));
                 _script = BattleRecorder.Record(DamageBattle(), new TemporaryBattleRules());

@@ -250,10 +250,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         /// <summary>"12.5" 를 스탯 값으로.</summary>
-        public static StatNumber Number(string text) => DungeonGO2.Battle.Data.BattleDataReader.Number(text);
+        public static StatNumber Number(string text)
+        {
+            var parts = text.Split('.');
+            var tenths = Whole(parts[0]) * 10L;
+            if (parts.Length == 1) return Tenths(tenths);
+
+            Assert.AreEqual(1, parts[1].Length, text);
+            return Tenths(text.StartsWith("-") ? tenths - Whole(parts[1]) : tenths + Whole(parts[1]));
+        }
 
         /// <summary>지역 설정과 상관없이 읽는 정수.</summary>
-        public static int Whole(string text) => DungeonGO2.Battle.Data.BattleDataReader.Whole(text);
+        public static int Whole(string text) => int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
         /// <summary>"+30 Equipment:1, -10% Buff" 를 한 스탯의 보정들로. 출처 번호를 적지 않으면 0 이다.</summary>
         public static StatModifier[] Modifiers(StatType stat, string text)

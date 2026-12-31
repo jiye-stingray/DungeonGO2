@@ -303,6 +303,33 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
+        public void ShieldGainedByAHitEnemy_ComesAfterTheWholeAttack()
+        {
+            var guard = Passive(SkillTrigger.OnHitTaken, TargetType.Self, new ShieldEffect(null, 10));
+            var setup = Setup(Player(atk: 100, energy: new EnergySetup(3, 3, 0, 0), skills: Skill(1, TargetType.AllEnemies)),
+                Enemy(0, skills: guard), Enemy(1, skills: guard), Enemy(2, skills: guard));
+            var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
+            var lunge = script.Groups.Select((group, i) => (group, i))
+                .First(item => item.group.Cues[0].Kind == CueKind.Lunge && item.group.Cues[0].TargetIds.Count == 3).i;
+
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, script.Groups[lunge + 1].Cues.Where(cue => cue.Kind == CueKind.Hit).Select(cue => cue.UnitId.Value));
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, script.Groups[lunge + 2].Cues.Where(cue => cue.Kind == CueKind.ShieldGain).Select(cue => cue.UnitId.Value),
+                "맞아서 얻은 쉴드는 같은 공격의 피격이 모두 보인 뒤에 함께 보인다");
+            var model = new PlaybackModel(script);
+            foreach (var cue in script.Groups.SelectMany(group => group.Cues)) model.Apply(cue);
+            AssertSame(script.Final, model.Units);
+        }
+
+        [Test]
+        public void Advance_RejectsNaN()
+        {
+            var cursor = new PlaybackCursor(Record("damage"), Timing());
+            Assert.Throws<ArgumentOutOfRangeException>(() => cursor.Advance(double.NaN));
+            cursor.Advance(1);
+            Assert.Greater(cursor.PositionMs, 0);
+        }
+
+        [Test]
         public void LongLunge_StillEndsThePlayback()
         {
             var script = Record("damage");
@@ -314,7 +341,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             foreach (var group in started)
             {
-                foreach (var cue in script.Groups[group].Cues) Assert.IsTrue(cursor.Moment(group, cue).IsOver, cue.Kind + " " + cue.Seq);
+                for (var i = 0; i < script.Groups[group].Cues.Count; i++) Assert.IsTrue(cursor.Moment(group, i).IsOver, script.Groups[group].Cues[i].Kind.ToString());
             }
         }
 
@@ -328,8 +355,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var cursor = new PlaybackCursor(script, timing);
             var group = script.Groups.Select((g, i) => (g, i)).First(item => item.g.Cues[0].Kind == CueKind.Lunge).i;
 
-            Assert.AreEqual(0.3, cursor.Moment(group, script.Groups[group].Cues[0]).HandOverProgress, 1e-9);
-            Assert.AreEqual(1, cursor.Moment(group + 1, script.Groups[group + 1].Cues[0]).HandOverProgress, "돌진 말고는 끝날 때 넘긴다");
+            Assert.AreEqual(0.3, cursor.Moment(group, 0).HandOverProgress, 1e-9);
+            Assert.AreEqual(1, cursor.Moment(group + 1, 0).HandOverProgress, "돌진 말고는 끝날 때 넘긴다");
         }
 
         [Test]
@@ -346,14 +373,14 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             {
                 var payload = (HealedPayload)e.Payload;
                 var cue = cues[e.Seq + " " + CueKind.Heal];
-                Assert.AreEqual((e.TargetId, payload.Applied, payload.Hp), (cue.UnitId, cue.Amount, cue.HpAfter), "seq " + e.Seq);
+                Assert.AreEqual((e.TargetId, payload.Applied, payload.Hp), (cue.UnitId, cue.Applied, cue.HpAfter), "seq " + e.Seq);
             }
 
             foreach (var e in shielded)
             {
                 var payload = (ShieldChangedPayload)e.Payload;
                 var cue = cues[e.Seq + " " + CueKind.ShieldGain];
-                Assert.AreEqual((e.TargetId, payload.Applied, payload.Shield), (cue.UnitId, cue.Amount, cue.ShieldAfter), "seq " + e.Seq);
+                Assert.AreEqual((e.TargetId, payload.Applied, payload.Shield), (cue.UnitId, cue.Applied, cue.ShieldAfter), "seq " + e.Seq);
             }
         }
 
@@ -397,6 +424,10 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.IsNotInstanceOf<IList<UnitSnapshot>>(script.Final);
             Assert.IsNotInstanceOf<IList<int>>(script.SpeedOptions);
             Assert.IsNotInstanceOf<IList<UnitSnapshot>>(new PlaybackModel(script).Units);
+            var cursor = new PlaybackCursor(script, Timing());
+            Assert.IsNotInstanceOf<IList<int>>(cursor.Advance(1));
+            Assert.IsNotInstanceOf<IList<int>>(cursor.SkipToEnd());
+            Assert.IsNotInstanceOf<IList<int>>(cursor.Advance(1), "끝난 뒤의 빈 목록도");
         }
 
         private static PlaybackTiming With(PlaybackTiming timing, Action<PlaybackTiming> change)
@@ -492,7 +523,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             Assert.AreEqual(120, cursor.DurationMs(group));
             cursor.Advance((cursor.StartMs(group + 1) + 1) / 1000.0);
-            Assert.Less(cursor.Moment(group, script.Groups[group].Cues[0]).Progress, 1, "피격이 시작해도 돌진은 돌아오는 중이다");
+            Assert.Less(cursor.Moment(group, 0).Progress, 1, "피격이 시작해도 돌진은 돌아오는 중이다");
 
             Assert.AreEqual(300, new PlaybackCursor(script, With(Timing(), t => { t.LungeMs = 300; t.LungeImpactMs = 900; })).DurationMs(group));
             Assert.Throws<ArgumentException>(() => new PlaybackCursor(script, With(Timing(), t => t.LungeImpactMs = -1)));
@@ -507,13 +538,13 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var cue = script.Groups[1].Cues[0];
             Assert.AreNotEqual(CueKind.Lunge, cue.Kind);
 
-            Assert.AreEqual(0, cursor.Moment(1, cue).Progress);
-            Assert.AreEqual(0, cursor.Moment(1, cue).ElapsedMs);
+            Assert.AreEqual(0, cursor.Moment(1, 0).Progress);
+            Assert.AreEqual(0, cursor.Moment(1, 0).ElapsedMs);
             cursor.Advance((cursor.StartMs(1) + timing.Of(cue.Kind) / 2.0) / 1000);
-            Assert.AreEqual(0.5, cursor.Moment(1, cue).Progress, 1e-9);
-            Assert.AreEqual(timing.Of(cue.Kind) / 2.0, cursor.Moment(1, cue).ElapsedMs, 1e-9);
+            Assert.AreEqual(0.5, cursor.Moment(1, 0).Progress, 1e-9);
+            Assert.AreEqual(timing.Of(cue.Kind) / 2.0, cursor.Moment(1, 0).ElapsedMs, 1e-9);
             cursor.SkipToEnd();
-            Assert.IsTrue(cursor.Moment(1, cue).IsOver);
+            Assert.IsTrue(cursor.Moment(1, 0).IsOver);
         }
 
         [Test]
@@ -523,9 +554,9 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var cursor = new PlaybackCursor(script, With(Timing(), t => t.TurnStartMs = 0));
             var group = script.Groups.Select((g, i) => (g, i)).First(item => item.g.Cues[0].Kind == CueKind.TurnStart && item.i > 3).i;
 
-            Assert.AreEqual(0, cursor.Moment(group, script.Groups[group].Cues[0]).Progress, "시작 전");
+            Assert.AreEqual(0, cursor.Moment(group, 0).Progress, "시작 전");
             cursor.Advance(cursor.StartMs(group) / 1000.0 + 0.001);
-            Assert.AreEqual(1, cursor.Moment(group, script.Groups[group].Cues[0]).Progress);
+            Assert.AreEqual(1, cursor.Moment(group, 0).Progress);
         }
 
         [Test]
@@ -538,7 +569,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             timing.HitMs = 5000;
 
             Assert.AreEqual(total, cursor.TotalMs);
-            Assert.AreEqual(400, cursor.Moment(0, script.Groups.SelectMany(g => g.Cues).First(c => c.Kind == CueKind.Hit)).DurationMs);
+            var hit = script.Groups.Select((g, i) => (g, i)).First(item => item.g.Cues[0].Kind == CueKind.Hit).i;
+            Assert.AreEqual(400, cursor.Moment(hit, 0).DurationMs);
         }
 
         [Test]

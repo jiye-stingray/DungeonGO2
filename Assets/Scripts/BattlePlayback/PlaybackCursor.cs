@@ -76,14 +76,14 @@ namespace DungeonGO2.Battle.Playback
         /// </summary>
         public IReadOnlyList<int> Advance(double seconds)
         {
-            if (seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
-            if (IsFinished) return new int[0];
+            if (double.IsNaN(seconds) || seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
+            if (IsFinished) return ReadOnlyItems.Of(new int[0]);
 
             PositionMs = Math.Min(TotalMs, PositionMs + seconds * 1000 * _speed);
             var started = new List<int>();
             while (_next < _startMs.Length && _startMs[_next] <= PositionMs) started.Add(Begin(_next++));
             if (_next == _startMs.Length && PositionMs >= TotalMs) Finish();
-            return started;
+            return ReadOnlyItems.Of(started);
         }
 
         /// <summary>남은 묶음을 모두 시작한 것으로 치고 끝낸다. 돌려준 묶음은 화면이 애니메이션 없이 반영한다.</summary>
@@ -93,15 +93,16 @@ namespace DungeonGO2.Battle.Playback
             while (_next < _startMs.Length) skipped.Add(Begin(_next++));
             PositionMs = TotalMs;
             Finish();
-            return skipped;
+            return ReadOnlyItems.Of(skipped);
         }
 
         /// <summary>
-        /// 묶음 안 동작 하나의 지금 순간. 시작 전이면 진행도 0, 길이가 0 이거나 끝났으면 1 이다.
+        /// group 번째 묶음의 index 번째 동작의 지금 순간. 시작 전이면 진행도 0, 길이가 0 이거나 끝났으면 1 이다.
         /// 시간은 만들 때 받은 시간표 하나에서 온다.
         /// </summary>
-        public CueMoment Moment(int group, PlaybackCue cue)
+        public CueMoment Moment(int group, int index)
         {
+            var cue = _script.Groups[group].Cues[index];
             var duration = _timing.Of(cue.Kind);
             var elapsed = PositionMs - _startMs[group];
             double progress;

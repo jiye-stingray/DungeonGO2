@@ -45,7 +45,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Skills_CannotBeChangedFromOutside()
         {
             var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("battle-config.json"));
-            Assert.IsNotInstanceOf<System.Collections.Generic.Dictionary<string, DungeonGO2.Battle.SkillDef>>(reader.Skills);
+            Assert.IsNotInstanceOf<System.Collections.ICollection>(reader.Skills);
+            Assert.IsNotInstanceOf<System.Collections.Generic.ICollection<DungeonGO2.Battle.SkillDef>>(reader.Skills);
+            CollectionAssert.IsNotEmpty(reader.Skills);
         }
     }
 }

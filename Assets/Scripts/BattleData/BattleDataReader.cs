@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Runtime.Serialization.Json;
 using System.Xml;
@@ -17,18 +16,19 @@ namespace DungeonGO2.Battle.Data
     {
         private readonly XElement _config;
         private readonly Dictionary<string, SkillDef> _skills;
+        private readonly SkillDef[] _skillsInOrder;
 
         /// <param name="skillsJson">skills.json 의 내용.</param>
         /// <param name="configJson">battle-config.json 의 내용.</param>
         public BattleDataReader(byte[] skillsJson, byte[] configJson)
         {
             _config = Parse(configJson);
-            _skills = Parse(skillsJson).Elements().Select(ToSkill).ToDictionary(skill => skill.Id);
-            Skills = new ReadOnlyDictionary<string, SkillDef>(_skills);
+            _skillsInOrder = Parse(skillsJson).Elements().Select(ToSkill).ToArray();
+            _skills = _skillsInOrder.ToDictionary(skill => skill.Id);
         }
 
-        /// <summary>파일에 적힌 스킬.</summary>
-        public IReadOnlyDictionary<string, SkillDef> Skills { get; }
+        /// <summary>파일에 적힌 스킬. 파일의 순서다.</summary>
+        public IEnumerable<SkillDef> Skills => _skillsInOrder.Select(skill => skill);
 
         /// <summary>판 하나를 주어진 시드의 자동전투로.</summary>
         public BattleSetup Battle(byte[] battleJson, int seed)

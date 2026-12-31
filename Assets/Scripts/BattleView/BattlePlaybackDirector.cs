@@ -22,15 +22,18 @@ namespace DungeonGO2.Battle.View
         public bool tickOnUpdate = true;
 
         private readonly Dictionary<int, UnitView> _views = new Dictionary<int, UnitView>();
-        private IReadOnlyDictionary<int, UnitView> _viewsReadOnly;
         private readonly List<Active> _active = new List<Active>();
         private PlaybackScript _script;
         private PlaybackCursor _cursor;
         private Transform _stage;
 
         public PlaybackScript Script => _script;
-        public PlaybackCursor Cursor => _cursor;
-        public IReadOnlyDictionary<int, UnitView> Views => _viewsReadOnly ?? (_viewsReadOnly = new System.Collections.ObjectModel.ReadOnlyDictionary<int, UnitView>(_views));
+        /// <summary>재생 위치. 화면을 거치지 않고 진행하면 화면과 어긋나므로 테스트에만 보인다.</summary>
+        internal PlaybackCursor Cursor => _cursor;
+        /// <summary>유닛마다의 그림. 순서는 unitId 순이다.</summary>
+        public IEnumerable<UnitView> Views => _views.Values.OrderBy(view => view.UnitId).Select(view => view);
+
+        public UnitView ViewOf(int unitId) => _views[unitId];
         public bool IsFinished => _cursor != null && _cursor.IsFinished && _active.Count == 0;
         /// <summary>끝까지 재생했거나 건너뛰었을 때 한 번.</summary>
         public event Action Finished;
@@ -97,7 +100,8 @@ namespace DungeonGO2.Battle.View
 
         private void Begin(int group)
         {
-            foreach (var cue in _script.Groups[group].Cues) _active.Add(new Active(group, cue, Spawn(cue)));
+            var cues = _script.Groups[group].Cues;
+            for (var i = 0; i < cues.Count; i++) _active.Add(new Active(group, i, cues[i], Spawn(cues[i])));
         }
 
         /// <summary>동작이 띄우는 숫자와 이펙트.</summary>
@@ -123,12 +127,12 @@ namespace DungeonGO2.Battle.View
                     spawned.Add(FloatingSprites.Effect(_stage, "Shield Break", art.shieldBreakEffect, middle, effects));
                     break;
                 case CueKind.Heal:
-                    if (cue.Amount > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Amount, art.smallGreen, head, numbers));
+                    if (cue.Applied > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Applied, art.smallGreen, head, numbers));
                     break;
                 case CueKind.ShieldGain:
                     // 깨질 때 흩어지는 조각이 거꾸로 모인다.
                     spawned.Add(FloatingSprites.Effect(_stage, "Shield Gain", art.shieldBreakEffect.Reverse().ToArray(), middle, effects));
-                    if (cue.Amount > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Amount, art.smallTeal, head, numbers));
+                    if (cue.Applied > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Applied, art.smallTeal, head, numbers));
                     break;
             }
 
@@ -156,7 +160,7 @@ namespace DungeonGO2.Battle.View
             for (var i = _active.Count - 1; i >= 0; i--)
             {
                 var active = _active[i];
-                var moment = _cursor.Moment(active.Group, active.Cue);
+                var moment = _cursor.Moment(active.Group, active.Index);
                 foreach (var floating in active.Spawned) floating.Render(moment, settings);
                 if (!moment.IsOver) continue;
 
@@ -167,7 +171,7 @@ namespace DungeonGO2.Battle.View
             foreach (var view in _views.Values)
             {
                 var alive = _cursor.Model[view.UnitId].IsAlive;
-                var current = _active.LastOrDefault(active => active.Cue.UnitId == view.UnitId && Moves(active.Cue.Kind));
+                var current = _active.LastOrDefault(active => active.Cue.UnitId == view.UnitId && UnitView.Animates(active.Cue.Kind));
                 if (current == null)
                 {
                     view.Render(_cursor.PositionMs, alive, null, 0);
@@ -175,13 +179,9 @@ namespace DungeonGO2.Battle.View
                 }
 
                 var dying = current.Cue.Kind == CueKind.Death;
-                view.Render(_cursor.PositionMs, alive || dying, _cursor.Moment(current.Group, current.Cue), Direction(view, current.Cue));
+                view.Render(_cursor.PositionMs, alive || dying, _cursor.Moment(current.Group, current.Index), Direction(view, current.Cue));
             }
         }
-
-        /// <summary>유닛 그림 자체가 움직이는 동작. 쉴드와 회복은 이펙트와 숫자만, HP 조정은 보이는 것이 없다.</summary>
-        private static bool Moves(CueKind kind) =>
-            kind != CueKind.ShieldBreak && kind != CueKind.HpSet && kind != CueKind.Heal && kind != CueKind.ShieldGain;
 
         /// <summary>돌진은 상대 쪽, 맞거나 피하면 자기 진영 쪽이다.</summary>
         private int Direction(UnitView view, PlaybackCue cue)
@@ -239,14 +239,17 @@ namespace DungeonGO2.Battle.View
         /// <summary>시작한 동작과 그 동작이 띄운 그림.</summary>
         private sealed class Active
         {
-            public Active(int group, PlaybackCue cue, List<FloatingSprites> spawned)
+            public Active(int group, int index, PlaybackCue cue, List<FloatingSprites> spawned)
             {
                 Group = group;
+                Index = index;
                 Cue = cue;
                 Spawned = spawned;
             }
 
             public int Group { get; }
+            /// <summary>묶음 안에서 몇 번째 동작인지.</summary>
+            public int Index { get; }
             public PlaybackCue Cue { get; }
             public List<FloatingSprites> Spawned { get; }
 

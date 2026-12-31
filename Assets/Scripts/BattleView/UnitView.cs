@@ -41,6 +41,22 @@ namespace DungeonGO2.Battle.View
             Render(0, unit.IsAlive, null, 0);
         }
 
+        /// <summary>유닛 그림 자체가 움직이는 동작. Render 가 그리는 것은 이것뿐이다.</summary>
+        public static bool Animates(CueKind kind)
+        {
+            switch (kind)
+            {
+                case CueKind.TurnStart:
+                case CueKind.Lunge:
+                case CueKind.Hit:
+                case CueKind.Miss:
+                case CueKind.Death:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         /// <summary>
         /// moment 가 없으면 대기다. dir 은 돌진할 쪽(+1 오른쪽, -1 왼쪽), 맞거나 피할 때는 밀려날 쪽이다.
         /// </summary>

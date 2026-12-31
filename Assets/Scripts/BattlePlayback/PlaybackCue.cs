@@ -56,8 +56,8 @@ namespace DungeonGO2.Battle.Playback
         /// <summary>HP 로 간 피해.</summary>
         public int HpDamage { get; private set; }
         public bool IsCrit { get; private set; }
-        /// <summary>Heal 과 ShieldGain 으로 실제로 바뀐 양. 넘친 양은 들지 않는다.</summary>
-        public int Amount { get; private set; }
+        /// <summary>Heal 과 ShieldGain 으로 실제로 바뀐 양. 이벤트의 applied 이고 넘친 양은 들지 않는다.</summary>
+        public int Applied { get; private set; }
         /// <summary>Hit, HpSet, Heal 뒤의 HP.</summary>
         public int HpAfter { get; private set; }
         /// <summary>Hit 와 ShieldGain 뒤의 쉴드.</summary>
@@ -91,10 +91,10 @@ namespace DungeonGO2.Battle.Playback
         internal static PlaybackCue HpSet(int seq, int unitId, int hp) => new PlaybackCue(CueKind.HpSet, seq, unitId) { HpAfter = hp };
 
         internal static PlaybackCue Heal(int seq, int unitId, HealedPayload healed) =>
-            new PlaybackCue(CueKind.Heal, seq, unitId) { Amount = healed.Applied, HpAfter = healed.Hp };
+            new PlaybackCue(CueKind.Heal, seq, unitId) { Applied = healed.Applied, HpAfter = healed.Hp };
 
         internal static PlaybackCue ShieldGain(int seq, int unitId, ShieldChangedPayload shield) =>
-            new PlaybackCue(CueKind.ShieldGain, seq, unitId) { Amount = shield.Applied, ShieldAfter = shield.Shield };
+            new PlaybackCue(CueKind.ShieldGain, seq, unitId) { Applied = shield.Applied, ShieldAfter = shield.Shield };
 
         internal static PlaybackCue BattleEnd(int seq, Result result) => new PlaybackCue(CueKind.BattleEnd, seq, null) { Result = result };
     }
