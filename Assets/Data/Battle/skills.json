@@ -57,6 +57,38 @@
         "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 150 } }, "vfxKey": "vfx_guard_wave"
     },
     {
+        "id": "skill_venom", "name": "독침", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 80, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_venom"
+    },
+    {
+        "id": "skill_shield_bash", "name": "방패 치기", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 120, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_stun", "chance": 50 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_shield_bash"
+    },
+    {
+        "id": "skill_war_cry", "name": "함성", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "Self",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_atk_mod" },
+            { "type": "Shield", "coefPercent": 60, "durationTurns": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_war_cry"
+    },
+    {
+        "id": "skill_king_roar", "name": "킹 포효", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 120, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_atk_down" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_king_roar"
+    },
+    {
         "id": "passive_counter", "name": "반격", "kind": "Passive", "trigger": "OnHitTaken", "cost": 0, "targetType": "Attacker",
         "effects": [
             { "type": "Damage", "coefPercent": 80, "hits": 1, "damageKind": "Skill" }
@@ -90,6 +122,13 @@
             { "type": "Shield", "maxHpPercent": 13.4 }
         ],
         "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 13.4 } }, "vfxKey": "vfx_opening_shield_large"
+    },
+    {
+        "id": "passive_toxic_touch", "name": "독 묻히기", "kind": "Passive", "trigger": "OnAfterAction", "cost": 0, "targetType": "ActionTarget",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_poison" }
+        ],
+        "chance": 30, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_toxic_touch"
     },
     {
         "id": "pet_freya_battle", "name": "프레이야의 창", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 2, "cost": 0, "targetType": "SingleEnemy",
