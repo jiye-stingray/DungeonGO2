@@ -44,13 +44,15 @@ flowchart LR
 | `Miss` | `Miss` | 피격과 같다 |
 | `UnitDied` | `Death` | 바로 앞 피격 묶음 다음의 묶음 |
 | `StatChanged` 중 HP 가 바뀐 것 | `HpSet` (보이는 동작 없음) | 혼자 |
+| `Healed` | `Heal` (실제로 회복한 양을 초록 숫자로) | 혼자 |
+| `ShieldChanged` | `ShieldGain` (쉴드 깨짐 조각이 거꾸로 모이는 이펙트와 얻은 양의 청록 숫자) | 혼자 |
 | `BattleEnded` | `BattleEnd` | 혼자 |
-| `ActionChosen`, `EnergyChanged`, `FocusChanged`, HP 가 그대로인 `StatChanged` | 없음. 에너지와 포커스는 HUD 의 일이다 | |
+| `ActionChosen`, `EnergyChanged`, `FocusChanged`, `PassiveTriggered`, HP 가 그대로인 `StatChanged` | 없음. 에너지와 포커스는 HUD 의 일이고, 패시브는 그 효과의 이벤트가 보인다 | |
 | 그 밖의 모든 이벤트 | 건너뛰고 `PlaybackScript.Skipped` 에 번호와 이름을 남긴다. 화면은 경고 로그를 한 번 쓴다 | |
 
 묶음의 길이는 안에서 가장 긴 동작의 시간이다. 돌진만 예외로, 상대에 닿는 때(`lungeImpactMs`)에 다음 묶음(피격)이 시작하고 돌진은 돌아오는 동안 이어진다. 시간은 `BattlePlaybackSettings` 에셋 하나에 1배속 밀리초로 두고, 재생을 시작할 때 한 번 읽어 그 판 동안 쓴다.
 
-재생이 끝나거나 건너뛰면 모델을 전투가 끝난 값(`PlaybackScript.Final`)으로 맞춘다. 06 이 더하는 `Healed`·`ShieldChanged` 처럼 재생이 아직 모르는 이벤트가 HP 를 바꿔도 마지막 HP 와 생존은 전투 결과와 같다.
+재생이 끝나거나 건너뛰면 모델을 전투가 끝난 값(`PlaybackScript.Final`)으로 맞춘다. 07 이 더할 이벤트처럼 재생이 아직 모르는 이벤트가 HP 를 바꿔도 마지막 HP 와 생존은 전투 결과와 같다.
 
 ## 정한 것 (AI 결정, 지예 님 확인 전)
 
@@ -70,10 +72,19 @@ flowchart LR
 | P12 | 피격은 돌진이 상대에 닿는 때(100ms) 시작한다 | 돌진이 다 돌아온 뒤에 맞으면 때린 것과 맞은 것이 따로 논다 |
 | P13 | 적은 슬롯 번호 순서대로 배치의 자리에 선다. 자리보다 많으면 마지막 자리 옆으로 비켜 선다 | 슬롯 번호는 0 이상이면 무엇이든 되어 번호를 좌표로 쓰면 화면 밖에 선다 |
 | P14 | 재생이 내놓는 목록은 복사한 읽기 전용이다 | 규칙 어셈블리의 읽기 전용 목록과 같은 약속이다. 그 형은 internal 이라 같은 10줄짜리 형을 재생 어셈블리에 두었다 |
+| P15 | 회복은 실제로 오른 양(`applied`)을 초록 `#97da3f` 숫자로 띄운다. 넘쳐서 0 이면 숫자를 띄우지 않는다 | 넘친 양은 화면에서 의미가 없다. 초록은 아트 기준 색상표의 밝은 초록이다 |
+| P16 | 쉴드를 얻으면 쉴드 깨짐 이펙트를 거꾸로 재생하고, 얻은 양을 흡수와 같은 청록 숫자로 띄운다. 유닛은 움직이지 않는다 | 새 그림 없이 "깨짐"과 짝이 되는 "생김"을 보인다. 청록은 이미 "쉴드"의 색이다 |
+| P17 | `PassiveTriggered` 는 보이는 동작이 없다 | 발동의 결과(피해, 회복, 쉴드)가 각자 보인다. 발동 표시(스킬 이름 등)는 HUD·이펙트 시안과 함께 정한다 |
+| P18 | 판 JSON 읽기는 `DungeonGO2.Battle.Data` 어셈블리의 `BattleDataReader` 하나다. 파일 경로가 아니라 내용(바이트)을 받는다. 테스트의 `BattleDataFile` 은 파일을 찾아 넘기는 창구로 남는다 | 테스트는 파일, 데모는 TextAsset 에서 같은 읽기를 쓴다. 06 의 테스트 파일 세 곳을 고치지 않아 07 과 겹치는 곳이 적다 |
+| P19 | 데모는 `damage-battle.json` 을 시드 918273 자동전투로 재생한다. 스페이스는 배속, S 는 건너뛰기, R 은 다시 보기 | 치명타·빗나감·쉴드 생김과 깨짐·사망이 한 판에 다 나온다. 키는 Input System 이고 버튼(HUD)은 만들지 않는다 |
 
 ## 데모 씬과 JSON
 
-데모는 `Assets/Data/Battle` 의 판 JSON 하나를 읽어 자동전투로 돌리고 재생한다. 유니티에는 전투 JSON 읽기가 아직 없다(CLI 의 읽기는 System.Text.Json 이라 유니티에서 못 쓴다). 06(#17)이 테스트 전용 읽기 `BattleDataFile` 을 만들고 있어, 06 이 머지된 뒤 그것을 별도 런타임 어셈블리로 옮겨 테스트와 데모가 함께 쓴다(코디네이터 결정, 읽기를 세 벌로 늘리지 않는다). 그때까지 화면 확인은 테스트가 코드로 만든 판(`BattleTestKit.DamageBattle`)으로 한다.
+데모(`BattleDemo`)는 `Assets/Data/Battle` 의 판 JSON 하나와 `skills.json`, `battle-config.json` 을 TextAsset 으로 받아 `BattleDataReader` 로 읽고, 자동전투로 끝까지 돌린 뒤 재생한다.
+
+읽기는 06(#17)이 테스트 전용으로 만든 `BattleDataFile` 의 본체를 별도 런타임 어셈블리 `DungeonGO2.Battle.Data`(엔진 참조 없음)로 옮긴 것이다. 코디네이터 결정에 따라 읽기를 세 벌(CLI, 테스트, 데모)로 늘리지 않았다. CLI 의 읽기(System.Text.Json, 모르는 값 거절)는 그대로 따로 있고, 둘을 합치는 일은 이슈로 남긴다.
+
+`DataContractJsonSerializer` 계열의 `JsonReaderWriterFactory` 는 JSON 을 XML 로 읽을 뿐 리플렉션으로 형을 만들지 않는다. 스트리핑 High 의 Mac 플레이어에서 실행해 보고, iOS 로 IL2CPP 변환까지 해 본다(결과는 보고서).
 
 ## 넣지 않는 것
 
@@ -85,10 +96,11 @@ HUD(HP·에너지 게이지, 라운드, 버튼, 스킬 슬롯), 화면 배치, �
 |---|---|---|
 | AC-1 | 이벤트가 표의 순서와 묶음대로 동작이 된다. 유니티 화면 없이 확인한다 | `BattlePlaybackScriptTests` (유니티 EditMode, 저장소 밖 dotnet 에서도 같은 소스) |
 | AC-2 | 모르는 이벤트가 와도 멈추지 않고 건너뛰어 기록하며, 묶음이 달라지지 않는다. 그 이벤트가 HP 를 바꿔도 끝 값이 전투 결과다 | `UnknownEvent_*` |
-| AC-3 | 동작만 차례로 넣어도 다섯 판 모두 전투 결과의 HP·쉴드·생존이 된다 | `Cues_AloneReachTheBattleResult` |
+| AC-3 | 동작만 차례로 넣어도 여섯 판 모두 전투 결과의 HP·쉴드·생존이 된다 | `Cues_AloneReachTheBattleResult` |
 | AC-4 | 어느 때 건너뛰어도 모델과 화면(보임)이 전투 결과다. 끝 알림은 한 번 | `Skip_*` |
 | AC-5 | 배속은 전투 설정의 목록(1·2·3)만 받고 시간에 곱한다. 0 이하가 든 목록은 거절한다 | `Speed_IsOneOfTheOptionsAndScalesTime`, `BadInput_IsRejected` |
 | AC-6 | 대기·달리기 애니메이션, 돌진, 피격 번쩍임, 사망 깜빡임, 숫자, 치명타 큰 숫자, MISS, 쉴드 깨짐이 화면에 나온다 | `BattlePlaybackViewTests` 와 캡처(공격, 치명타, 쉴드 깨짐, 빗나감, 사망, 끝), 짧은 영상 |
 | AC-7 | 모든 그림이 원본 픽셀 격자 위에 있고 회전·비정수 배율이 없다. 캡처의 색이 모두 팩의 66색 안이고 반투명이 없다. 원본과 나란히 놓은 비교 그림이 한 팩처럼 보인다 | `Everything_StaysOnThePixelGrid`, 캡처 색 검사, 비교 그림, `ArtImportSettingsTests` |
-| AC-8 | 데모 씬이 판 JSON 하나를 읽어 자동전투로 끝까지 재생하고, 끝난 화면이 전투 결과와 같다 | PlayMode 테스트(06 머지 뒤) |
-| AC-9 | 전투 규칙 어셈블리와 06 이 고치는 파일을 바꾸지 않았다. 새 패키지·외부 에셋이 없다 | `git diff --stat origin/dev` |
+| AC-8 | 데모 씬이 판 JSON 하나를 읽어 자동전투로 끝까지 재생하고, 끝난 화면이 전투 결과와 같다 | `BattlePlaybackDemoTests`(PlayMode), `Demo_PlaysTheBattleJsonOfTheTests` |
+| AC-10 | 06 의 `Healed`·`ShieldChanged` 가 회복·쉴드 동작이 되고 값이 이벤트와 같다. `PassiveTriggered` 는 건너뛴 목록에 들지 않는다 | `HealsAndShields_CarryTheEventValues`, `Passives_ShowOnlyTheirEffects`, `Heal_ShowsAGreenNumber`, `ShieldGain_GathersTheShieldAndShowsTheAmount`, 캡처(쉴드 생김, 회복) |
+| AC-9 | 전투 규칙 어셈블리를 바꾸지 않았다. 06 의 파일은 읽기를 옮기는 데 필요한 것(`BattleDataFile.cs`, `Tools/BattleTests` 프로젝트)만 고쳤다. 새 패키지·외부 에셋이 없다 | `git diff --stat origin/dev` |
