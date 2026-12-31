@@ -375,6 +375,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var script = BattleRecorder.Record(setup, new TemporaryBattleRules());
 
             Assert.IsTrue(script.Groups.Any(group => group.Cues[0].Kind == CueKind.HpSet), "줄어든 최대 HP 가 HP 를 깎는다");
+            Assert.IsTrue(script.Groups.Any(group => group.Cues.Count(cue => cue.Kind == CueKind.Hit && (cue.UnitId == 2 || cue.UnitId == 3)) == 2),
+                "전체 피해는 남은 두 적을 함께 맞힌다");
             AssertEachUnitInEventOrder(script);
             var model = new PlaybackModel(script);
             foreach (var group in script.Groups)

@@ -72,7 +72,7 @@ namespace DungeonGO2.Battle.Playback
             private readonly List<PlaybackCue> _strike = new List<PlaybackCue>();
             /// <summary>피격 묶음 다음에 함께 보일 사망.</summary>
             private readonly List<PlaybackCue> _deaths = new List<PlaybackCue>();
-            /// <summary>피격을 모으는 도중 나온 회복·쉴드 얻음·HP 보정. 사망 뒤에 하나씩 혼자인 묶음으로 낸다.</summary>
+            /// <summary>피격을 모으는 도중 나온 회복·쉴드 얻음·HP 보정과, 그 뒤에 죽은 그 유닛의 사망. 사망 묶음 뒤에 하나씩 혼자인 묶음으로 낸다.</summary>
             private readonly List<PlaybackCue> _later = new List<PlaybackCue>();
             /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
@@ -118,8 +118,9 @@ namespace DungeonGO2.Battle.Playback
                         Strike(PlaybackCue.Miss(e.Seq, e.TargetId.Value));
                         break;
                     case EventType.UnitDied:
-                        KeepOrder(e.TargetId);
-                        _deaths.Add(Applied(PlaybackCue.Death(e.Seq, e.TargetId.Value)));
+                        var death = Applied(PlaybackCue.Death(e.Seq, e.TargetId.Value));
+                        if (_later.Any(cue => cue.UnitId == death.UnitId)) _later.Add(death);
+                        else _deaths.Add(death);
                         break;
                     case EventType.StatChanged:
                         var stat = (StatChangedPayload)e.Payload;
@@ -180,16 +181,15 @@ namespace DungeonGO2.Battle.Playback
                 Groups.Add(new PlaybackGroup(new[] { Applied(cue) }));
             }
 
-            private void Strike(PlaybackCue cue)
-            {
-                KeepOrder(cue.UnitId);
-                _strike.Add(Applied(cue));
-            }
+            private void Strike(PlaybackCue cue) => _strike.Add(Applied(cue));
 
-            /// <summary>미뤄 둔 동작의 유닛이 다시 나오면 먼저 내보낸다. 재생도 같은 유닛의 값을 이벤트 순서대로 넣는다.</summary>
-            private void KeepOrder(int? unitId)
+            /// <summary>
+            /// 미뤄 둔 동작의 유닛을 다시 맞히면 모은 것을 먼저 내보낸다. 재생도 같은 유닛의 값을 이벤트 순서대로 넣는다.
+            /// 그 유닛이 죽는 것은 미뤄 둔 동작 뒤에 혼자인 묶음으로 둔다.
+            /// </summary>
+            private void KeepOrder(int targetId)
             {
-                if (_later.Any(cue => cue.UnitId == unitId)) Flush();
+                if (_later.Any(cue => cue.UnitId == targetId)) Flush();
             }
 
             /// <summary>재생이 보는 유닛 값에 동작을 넣고 그 동작을 돌려준다.</summary>
@@ -218,6 +218,7 @@ namespace DungeonGO2.Battle.Playback
             /// </summary>
             private void StartHit(int? actorId, int targetId)
             {
+                KeepOrder(targetId);
                 var again = _strike.Any(cue => cue.UnitId == targetId && (cue.Kind == CueKind.Hit || cue.Kind == CueKind.Miss));
                 if (again || (_strike.Count > 0 && _strikeActor != actorId)) Flush();
                 _strikeActor = actorId;
