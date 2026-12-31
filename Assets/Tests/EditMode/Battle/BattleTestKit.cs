@@ -6,45 +6,48 @@ using DungeonGO2.Battle;
 namespace DungeonGO2.Tests.EditMode.Battle
 {
     /// <summary>임시 규칙에 호출 기록과 바꿔 넣을 자리를 더한다.</summary>
-    internal sealed class ScriptedRules : TemporaryBattleRules
+    internal sealed class ScriptedRules : IBattleRules
     {
+        private readonly TemporaryBattleRules _base;
         private readonly List<string> _log;
 
-        public ScriptedRules(List<string> log, int spread) : base(spread)
+        public ScriptedRules(List<string> log, int spread)
         {
+            _base = new TemporaryBattleRules(spread);
             _log = log;
         }
 
         public Func<BattleUnit, bool> CanActOverride;
         public Action<BattleSimulation, BattleUnit> AfterResolve;
 
-        public override void GainEnergy(BattleSimulation battle, BattleUnit unit)
+        public void GainEnergy(BattleSimulation battle, BattleUnit unit)
         {
             _log.Add("GainEnergy " + unit.UnitId);
+            _base.GainEnergy(battle, unit);
         }
 
-        public override bool CanAct(BattleSimulation battle, BattleUnit unit)
+        public bool CanAct(BattleSimulation battle, BattleUnit unit)
         {
             _log.Add("CanAct " + unit.UnitId);
-            return CanActOverride?.Invoke(unit) ?? true;
+            return CanActOverride?.Invoke(unit) ?? _base.CanAct(battle, unit);
         }
 
-        public override ActionType ChooseAction(BattleSimulation battle, BattleUnit unit)
+        public ActionType ChooseAction(BattleSimulation battle, BattleUnit unit)
         {
             _log.Add("ChooseAction " + unit.UnitId);
-            return base.ChooseAction(battle, unit);
+            return _base.ChooseAction(battle, unit);
         }
 
-        public override IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, ActionType action)
+        public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, ActionType action)
         {
             _log.Add("SelectTargets " + actor.UnitId);
-            return base.SelectTargets(battle, actor, action);
+            return _base.SelectTargets(battle, actor, action);
         }
 
-        public override void ResolveAction(BattleSimulation battle, BattleUnit actor, ActionType action, IReadOnlyList<BattleUnit> targets)
+        public void ResolveAction(BattleSimulation battle, BattleUnit actor, ActionType action, IReadOnlyList<BattleUnit> targets)
         {
             _log.Add("Resolve " + actor.UnitId);
-            base.ResolveAction(battle, actor, action, targets);
+            _base.ResolveAction(battle, actor, action, targets);
             AfterResolve?.Invoke(battle, actor);
         }
     }

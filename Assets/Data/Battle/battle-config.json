@@ -2,6 +2,5 @@
     "maxEnemies": 5,
     "maxRounds": 50,
     "speedOptions": [1, 2, 3],
-    "tieBreak": "AllyFirstThenSlot",
     "temporaryDamageSpreadPercent": 5
 }

@@ -27,7 +27,7 @@ battle() { # enemies [player] [speed]
   echo "{\"battleId\":\"t\",\"speed\":${3:-1},\"player\":${2:-$player},\"enemies\":$1}" >"$tmp/battle.json"
 }
 config() { # maxEnemies maxRounds speedOptions spread
-  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"tieBreak\":\"AllyFirstThenSlot\",\"temporaryDamageSpreadPercent\":$4}" >"$tmp/config.json"
+  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"temporaryDamageSpreadPercent\":$4}" >"$tmp/config.json"
 }
 
 # 슬라임 5마리는 7라운드에 진다.

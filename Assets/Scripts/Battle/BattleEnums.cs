@@ -16,8 +16,6 @@ namespace DungeonGO2.Battle
 
     public enum ActionType { BasicAttack }
 
-    public enum TieBreak { AllyFirstThenSlot }
-
     public enum SourceKind { Unit, Companion, Equipment }
 
     public enum StepResult { Advanced, WaitingForInput, Ended }

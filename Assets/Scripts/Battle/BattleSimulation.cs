@@ -7,6 +7,7 @@ namespace DungeonGO2.Battle
     public sealed class BattleSimulation
     {
         private readonly IBattleRules _rules;
+        private readonly BattleRandom _random;
         private readonly int[] _speedOptions;
         private readonly Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>> _subscribers =
             new Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>>();
@@ -27,7 +28,7 @@ namespace DungeonGO2.Battle
             _rules = rules ?? throw new ArgumentNullException(nameof(rules));
 
             _speedOptions = (int[])setup.Config.SpeedOptions.Clone();
-            Random = new BattleRandom(setup.Seed);
+            _random = new BattleRandom(setup.Seed);
             State = new BattleState
             {
                 BattleId = setup.BattleId,
@@ -45,13 +46,15 @@ namespace DungeonGO2.Battle
 
             foreach (var companion in setup.Companions)
             {
-                State.CompanionList.Add(new BattleCompanion(State.CompanionList.Count, companion.Slot, companion.PetId));
+                State.CompanionList.Add(new BattleCompanion(State.CompanionList.Count, companion.Slot, companion.PetId, Player.UnitId));
             }
         }
 
         public BattleState State { get; }
 
-        public BattleRandom Random { get; }
+        /// <summary>트리거와 규칙 안에서만 쓴다. 밖에서 뽑으면 같은 입력의 결과가 달라진다.</summary>
+        public BattleRandom Random =>
+            _inStep ? _random : throw new InvalidOperationException("Random is allowed only from a trigger or a rule");
 
         private BattleUnit Player => State.UnitList[0];
 
@@ -76,21 +79,26 @@ namespace DungeonGO2.Battle
         public StepResult Step()
         {
             if (_inStep) throw new InvalidOperationException("Step cannot be called from a trigger or a rule");
-            if (_broken) throw new InvalidOperationException("a trigger or a rule threw, the battle cannot go on");
+            ThrowIfBroken();
             if (IsOver) return StepResult.Ended;
             if (_waiting && _submitted == null && !State.AutoBattle) return StepResult.WaitingForInput;
 
             _inStep = true;
-            _broken = true;
             try
             {
                 Advance();
-                _broken = false;
+            }
+            catch
+            {
+                _broken = true;
+                throw;
             }
             finally
             {
                 _inStep = false;
             }
+
+            ThrowIfBroken();
 
             if (IsOver) return StepResult.Ended;
             return _waiting ? StepResult.WaitingForInput : StepResult.Advanced;
@@ -125,6 +133,7 @@ namespace DungeonGO2.Battle
         public void ApplyDamage(BattleUnit target, int amount, BattleUnit actor, SourceRef? sourceRef = null)
         {
             if (!_inStep) throw new InvalidOperationException("ApplyDamage is allowed only from a trigger or a rule");
+            ThrowIfBroken();
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
             if (!State.UnitList.Contains(target)) throw new ArgumentException("target is not a unit of this battle");
             if (actor != null && !State.UnitList.Contains(actor)) throw new ArgumentException("actor is not a unit of this battle");
@@ -306,8 +315,22 @@ namespace DungeonGO2.Battle
             foreach (var callback in list)
             {
                 if (IsOver && trigger != TriggerType.BattleEnd) break;
-                callback(trigger, unit, source);
+                try
+                {
+                    callback(trigger, unit, source);
+                }
+                catch
+                {
+                    // 바깥 콜백이 예외를 삼켜도 전투는 멈춘다.
+                    _broken = true;
+                    throw;
+                }
             }
+        }
+
+        private void ThrowIfBroken()
+        {
+            if (_broken) throw new InvalidOperationException("a trigger or a rule threw, the battle cannot go on");
         }
 
         private void Record(EventType type, int? actorId = null, int? targetId = null, SourceRef? sourceRef = null, object payload = null)

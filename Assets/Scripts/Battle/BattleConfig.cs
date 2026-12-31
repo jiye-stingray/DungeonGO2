@@ -7,7 +7,6 @@ namespace DungeonGO2.Battle
         public int MaxEnemies { get; set; }
         public int MaxRounds { get; set; }
         public int[] SpeedOptions { get; set; }
-        public TieBreak TieBreak { get; set; } = TieBreak.AllyFirstThenSlot;
 
         internal void Validate()
         {

@@ -78,6 +78,7 @@ unit 1 Enemy Normal mon_slime_01 slot=0 hp=300 atk=40 spd=8
 | BattleCompanion | `skillInstanceIds` | 06 |
 | StatBlock | Hp·Atk·Spd 를 뺀 14개 | 04, 05 |
 | ActionChosen payload | 에너지, 스킬, `chosenBy` | 02 |
+| BattleConfig | `tieBreak`. 값이 하나로 고정이라 읽을 곳이 없다 | 다른 동속 규칙이 생길 때 |
 
 ### 임시 규칙
 
@@ -114,7 +115,7 @@ flowchart LR
 | `BattleState`, `BattleUnit`, `BattleCompanion`, `BattleEvent` | 01 데이터 정의. 밖에서는 읽는다. `CurrentHp`·`IsAlive` 는 규칙 어셈블리 안에서만 바꾸고, `Stats`·`Energy` 는 뒤 기획서가 바꿀 수 있게 연다 |
 | `BattleSimulation` | 라운드, 큐, 턴 단계, 트리거, 승패. 진행하는 함수는 `Step()` 하나 |
 | `IBattleRules` | 뒤 기획서가 채울 다섯 자리. 이 기능의 유일한 인터페이스 |
-| `TemporaryBattleRules` | 위 임시 규칙. 메서드가 virtual 이라 테스트가 한 자리만 바꿔 넣는다 |
+| `TemporaryBattleRules` | 위 임시 규칙. 테스트는 `IBattleRules` 를 구현한 대역이 이것을 감싸 한 자리만 바꾼다 |
 | `BattleRandom` | 시드 하나로 도는 정수 난수 |
 | `BattleLogText` | 상태와 이벤트를 글로 바꾼다. 줄바꿈은 `\n`, 숫자는 InvariantCulture |
 
@@ -123,7 +124,7 @@ flowchart LR
 - `SubmitAction(ActionType)`, `SetAutoBattle(bool)`, `SetSpeed(int)` 는 값만 바꾸고 진행은 다음 `Step()` 이 한다.
 - `Subscribe(TriggerType, 콜백)` 은 첫 `Step()` 전에만 되고, 같은 시점은 등록한 순서대로 부른다. 콜백은 시점, 유닛, 원인 유닛을 받는다.
 - `ApplyDamage(대상, 양, 행위자, 발동 주체)` 가 HP 를 바꾸는 단 하나의 창구다. 트리거와 규칙 안에서만 부를 수 있다. 밖에서 HP 를 바꿀 수 있으면 시드와 입력만으로 결과가 정해지지 않는다(8-1). Damaged 기록 → HP 0 이면 `isAlive=false`, UnitDied 기록과 트리거 → 승패 체크(G2) 순서다. 죽은 대상과 결과가 정해진 뒤의 호출은 무시하고, 음수는 예외다.
-- 콜백이나 규칙 안에서 `Step()` 을 부르면 예외다. 콜백이나 규칙이 예외를 던진 전투는 중간 상태라 더 나아가지 않는다(그 뒤 `Step()` 은 언제나 예외).
+- 콜백이나 규칙 안에서 `Step()` 을 부르면 예외다. 콜백이나 규칙이 예외를 던진 전투는 중간 상태라 더 나아가지 않는다(바깥 콜백이 삼켜도 그 `Step()` 과 뒤의 `Step()` 은 예외). `Random` 도 트리거와 규칙 안에서만 쓸 수 있다.
 
 `GainEnergy` 는 `Energy` 가 null 이 아닌 유닛에게만 부른다(4-2).
 
@@ -133,7 +134,7 @@ flowchart LR
 
 | 파일 | 값 |
 |---|---|
-| `Assets/Data/Battle/battle-config.json` | `maxEnemies` 5, `maxRounds` 50, `speedOptions` [1,2,3], `tieBreak` AllyFirstThenSlot, `temporaryDamageSpreadPercent` 5 |
+| `Assets/Data/Battle/battle-config.json` | `maxEnemies` 5, `maxRounds` 50, `speedOptions` [1,2,3], `temporaryDamageSpreadPercent` 5 |
 | `Assets/Data/Battle/sample-battle.json` | `battleId`, `speed` 1, 플레이어(Hp 1000, Atk 100, Spd 10), 슬라임 3마리(Hp 300, Atk 40, Spd 8, 슬롯 0~2) |
 
 ## 카드
@@ -161,7 +162,7 @@ flowchart LR
 - 완료조건: `Tools/check.sh` 종료 코드 0. AC-3 의 세 경우. 난수 시드 0 의 첫 세 값이 `E220A8397B1DCDAF`, `6E789E6AA1B965F4`, `06C45D188009454F`. `git status` 에 bin/obj 가 없다.
 
 ### C2 전투 진행
-- 새로: `Assets/Scripts/Battle/` 의 `BattleEnums.cs`, `BattleUnit.cs`(StatBlock 포함), `BattleCompanion.cs`, `BattleConfig.cs`, `BattleSetup.cs`, `BattleState.cs`, `BattleEvent.cs`(SourceRef, payload 포함), `IBattleRules.cs`, `TemporaryBattleRules.cs`, `BattleSimulation.cs`, 그리고 `Assets/Tests/EditMode/Battle/` 의 `BattleTestKit.cs`(전투 만들기, 자리 바꿔 넣기, 트리거 기록), `BattleSetupTests.cs`, `BattleOrderTests.cs`, `BattleTurnFlowTests.cs`, `BattleOutcomeTests.cs`
+- 새로: `Assets/Scripts/Battle/` 의 `BattleEnums.cs`, `BattleUnit.cs`(StatBlock 포함), `BattleCompanion.cs`, `BattleConfig.cs`, `BattleSetup.cs`, `BattleState.cs`, `BattleEvent.cs`(SourceRef, payload 포함), `IBattleRules.cs`, `TemporaryBattleRules.cs`, `BattleSimulation.cs`, 그리고 `Assets/Tests/EditMode/Battle/` 의 `BattleTestKit.cs`(전투 만들기, 자리 바꿔 넣기, 트리거 기록), `BattleSetupTests.cs`, `BattleContractTests.cs`, `BattleOrderTests.cs`, `BattleTurnFlowTests.cs`, `BattleOutcomeTests.cs`
 - 이 카드에서는 자동전투로만 돈다. 수동이면 `Step()` 이 `WaitingForInput` 을 주는 데까지 만든다.
 - 완료조건: AC-5, AC-6, AC-7, AC-10a, AC-12 의 테스트 통과. `Tools/check.sh` 통과.
 
@@ -172,7 +173,7 @@ flowchart LR
 
 ### C4 CLI 와 기준 로그
 - 새로: `Assets/Data/Battle/battle-config.json`, `Assets/Data/Battle/sample-battle.json`, `Tools/BattleCli/BattleCli.csproj`(net10.0), `Tools/BattleCli/Program.cs`, `Tools/BattleCli/BattleFiles.cs`(JSON 읽기), `Assets/Tests/EditMode/Battle/BattleGoldenLogTests.cs`, `Assets/Tests/EditMode/Battle/Golden/seed-918273.txt`
-- 고침: `Tools/Battle.sln`, `Tools/check.sh`, `.gitattributes`(`*.txt text eol=lf`)
+- 고침: `Tools/Battle.sln`, `Tools/check.sh`, `.gitattributes`(`/Assets/Tests/**/*.txt text eol=lf`. 외부 에셋의 글 파일은 건드리지 않는다)
 - 인자는 `--seed <int>`(필수), `--config <파일>`, `--battle <파일>`. 자동전투는 CLI 가 켠다. 두 JSON 은 빌드 때 실행 폴더로 복사해 어느 폴더에서 불러도 기본값으로 쓴다(원본은 `Assets/Data` 한 벌). 모르는 키는 오류로 본다.
 - 기준 로그는 `.gitignore` 의 `*.log` 를 피해 `.txt` 로 둔다. `BattleGoldenLogTests` 는 유니티에서 System.Text.Json 을 못 쓰므로 같은 값을 테스트 코드로 만들어 비교하고, `check.sh` 는 JSON 을 읽은 CLI 출력을 같은 기준 로그와 비교한다. 로그에 나오는 값(스탯, 슬롯, 상한, 피해 폭)이 데이터와 테스트에서 어긋나면 여기서 걸린다. 배속은 로그에 나오지 않아 걸리지 않는다. `check.sh` 는 저장소 밖 폴더(`/tmp`)에서도 CLI 를 한 번 불러 데이터 찾기가 현재 폴더에 기대지 않는지 본다.
 - 규칙을 일부러 바꿨을 때만 CLI 출력으로 기준 로그를 새로 만들고, PR 에서 차이를 읽는다.
@@ -275,3 +276,9 @@ Codex 검토(gpt-6.3-astra, 1회)의 지적은 아래를 빼고 모두 반영했
 
 - 화면(순서 바, 배속 버튼, 승패 화면), 펫 스탯 합산, "N라운드마다", 에너지 수치, 상태이상 틱이 완료조건에 없다는 지적: 이번 범위가 아니다. "넣지 않는 것"과 대응표에 적은 대로 뒤 기획서의 몫이다.
 - 배속·자동전투의 전투 간 유지 검증이 없다는 지적: 세이브의 몫이다(D10).
+
+## 구조 판정에서 반영하지 않은 것
+
+- 최소 피해 1 을 데이터로 빼기: 임시 규칙이고 05 의 `minDamage` 가 그 자리다. 05 때 함께 옮긴다.
+- 진행 상태 여러 개(`_started`, `_waiting` 등)를 enum 하나로 묶기: 지적대로 지금 닿는 잘못된 조합은 없다. 02 에서 입력 종류가 늘 때 다시 본다.
+- `Record` 의 인자를 묶음 타입으로 바꾸기: 부르는 곳이 한 클래스 안의 몇 줄뿐이다.

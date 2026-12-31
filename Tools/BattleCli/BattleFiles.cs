@@ -32,8 +32,7 @@ internal static class BattleFiles
             {
                 MaxEnemies = config.MaxEnemies,
                 MaxRounds = config.MaxRounds,
-                SpeedOptions = config.SpeedOptions,
-                TieBreak = config.TieBreak
+                SpeedOptions = config.SpeedOptions
             }
         };
 
@@ -80,7 +79,6 @@ internal static class BattleFiles
         public required int MaxEnemies { get; set; }
         public required int MaxRounds { get; set; }
         public required int[] SpeedOptions { get; set; }
-        public required TieBreak TieBreak { get; set; }
         public required int TemporaryDamageSpreadPercent { get; set; }
     }
 

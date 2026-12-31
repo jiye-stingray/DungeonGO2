@@ -14,10 +14,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         [TestCase(0, 1, 2)]
         [TestCase(2, 0, 1)]
-        public void Queue_SortsBySpeedThenAllyThenSlot(int first, int second, int third)
+        public void Queue_SortsBySpdThenAllyThenSlot(int first, int second, int third)
         {
-            var speeds = new[] { 10, 15, 10 };
-            var enemies = new[] { first, second, third }.Select(slot => Enemy(slot, spd: speeds[slot])).ToArray();
+            var spds = new[] { 10, 15, 10 };
+            var enemies = new[] { first, second, third }.Select(slot => Enemy(slot, spd: spds[slot])).ToArray();
             var kit = new BattleTestKit(Setup(Player(spd: 10), enemies));
 
             kit.Step();
@@ -26,7 +26,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void SpeedChange_AppliesFromNextRound()
+        public void SpdChange_AppliesFromNextRound()
         {
             var kit = new BattleTestKit(Setup(Player(spd: 10), Enemy(0, spd: 8), Enemy(1, spd: 8)));
             kit.Battle.Subscribe(TriggerType.RoundStart, (t, u, s) => kit.Unit(2).Stats.Spd = 99);

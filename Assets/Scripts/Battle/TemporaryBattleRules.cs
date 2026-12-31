@@ -5,7 +5,7 @@ using System.Linq;
 namespace DungeonGO2.Battle
 {
     /// <summary>02·03·05·07 기획이 채우기 전까지 쓰는 규칙.</summary>
-    public class TemporaryBattleRules : IBattleRules
+    public sealed class TemporaryBattleRules : IBattleRules
     {
         private readonly int _spread;
 
@@ -19,19 +19,19 @@ namespace DungeonGO2.Battle
             _spread = temporaryDamageSpreadPercent;
         }
 
-        public virtual void GainEnergy(BattleSimulation battle, BattleUnit unit) { }
+        public void GainEnergy(BattleSimulation battle, BattleUnit unit) { }
 
-        public virtual bool CanAct(BattleSimulation battle, BattleUnit unit) => true;
+        public bool CanAct(BattleSimulation battle, BattleUnit unit) => true;
 
-        public virtual ActionType ChooseAction(BattleSimulation battle, BattleUnit unit) => ActionType.BasicAttack;
+        public ActionType ChooseAction(BattleSimulation battle, BattleUnit unit) => ActionType.BasicAttack;
 
-        public virtual IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, ActionType action)
+        public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, ActionType action)
         {
             var opponents = battle.State.Units.Where(unit => unit.Side != actor.Side && unit.IsAlive);
             return opponents.OrderBy(unit => unit.SlotIndex).Take(1).ToArray();
         }
 
-        public virtual void ResolveAction(BattleSimulation battle, BattleUnit actor, ActionType action, IReadOnlyList<BattleUnit> targets)
+        public void ResolveAction(BattleSimulation battle, BattleUnit actor, ActionType action, IReadOnlyList<BattleUnit> targets)
         {
             foreach (var target in targets)
             {
