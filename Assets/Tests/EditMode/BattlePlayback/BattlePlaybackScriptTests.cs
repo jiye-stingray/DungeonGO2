@@ -157,13 +157,15 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var (script, state) = RecordWithState(name);
             var bySeq = state.Events.ToDictionary(e => e.Seq);
             var hitKinds = new[] { CueKind.Hit, CueKind.Miss };
-            string At(PlaybackCue cue) => bySeq[cue.Seq].Origin is EventOrigin origin ? origin.ActivationId + "/" + origin.Effect + "/" + origin.Hit : "none " + cue.Seq;
+            // 히트 번호가 없는 피격(지속 피해, 콜백의 피해)은 하나씩 혼자다.
+            string Key(BattleEvent e) => e.Origin?.Hit is int hit ? e.Origin.ActivationId + "/" + e.Origin.Effect + "/" + hit : "alone " + e.Seq;
+            string At(PlaybackCue cue) => Key(bySeq[cue.Seq]);
 
             var groups = script.Groups.Select(group => group.Cues.Where(cue => hitKinds.Contains(cue.Kind)).Select(At).ToArray()).Where(hits => hits.Length > 0).ToArray();
             foreach (var hits in groups) Assert.AreEqual(1, hits.Distinct().Count(), string.Join(", ", hits));
 
             var hitEvents = state.Events.Where(e => e.Type == EventType.Damaged || e.Type == EventType.Miss || e.Type == EventType.StatusTicked)
-                .Select(e => e.Origin is EventOrigin origin ? origin.ActivationId + "/" + origin.Effect + "/" + origin.Hit : "none " + e.Seq).ToArray();
+                .Select(Key).ToArray();
             var runs = hitEvents.Where((at, i) => i == 0 || at != hitEvents[i - 1]).Count();
             Assert.AreEqual(runs, groups.Length, "이어진 같은 히트마다 묶음 하나");
         }
