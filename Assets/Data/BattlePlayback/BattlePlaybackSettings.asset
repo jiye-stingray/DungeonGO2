@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37bbb86dd0b3841d1b7486c6bd824c5e, type: 3}
+  m_Name: BattlePlaybackSettings
+  m_EditorClassIdentifier: DungeonGO2.Battle.View::DungeonGO2.Battle.View.BattlePlaybackSettings
+  roundStartMs: 500
+  turnStartMs: 200
+  lungeMs: 250
+  hitMs: 400
+  missMs: 400
+  shieldBreakMs: 400
+  deathMs: 600
+  battleEndMs: 800
+  frameFps: 8
+  effectFrameMs: 80
+  blinkMs: 60
+  lungePx: 6
+  hopPx: 2
+  knockbackPx: 1
+  dodgePx: 3
+  numberRisePx: 6
+  numberGapPx: 2

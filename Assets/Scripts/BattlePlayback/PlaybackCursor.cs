@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DungeonGO2.Battle.Playback
+{
+    /// <summary>
+    /// 재생 위치. 묶음마다 시작 시각을 정해 두고, 흐른 시간만큼 앞으로 가며 시작한 묶음을 알린다.
+    /// 배속은 흐른 시간에 곱한다. 건너뛰면 남은 묶음을 한꺼번에 내고 모델을 전투의 끝 값으로 맞춘다.
+    /// </summary>
+    public sealed class PlaybackCursor
+    {
+        private readonly PlaybackScript _script;
+        private readonly PlaybackTiming _timing;
+        private readonly int[] _startMs;
+        private readonly int[] _durationMs;
+        private int _next;
+        private int _speed;
+
+        public PlaybackCursor(PlaybackScript script, PlaybackTiming timing)
+        {
+            _script = script ?? throw new ArgumentNullException(nameof(script));
+            if (timing == null) throw new ArgumentNullException(nameof(timing));
+            timing.Validate();
+            _timing = timing;
+
+            _startMs = new int[script.Groups.Count];
+            _durationMs = new int[script.Groups.Count];
+            var at = 0;
+            for (var i = 0; i < script.Groups.Count; i++)
+            {
+                _startMs[i] = at;
+                _durationMs[i] = script.Groups[i].Cues.Max(cue => timing.Of(cue.Kind));
+                at += _durationMs[i];
+            }
+
+            TotalMs = at;
+            Model = new PlaybackModel(script);
+            _speed = script.Speed;
+        }
+
+        public PlaybackModel Model { get; }
+        public int TotalMs { get; }
+        /// <summary>1배속 기준의 재생 위치.</summary>
+        public double PositionMs { get; private set; }
+        public bool IsFinished { get; private set; }
+        public int Speed => _speed;
+
+        /// <summary>전투 설정의 배속 중 하나만 받는다.</summary>
+        public bool SetSpeed(int speed)
+        {
+            if (!_script.SpeedOptions.Contains(speed)) return false;
+            _speed = speed;
+            return true;
+        }
+
+        /// <summary>다음 배속으로. 마지막이면 처음으로 돌아간다.</summary>
+        public int CycleSpeed()
+        {
+            var options = _script.SpeedOptions;
+            var at = Array.IndexOf(options.ToArray(), _speed);
+            _speed = options[(at + 1) % options.Count];
+            return _speed;
+        }
+
+        public int StartMs(int group) => _startMs[group];
+        public int DurationMs(int group) => _durationMs[group];
+
+        /// <summary>
+        /// 실제로 흐른 초만큼 간다. 새로 시작한 묶음의 번호를 차례로 돌려주고 모델에 그 동작을 넣는다.
+        /// 마지막 묶음이 끝나면 모델을 끝 값으로 맞춘다.
+        /// </summary>
+        public IReadOnlyList<int> Advance(double seconds)
+        {
+            if (seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
+            if (IsFinished) return new int[0];
+
+            PositionMs = Math.Min(TotalMs, PositionMs + seconds * 1000 * _speed);
+            var started = new List<int>();
+            while (_next < _startMs.Length && _startMs[_next] <= PositionMs) started.Add(Begin(_next++));
+            if (_next == _startMs.Length && PositionMs >= TotalMs) Finish();
+            return started;
+        }
+
+        /// <summary>남은 묶음을 모두 시작한 것으로 치고 끝낸다. 돌려준 묶음은 화면이 애니메이션 없이 반영한다.</summary>
+        public IReadOnlyList<int> SkipToEnd()
+        {
+            var skipped = new List<int>();
+            while (_next < _startMs.Length) skipped.Add(Begin(_next++));
+            PositionMs = TotalMs;
+            Finish();
+            return skipped;
+        }
+
+        /// <summary>묶음 안 동작의 진행도 0~1. 시작 전이면 0, 끝났으면 1 이다.</summary>
+        public double Progress(int group, CueKind kind)
+        {
+            var duration = _timing.Of(kind);
+            if (duration == 0) return 1;
+            return Math.Max(0, Math.Min(1, (PositionMs - _startMs[group]) / duration));
+        }
+
+        private int Begin(int group)
+        {
+            foreach (var cue in _script.Groups[group].Cues) Model.Apply(cue);
+            return group;
+        }
+
+        private void Finish()
+        {
+            if (IsFinished) return;
+            IsFinished = true;
+            Model.ApplyFinal(_script);
+        }
+    }
+}
