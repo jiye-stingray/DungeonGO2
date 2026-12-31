@@ -21,6 +21,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public Func<BattleUnit, bool> CanActOverride;
         public Action<BattleSimulation, BattleUnit> OnSelectTargets;
         public Action<BattleSimulation, BattleUnit> AfterResolve;
+        /// <summary>주면 패턴이 있다고 답한다. 돌려준 null 은 일반 공격이다.</summary>
+        public Func<BattleUnit, SkillInstance> Pattern;
         /// <summary>판정이 아무 피해도 주지 않는다.</summary>
         public bool Miss;
 
@@ -28,6 +30,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             _log.Add("CanAct " + unit.UnitId);
             return CanActOverride?.Invoke(unit) ?? _base.CanAct(battle, unit);
+        }
+
+        public bool TryGetPattern(BattleSimulation battle, BattleUnit unit, out SkillInstance skill)
+        {
+            _log.Add("TryGetPattern " + unit.UnitId);
+            skill = Pattern?.Invoke(unit);
+            return Pattern != null;
         }
 
         public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, SkillInstance skill)
@@ -94,15 +103,17 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>순서 기록에서 그 줄이 나온 횟수.</summary>
         public int Count(string entry) => Log.Count(line => line == entry);
 
-        /// <summary>플레이어가 고른 행동을 순서대로.</summary>
-        public ActionChosenPayload[] PlayerChoices()
+        /// <summary>유닛이 고른 행동을 순서대로.</summary>
+        public ActionChosenPayload[] Choices(int unitId)
         {
             return Battle.State.Events
-                .Where(e => e.ActorId == 0)
+                .Where(e => e.ActorId == unitId)
                 .Select(e => e.Payload)
                 .OfType<ActionChosenPayload>()
                 .ToArray();
         }
+
+        public ActionChosenPayload[] PlayerChoices() => Choices(0);
 
         public int PlayerChoices(Chooser chooser) => PlayerChoices().Count(choice => choice.ChosenBy == chooser);
 
@@ -146,6 +157,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Player = player,
                 Enemies = enemies.ToList(),
                 Config = Config(),
+                AutoBattlePolicy = Policy(),
                 AutoBattle = true
             };
         }
@@ -153,6 +165,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public static BattleConfig Config()
         {
             return new BattleConfig { MaxEnemies = 5, MaxRounds = 50, SpeedOptions = new[] { 1, 2, 3 } };
+        }
+
+        public static AutoBattlePolicy Policy(SkillPriority priority = SkillPriority.HighestCost)
+        {
+            return new AutoBattlePolicy(priority, 50, 3);
         }
 
         /// <summary>플레이어 1명과 슬라임 3마리. 피해 폭 5 로 돌린다.</summary>

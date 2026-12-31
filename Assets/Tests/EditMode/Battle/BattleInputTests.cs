@@ -95,7 +95,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void AutoBattle_IsOffByDefault()
         {
-            var setup = new BattleSetup { Player = Player(), Config = Config() };
+            var setup = new BattleSetup { Player = Player(), Config = Config(), AutoBattlePolicy = Policy() };
             setup.Enemies.Add(Enemy(0));
             var kit = new BattleTestKit(setup);
 

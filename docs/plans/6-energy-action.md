@@ -99,7 +99,7 @@ flowchart LR
 턴 흐름에서 바뀌는 곳
 1. 에너지 충전 단계: 에너지가 있고 `GainPerTurn` 이 0 보다 크면 `ChangeEnergy`. 행동 가능 판정보다 앞이라 행동 불가여도 일어난다.
 2. 행동 선택: 넣어 둔 입력(`Manual`) → 에너지가 없으면 일반 공격(`chosenBy` 비움) → 플레이어가 아니고 `TryGetPattern` 이 true 면 그 스킬(`Pattern`. null 은 일반 공격, 코스트가 부족하면 일반 공격) → `AutoBattlePolicy.Choose`(`AutoBattle`).
-3. 고른 직후, `SelectTargets` 를 부르기 전에 코스트를 뺀다. 돌려주는 길은 없다. `SelectTargets` 는 대상을 고르기만 한다. 그 안에서 `ApplyDamage` 나 `ChangeEnergy` 를 부르면 `InvalidOperationException` 이다. 여기서 전투가 끝나면 이미 뺀 코스트가 어느 이벤트에도 남지 않기 때문이다.
+3. 고른 직후, `SelectTargets` 를 부르기 전에 코스트를 뺀다. 돌려주는 길은 없다. `TryGetPattern` 과 `SelectTargets` 는 고르기만 한다. 그 안에서 `ApplyDamage` 나 `ChangeEnergy` 를 부르면 `InvalidOperationException` 이다. `SelectTargets` 에서 전투가 끝나면 이미 뺀 코스트가 어느 이벤트에도 남지 않고, `TryGetPattern` 에서 그 유닛이 죽으면 죽은 유닛이 행동하기 때문이다.
 4. `ResolveAction` 이 끝나고 일반 공격이면 AfterAction 을 부르기 직전에 `GainPerBasicAttack` 만큼 `ChangeEnergy`.
 
 `ChangeEnergy` 의 약속: 트리거와 규칙 안에서만 부른다(밖이면 `InvalidOperationException`). 이 전투의 유닛이 아니면 `ArgumentException`. 에너지가 없는 유닛, 죽은 유닛, 끝난 전투에는 아무 일도 하지 않는다. 0 과 `MaxEnergy` 사이로 자른다.
@@ -214,6 +214,7 @@ flowchart LR
   - 일반 몬스터, 스킬 없는 엘리트 → 언제나 일반 공격, `chosenBy`·`energyBefore`·`energyAfter` 가 비어 있다.
   - 패턴이 없는 보스 E(3,0,0,1), 코스트 2 스킬 하나 → 일반, 일반, 스킬, 일반, 일반, 스킬(`AutoBattle`). 스킬 있는 엘리트도 같다.
   - 패턴이 코스트 3 스킬을 가리킴 → 에너지 3 이면 그 스킬, 2 면 일반 공격(충전됨), 둘 다 `Pattern`. 패턴이 일반 공격을 가리킴 → 쓸 수 있는 스킬이 있어도 일반 공격, `Pattern`. 패턴이 그 유닛의 것이 아닌 스킬을 줌 → `ArgumentException`.
+  - `TryGetPattern` 안에서 `ApplyDamage`, `ChangeEnergy` → `InvalidOperationException`, HP·에너지·이벤트 그대로.
   - 플레이어의 자동전투에는 패턴을 묻지 않는다.
 - **AC-10 이벤트와 로그. (데이터 정의의 ActionChoice)**
   - 스킬 턴·일반 공격 턴·일반 몬스터 턴이 섞인 짧은 판의 이벤트 전체를 손으로 적은 목록과 비교한다. 로그 글만으로 각 유닛의 마지막 에너지를 계산하면 `BattleState` 와 같다.

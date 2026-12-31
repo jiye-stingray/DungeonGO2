@@ -21,6 +21,12 @@ namespace DungeonGO2.Battle
 
         public bool CanAct(BattleSimulation battle, BattleUnit unit) => true;
 
+        public bool TryGetPattern(BattleSimulation battle, BattleUnit unit, out SkillInstance skill)
+        {
+            skill = null;
+            return false;
+        }
+
         public IReadOnlyList<BattleUnit> SelectTargets(BattleSimulation battle, BattleUnit actor, SkillInstance skill)
         {
             var targetType = skill?.Def.TargetType ?? TargetType.SingleEnemy;

@@ -30,8 +30,11 @@ enemy() { # slot [unitType] [stats]
 battle() { # enemies [player] [speed]
   echo "{\"battleId\":\"t\",\"speed\":${3:-1},\"player\":${2:-$player},\"enemies\":$1}" >"$tmp/battle.json"
 }
-config() { # maxEnemies maxRounds speedOptions spread
-  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"temporaryDamageSpreadPercent\":$4}" >"$tmp/config.json"
+policy() { # skillPriority healThresholdPercent preferAoeWhenEnemies
+  echo "{\"skillPriority\":\"$1\",\"healThresholdPercent\":$2,\"preferAoeWhenEnemies\":$3}"
+}
+config() { # maxEnemies maxRounds speedOptions spread [autoBattlePolicy]
+  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"temporaryDamageSpreadPercent\":$4,\"autoBattlePolicy\":${5:-$(policy HighestCost 50 3)}}" >"$tmp/config.json"
 }
 
 # 슬라임 5마리는 7라운드에 진다.
@@ -82,6 +85,13 @@ fails_config speedOptions 5 50 '[]' 5
 fails_config maxRounds 5 0 '[1]' 5
 fails_config maxEnemies 0 50 '[1]' 5
 fails_config temporaryDamageSpreadPercent 5 50 '[1]' -1
+fails_config autoBattlePolicy 5 50 '[1]' 5 null
+fails_config skillPriority 5 50 '[1]' 5 "$(policy Random 50 3)"
+fails_config skillPriority 5 50 '[1]' 5 "$(policy HighestCost,LowestCost 50 3)"
+fails_config healThresholdPercent 5 50 '[1]' 5 "$(policy HighestCost -1 3)"
+fails_config healThresholdPercent 5 50 '[1]' 5 "$(policy HighestCost 101 3)"
+fails_config preferAoeWhenEnemies 5 50 '[1]' 5 "$(policy HighestCost 50 0)"
+fails_json autoBattlePolicy --config '{"maxEnemies":5,"maxRounds":50,"speedOptions":[1],"temporaryDamageSpreadPercent":5}'
 
 fails_json maxRounds --config '{}'
 fails_json battleId --battle '{}'

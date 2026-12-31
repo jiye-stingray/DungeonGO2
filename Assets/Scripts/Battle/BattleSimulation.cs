@@ -8,6 +8,7 @@ namespace DungeonGO2.Battle
     {
         private readonly IBattleRules _rules;
         private readonly BattleRandom _random;
+        private readonly AutoBattlePolicy _policy;
         private readonly int[] _speedOptions;
         private readonly Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>> _subscribers =
             new Dictionary<TriggerType, List<Action<TriggerType, BattleUnit, BattleUnit>>>();
@@ -31,6 +32,7 @@ namespace DungeonGO2.Battle
 
             _speedOptions = (int[])setup.Config.SpeedOptions.Clone();
             _random = new BattleRandom(setup.Seed);
+            _policy = setup.AutoBattlePolicy;
             State = new BattleState
             {
                 BattleId = setup.BattleId,
@@ -200,7 +202,7 @@ namespace DungeonGO2.Battle
 
         private void ThrowIfSelecting()
         {
-            if (_selecting) throw new InvalidOperationException("SelectTargets cannot change the battle");
+            if (_selecting) throw new InvalidOperationException("the battle cannot change while choosing an action or targets");
         }
 
         private void ThrowIfForeign(BattleUnit target, BattleUnit actor)
@@ -314,17 +316,14 @@ namespace DungeonGO2.Battle
 
         private void Act(BattleUnit unit)
         {
-            var action = _submitted ?? ActionType.BasicAttack;
-            var skill = _submittedSkill;
-            var chosenBy = _submitted != null ? Chooser.Manual : unit.Energy != null ? Chooser.AutoBattle : (Chooser?)null;
-            _submitted = null;
-            _submittedSkill = null;
+            _selecting = true;
+            var skill = Choose(unit, out var chosenBy);
+            var action = skill == null ? ActionType.BasicAttack : ActionType.Skill;
 
             var energyBefore = unit.Energy;
             if (skill != null) unit.Energy -= skill.Def.Cost;
 
             State.Phase = Phase.Targeting;
-            _selecting = true;
             var targets = _rules.SelectTargets(this, unit, skill);
             _selecting = false;
 
@@ -346,6 +345,39 @@ namespace DungeonGO2.Battle
             _inAction = false;
 
             if (!IsOver) CheckVictory();
+        }
+
+        /// <summary>이 턴에 쓸 스킬(null 이면 일반 공격)과 고른 주체. 에너지가 없는 유닛은 고르는 주체가 없다.</summary>
+        private SkillInstance Choose(BattleUnit unit, out Chooser? chosenBy)
+        {
+            if (_submitted != null)
+            {
+                var submitted = _submittedSkill;
+                _submitted = null;
+                _submittedSkill = null;
+                chosenBy = Chooser.Manual;
+                return submitted;
+            }
+
+            if (unit.EnergyConfig == null)
+            {
+                chosenBy = null;
+                return null;
+            }
+
+            if (unit != Player && _rules.TryGetPattern(this, unit, out var pattern))
+            {
+                if (pattern != null && !unit.Skills.Contains(pattern))
+                {
+                    throw new ArgumentException("the pattern skill does not belong to the unit");
+                }
+
+                chosenBy = Chooser.Pattern;
+                return pattern != null && unit.CanUse(pattern) ? pattern : null;
+            }
+
+            chosenBy = Chooser.AutoBattle;
+            return _policy.Choose(unit, State.UnitList.Count(other => other.Side != unit.Side && other.IsAlive));
         }
 
         private void CheckVictory()

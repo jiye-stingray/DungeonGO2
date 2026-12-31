@@ -25,6 +25,7 @@ internal static class BattleFiles
             Seed = seed,
             Speed = battle.Speed,
             AutoBattle = true,
+            AutoBattlePolicy = ToPolicy(config.AutoBattlePolicy),
             Player = ToUnit(battle.Player),
             Enemies = battle.Enemies?.Select(ToEnemy).ToList(),
             Config = new BattleConfig
@@ -49,6 +50,12 @@ internal static class BattleFiles
         {
             throw new ArgumentException(path + ": " + e.Message);
         }
+    }
+
+    private static AutoBattlePolicy ToPolicy(PolicyFile policy)
+    {
+        return policy == null ? null : new AutoBattlePolicy(Named<SkillPriority>("skillPriority", policy.SkillPriority),
+            policy.HealThresholdPercent, policy.PreferAoeWhenEnemies);
     }
 
     private static UnitSetup ToUnit(UnitFile unit)
@@ -101,6 +108,14 @@ internal static class BattleFiles
         public required int MaxRounds { get; set; }
         public required int[] SpeedOptions { get; set; }
         public required int TemporaryDamageSpreadPercent { get; set; }
+        public required PolicyFile AutoBattlePolicy { get; set; }
+    }
+
+    private sealed class PolicyFile
+    {
+        public required string SkillPriority { get; set; }
+        public required int HealThresholdPercent { get; set; }
+        public required int PreferAoeWhenEnemies { get; set; }
     }
 
     private sealed class SetupFile

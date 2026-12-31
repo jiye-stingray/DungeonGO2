@@ -29,6 +29,7 @@ namespace DungeonGO2.Battle
         public List<UnitSetup> Enemies { get; set; } = new List<UnitSetup>();
         public List<CompanionSetup> Companions { get; set; } = new List<CompanionSetup>();
         public BattleConfig Config { get; set; } = new BattleConfig();
+        public AutoBattlePolicy AutoBattlePolicy { get; set; }
         public int Speed { get; set; } = 1;
         public bool AutoBattle { get; set; }
 
@@ -36,6 +37,7 @@ namespace DungeonGO2.Battle
         {
             if (Config == null) throw new ArgumentException("config is null");
             Config.Validate();
+            if (AutoBattlePolicy == null) throw new ArgumentException("autoBattlePolicy is null");
 
             if (Array.IndexOf(Config.SpeedOptions, Speed) < 0) throw new ArgumentException("speed is not in speedOptions");
             if (Player == null) throw new ArgumentException("player is null");

@@ -28,8 +28,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, ((RoundStartedPayload)state.Events.First().Payload).Queue);
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(EndReason.EnemiesDefeated, state.EndReason);
-            Assert.AreEqual(10, state.Round);
-            Assert.AreEqual(282, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(9, state.Round);
+            Assert.AreEqual(402, kit.Unit(0).CurrentHp);
         }
 
         [Test]
