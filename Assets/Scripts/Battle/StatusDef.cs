@@ -5,7 +5,7 @@ namespace DungeonGO2.Battle
     /// <summary>상태가 하는 일. Shield 는 시한 쉴드의 만료만 세고, Special 은 이름만 있고 아직 쓸 수 없다.</summary>
     public enum StatusCategory { Dot, Control, StatMod, Shield, Special }
 
-    /// <summary>같은 상태가 다시 걸릴 때. Refresh 는 남은 턴만 새로 하고, Stack 은 스택도 더하고, Ignore 는 무시한다.</summary>
+    /// <summary>같은 상태가 다시 걸릴 때. Refresh 는 남은 턴, 부여한 스킬과 유닛, 공격력을 새 부여의 것으로 바꾸고, Stack 은 거기에 스택도 더하고, Ignore 는 무시한다.</summary>
     public enum RefreshMode { Refresh, Stack, Ignore }
 
     /// <summary>행동을 막는 방식. Skip 은 언제나 턴을 거른다. 뒤의 둘은 이름만 있고 아직 쓸 수 없다.</summary>
@@ -36,6 +36,25 @@ namespace DungeonGO2.Battle
         }
     }
 
+    /// <summary>한 번에 붙이는 상태와 그 양. 만든 뒤 바뀌지 않는다.</summary>
+    public sealed class StatusGrant
+    {
+        internal StatusGrant(StatusDef status, int stacks, int? durationTurns, int shieldAmount = 0)
+        {
+            Status = status;
+            Stacks = stacks;
+            DurationTurns = durationTurns;
+            ShieldAmount = shieldAmount;
+        }
+
+        public StatusDef Status { get; }
+        public int Stacks { get; }
+        /// <summary>null 이면 전투가 끝날 때까지다.</summary>
+        public int? DurationTurns { get; }
+        /// <summary>시한 쉴드가 실제로 더한 양. 다른 상태는 0 이다.</summary>
+        internal int ShieldAmount { get; }
+    }
+
     /// <summary>유닛에 붙어 여러 턴 가는 효과의 정의. 만든 뒤 바뀌지 않는다.</summary>
     public sealed class StatusDef
     {
@@ -45,9 +64,9 @@ namespace DungeonGO2.Battle
         /// <summary>지속 턴이 있는 쉴드에 붙는 상태.</summary>
         internal static readonly StatusDef TimedShield = new StatusDef(ShieldId, StatusCategory.Shield, false, null, 1);
 
-        /// <summary>tickCoefPercent 는 Dot, controlType 은 Control, statModifier 는 StatMod 에만 있고 꼭 있어야 한다.</summary>
-        public StatusDef(string id, StatusCategory category, bool isDebuff, RefreshMode refreshMode, int maxStacks = 1, int? defaultDurationTurns = null,
-            StatNumber? tickCoefPercent = null, ControlType? controlType = null, StatChange statModifier = null, bool dispellable = true,
+        /// <summary>tickCoefPercent 는 Dot, controlType 은 Control, statModifier 는 StatMod 에만 있고 꼭 있어야 한다. 주지 않은 값의 기본값은 여기서 정한다.</summary>
+        public StatusDef(string id, StatusCategory category, bool isDebuff, RefreshMode refreshMode, int? maxStacks = null, int? defaultDurationTurns = null,
+            StatNumber? tickCoefPercent = null, ControlType? controlType = null, StatChange statModifier = null, bool? dispellable = null,
             string name = null, string iconKey = null)
         {
             SkillDef.CheckId("id", id);
@@ -59,8 +78,9 @@ namespace DungeonGO2.Battle
 
             if (!Enum.IsDefined(typeof(RefreshMode), refreshMode)) throw new ArgumentException("refreshMode is unknown");
             if (category == StatusCategory.Control && refreshMode != RefreshMode.Ignore) throw new ArgumentException("refreshMode of Control must be Ignore");
-            if (maxStacks < 1) throw new ArgumentException("maxStacks must be 1 or more");
-            if (refreshMode != RefreshMode.Stack && maxStacks != 1) throw new ArgumentException("maxStacks of " + refreshMode + " must be 1");
+            MaxStacks = maxStacks ?? 1;
+            if (MaxStacks < 1) throw new ArgumentException("maxStacks must be 1 or more");
+            if (refreshMode != RefreshMode.Stack && MaxStacks != 1) throw new ArgumentException("maxStacks of " + refreshMode + " must be 1");
             CheckDuration("defaultDurationTurns", defaultDurationTurns);
 
             CheckOnly(category, StatusCategory.Dot, "tickCoefPercent", tickCoefPercent.HasValue);
@@ -69,22 +89,21 @@ namespace DungeonGO2.Battle
             if (tickCoefPercent.HasValue)
             {
                 DamageRequest.CheckCoef(tickCoefPercent.Value);
-                DamageRequest.CheckCoef(StatNumber.FromTenths(Math.Min(StatNumber.MaxTenths, tickCoefPercent.Value.Tenths * maxStacks)));
+                DamageRequest.CheckCoef(StatNumber.FromTenths(Math.Min(StatNumber.MaxTenths, tickCoefPercent.Value.Tenths * MaxStacks)));
             }
 
             if (controlType.HasValue && controlType != Battle.ControlType.Skip) throw new ArgumentException("controlType " + controlType + " is not supported yet");
-            CheckStacked(statModifier, maxStacks);
+            CheckStacked(statModifier, MaxStacks);
 
             Id = id;
             Category = category;
             IsDebuff = isDebuff;
             RefreshMode = refreshMode;
-            MaxStacks = maxStacks;
             DefaultDurationTurns = defaultDurationTurns;
             TickCoefPercent = tickCoefPercent;
             ControlType = controlType;
             StatModifier = statModifier;
-            Dispellable = dispellable;
+            Dispellable = dispellable ?? true;
             Name = name;
             IconKey = iconKey;
         }

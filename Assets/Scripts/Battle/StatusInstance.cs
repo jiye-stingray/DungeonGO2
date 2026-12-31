@@ -33,14 +33,14 @@ namespace DungeonGO2.Battle
         /// <summary>지금 스택만큼의 보정. StatMod 가 아니면 null 이다.</summary>
         internal StatModifier Modifier => Def.StatModifier?.Stacked(Stacks, InstanceId);
 
-        internal void Grant(SkillInstance skill, int atk, int stacks, int? durationTurns, int turn, int shieldGranted)
+        internal void Take(StatusGrant grant, SkillInstance skill, int atk, int turn)
         {
             Skill = skill;
             SnapshotAtk = atk;
-            Stacks = Math.Min(Def.MaxStacks, Stacks + stacks);
-            RemainingTurns = durationTurns;
+            Stacks = Math.Min(Def.MaxStacks, Stacks + grant.Stacks);
+            RemainingTurns = grant.DurationTurns;
             AppliedTurn = turn;
-            ShieldGranted = shieldGranted;
+            ShieldGranted = grant.ShieldAmount;
         }
     }
 }

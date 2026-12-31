@@ -97,9 +97,10 @@ flowchart LR
 | 새로 / 바뀜 | 하는 일 |
 |---|---|
 | `StatusDef` | 상태 정의. 만들 때 모두 검사하고 바뀌지 않는다 |
+| `StatusGrant` | 한 번의 부여: 상태, 스택, 지속 턴(시한 쉴드면 더한 양). 효과가 만들고 `Statuses` 까지 그대로 간다 |
 | `StatusInstance` | 유닛에 붙은 상태 하나: 번호, 정의, 부여한 유닛·스킬·발동 주체, 스택, 남은 턴, 공격력, 쉴드 부여량. `BattleUnit.Statuses` 로 읽는다 |
 | `Statuses` | 위 그림. 붙이고 떼는 하나뿐인 자리 |
-| `ApplyStatusEffect`, `StatModEffect`, `ShieldEffect` | 앞의 둘은 `StatusDef` 를 직접 갖는다. 셋 모두 지속 턴을 받는다 |
+| `ApplyStatusEffect`, `StatModEffect`, `ShieldEffect` | 앞의 둘은 `StatusGrant` 를 갖는다. 셋 모두 지속 턴을 받는다 |
 | `BattleUnit` | 최종 스탯은 시작 스탯 + 규칙이 붙인 보정 + 상태의 보정에서 한 번에 구한다. 보정을 복사해 두지 않는다 |
 | `IBattleRules` | `CanAct` 와 `ApplyStatus` 를 뺀다. 07 이 확정한 규칙이다. 보스 패턴(12)과 후보 필터만 남는다 |
 
@@ -175,3 +176,11 @@ flowchart LR
 | 11 정리 | AC-9. 11-1 Dispel 은 이후 |
 | 12 필터 | 이후. 자리는 `IBattleRules.FilterTargets` |
 | 13 순서 | AC-4 ~ AC-6, D19 |
+
+### 구조 판정(Codex, NOT-YET)에서 남긴 것
+
+고친 것: 상태 정의의 기본값을 생성자 한 곳에 두었다. 부여의 인자를 `StatusGrant` 하나로 묶었다(06 이 07 로 넘긴 것). 행동하는 유닛과 그 기준을 한 필드로 합쳤다. `Refresh` 의 설명을 실제 갱신 범위에 맞췄다. 쓰지 않는 목록을 지웠다.
+
+- 입력 대기부터 행동까지를 상태 하나로: 앞의 세 필드(`_waiting`, `_submitted`, `_submittedSkill`)는 02 부터 있던 것이고 이번에 늘어난 조합은 없앴다. 턴 흐름 전체를 고치는 일이라 상태이상과 한 PR 에 섞지 않는다.
+- 이벤트의 상태 번호와 이름을 값 하나로: payload 의 모양은 기획서 표를 따른다. 재생 화면이 그 이름으로 읽는다.
+- `StatusTicked` 에 상태 이름 넣기: 같은 까닭이다. 번호가 `StatusApplied` 를 가리킨다.

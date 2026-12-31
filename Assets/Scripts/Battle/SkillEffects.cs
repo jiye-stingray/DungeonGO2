@@ -98,13 +98,13 @@ namespace DungeonGO2.Battle
                     _battle.AddShield(target, Amount(owner, target, shield, StatType.ShieldPower), skill, shield.DurationTurns);
                     break;
                 case StatModEffect statMod:
-                    _battle.ApplyStatus(target, skill, statMod.Status, 1, statMod.DurationTurns);
+                    _battle.ApplyStatus(target, skill, statMod.Grant);
                     break;
                 case EnergyEffect energy:
                     _battle.ChangeEnergy(target, energy.Amount, owner, skill.SourceRef);
                     break;
                 case ApplyStatusEffect status:
-                    if (_battle.Succeeds(status.Chance)) _battle.ApplyStatus(target, skill, status.Status, status.Stacks, status.DurationTurns);
+                    if (_battle.Succeeds(status.Chance)) _battle.ApplyStatus(target, skill, status.Grant);
                     break;
                 default:
                     throw new ArgumentException("the effect cannot run: " + effect.Type);

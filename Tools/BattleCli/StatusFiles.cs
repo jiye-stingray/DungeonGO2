@@ -45,7 +45,7 @@ internal static class StatusFiles
         public required string Category { get; set; }
         public required bool IsDebuff { get; set; }
         public required string RefreshMode { get; set; }
-        public int MaxStacks { get; set; } = 1;
+        public int? MaxStacks { get; set; }
         public int? DefaultDurationTurns { get; set; }
         public StatNumber? TickCoefPercent { get; set; }
         public string ControlType { get; set; }
@@ -55,7 +55,7 @@ internal static class StatusFiles
         public StatChangeFile StatModifier { get; set; }
         public List<string> RemovedBy { get; set; }
         public string TargetFilter { get; set; }
-        public bool Dispellable { get; set; } = true;
+        public bool? Dispellable { get; set; }
         public string IconKey { get; set; }
     }
 }

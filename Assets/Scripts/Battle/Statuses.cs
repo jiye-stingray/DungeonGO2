@@ -18,8 +18,9 @@ namespace DungeonGO2.Battle
         public void StartTurn() => _turn++;
 
         /// <summary>면역과 중첩을 보고 붙이거나 갱신한다. 무시되면 이벤트가 없다. 확률은 부르기 전에 굴린다.</summary>
-        public void Apply(BattleUnit target, SkillInstance skill, StatusDef def, int stacks, int? durationTurns, int shieldGranted = 0)
+        public void Apply(BattleUnit target, SkillInstance skill, StatusGrant grant)
         {
+            var def = grant.Status;
             if (_battle.IsOver || !target.IsAlive || target.ImmuneCategories.Contains(def.Category)) return;
 
             var status = Attached(target, skill, def);
@@ -33,7 +34,7 @@ namespace DungeonGO2.Battle
             }
 
             var owner = _battle.State.Units[skill.OwnerUnitId];
-            status.Grant(skill, owner.Stats[StatType.Atk].Whole, stacks, durationTurns, _turn, shieldGranted);
+            status.Take(grant, skill, owner.Stats[StatType.Atk].Whole, _turn);
             _battle.RecordSkill(EventType.StatusApplied, skill, target,
                 new StatusAppliedPayload(status.InstanceId, def.Id, status.Stacks, status.RemainingTurns, refreshed));
             if (def.StatModifier != null) _battle.Recalculate(target, def.StatModifier.Stat, owner, skill.SourceRef);

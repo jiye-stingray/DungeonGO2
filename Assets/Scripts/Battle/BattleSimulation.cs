@@ -23,9 +23,8 @@ namespace DungeonGO2.Battle
         /// <summary>받은 입력의 스킬. null 이면 일반 공격이다.</summary>
         private SkillInstance _submittedSkill;
         private bool _selecting;
-        private bool _inAction;
-        /// <summary>플레이어가 행동하는 동안 그 행동을 고른 쪽의 기준. 행동 밖이면 null 이다.</summary>
-        private TargetRule? _playerActionRule;
+        /// <summary>지금 행동하는 유닛과 그 행동이 대상을 고르는 기준. 행동 밖이면 null 이다.</summary>
+        private (BattleUnit Unit, TargetRule Rule)? _action;
         private int _nextIndex;
         private bool _inStep;
         private bool _broken;
@@ -208,12 +207,13 @@ namespace DungeonGO2.Battle
 
         /// <summary>
         /// 효과의 대상을 고르고 바로 확정한다. given 은 트리거가 준 대상이다.
-        /// 플레이어의 행동 동안은 그 행동과 같은 기준을 쓰고, 행동 밖에서는 지금의 자동전투 여부를 본다.
+        /// 자기 행동 동안은 그 행동과 같은 기준을 쓰고, 행동 밖의 플레이어는 지금의 자동전투 여부를 본다.
         /// </summary>
         internal TargetSelection Select(BattleUnit owner, TargetType type, IReadOnlyList<BattleUnit> given, SourceRef? sourceRef)
         {
-            var playerRule = _playerActionRule ?? (State.AutoBattle ? TargetRule.Default : TargetRule.Focus);
-            var targets = new TargetSelection(this, owner, type, given, owner == Player ? playerRule : TargetRule.Default);
+            var rule = owner == Player && !State.AutoBattle ? TargetRule.Focus : TargetRule.Default;
+            if (_action?.Unit == owner) rule = _action.Value.Rule;
+            var targets = new TargetSelection(this, owner, type, given, rule);
             if (IsOver) return targets;
 
             targets.Choose();
@@ -354,7 +354,7 @@ namespace DungeonGO2.Battle
 
             // 패배는 HP 가 바뀔 때마다, 승리는 가장 바깥 변경이 끝나고 행동 밖일 때 본다.
             if (!Player.IsAlive) End(Result.Lose, EndReason.PlayerDied);
-            else if (_damageDepth == 0 && !_inAction) CheckVictory();
+            else if (_damageDepth == 0 && _action == null) CheckVictory();
             return result;
         }
 
@@ -379,7 +379,7 @@ namespace DungeonGO2.Battle
             var applied = Math.Max(0, Math.Min(amount, target.MaxHp - target.Shield));
             target.Shield += applied;
             RecordSkill(EventType.ShieldChanged, skill, target, new ShieldChangedPayload(skill.InstanceId, amount, applied, target.Shield));
-            if (durationTurns.HasValue && applied > 0) _statuses.Apply(target, skill, StatusDef.TimedShield, 1, durationTurns, applied);
+            if (durationTurns.HasValue && applied > 0) _statuses.Apply(target, skill, new StatusGrant(StatusDef.TimedShield, 1, durationTurns, applied));
         }
 
         /// <summary>시한 쉴드가 끝나 부여했던 양을 뺀다. 남은 것보다 많이 빼지 않는다.</summary>
@@ -393,9 +393,9 @@ namespace DungeonGO2.Battle
         }
 
         /// <summary>스킬이 상태를 붙이거나 갱신한다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
-        internal void ApplyStatus(BattleUnit target, SkillInstance skill, StatusDef def, int stacks, int? durationTurns)
+        internal void ApplyStatus(BattleUnit target, SkillInstance skill, StatusGrant grant)
         {
-            _statuses.Apply(target, skill, def, stacks, durationTurns);
+            _statuses.Apply(target, skill, grant);
         }
 
         /// <summary>
@@ -623,8 +623,7 @@ namespace DungeonGO2.Battle
             Record(EventType.ActionChosen, unit.UnitId, null, null,
                 new ActionChosenPayload(action, skill?.InstanceId, targetIds, energyBefore, unit.Energy, chosenBy));
 
-            _inAction = true;
-            if (unit == Player) _playerActionRule = rule;
+            _action = (unit, rule);
             Fire(TriggerType.BeforeAction, unit);
             if (skill == null || skill.Def.DealsDamage) _passives.Fire(SkillTrigger.OnAttack, unit, LivingOpponents(unit, targets));
 
@@ -641,8 +640,7 @@ namespace DungeonGO2.Battle
             Fire(TriggerType.AfterAction, unit);
             _passives.Fire(SkillTrigger.OnAfterAction, unit, LivingOpponents(unit, targets));
             for (var kill = 0; kill < kills; kill++) _passives.Fire(SkillTrigger.OnKill, unit);
-            _playerActionRule = null;
-            _inAction = false;
+            _action = null;
 
             if (!IsOver) CheckVictory();
         }

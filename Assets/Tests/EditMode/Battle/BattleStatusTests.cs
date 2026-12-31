@@ -10,11 +10,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
     /// <summary>유닛에 붙는 상태. 플레이어는 유닛 0 이고 적은 1 부터다. 플레이어가 먼저 움직인다.</summary>
     public class BattleStatusTests
     {
-        private static readonly EventType[] StatusEvents =
-        {
-            EventType.StatusApplied, EventType.StatusTicked, EventType.StatusExpired, EventType.StatusRemoved, EventType.ActionSkipped
-        };
-
         /// <summary>스킬을 스스로 쓰지 않는 플레이어. 직접 0 번 스킬부터 쓴다.</summary>
         private static UnitSetup Hero(params SkillDef[] skills) => Player(1000, 100, 10, new EnergySetup(9, 9, 0, 0), skills);
 
@@ -65,7 +60,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         private static IEnumerable<TestCaseData> WrongDefinitions()
         {
-            TestCaseData Wrong(string message, Action create) => new TestCaseData(message, create).SetArgDisplayNames(message);
+            var number = 0;
+            TestCaseData Wrong(string message, Action create) => new TestCaseData(message, create).SetName("WrongDefinition_Throws(" + ++number + ": " + message + ")");
             var atk = new StatChange(StatType.Atk, ModifierKind.Percent, 20);
 
             yield return Wrong("id is reserved: status_shield", () => Dot("status_shield"));
@@ -106,6 +102,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             Assert.AreEqual(2, Dot("s", 5000, RefreshMode.Stack, 2).MaxStacks);
             Assert.AreEqual(2, StatMod("s", StatType.Atk, ModifierKind.Flat, int.MaxValue / 2, RefreshMode.Stack, 2).MaxStacks);
+        }
+
+        [Test]
+        public void OmittedValues_GetDefaults()
+        {
+            var def = new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, tickCoefPercent: 10);
+            Assert.AreEqual(1, def.MaxStacks);
+            Assert.IsTrue(def.Dispellable);
+            Assert.IsNull(def.DefaultDurationTurns);
+            Assert.IsFalse(new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Refresh, tickCoefPercent: 10, dispellable: false).Dispellable);
         }
 
         /// <summary>기획서의 상태 목록. 값은 기획서에서 옮겨 적었다.</summary>
@@ -155,7 +161,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(StatType.DmgTaken, -1, false)]
         public void StatModOfASkill_IsADebuffWhenItHurts(StatType stat, int value, bool isDebuff)
         {
-            Assert.AreEqual(isDebuff, new StatModEffect(new StatChange(stat, ModifierKind.Flat, value)).Status.IsDebuff);
+            Assert.AreEqual(isDebuff, new StatModEffect(new StatChange(stat, ModifierKind.Flat, value)).Grant.Status.IsDebuff);
         }
 
         // 부여

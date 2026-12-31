@@ -99,22 +99,18 @@ namespace DungeonGO2.Battle
         public ApplyStatusEffect(StatusDef status, int? chance = null, int? stacks = null, int? durationTurns = null, TargetType? targetType = null)
             : base(targetType)
         {
-            Status = status ?? throw new ArgumentException("status is null");
+            if (status == null) throw new ArgumentException("status is null");
             Chance = chance ?? 100;
-            Stacks = stacks ?? 1;
+            Grant = new StatusGrant(status, stacks ?? 1, durationTurns ?? status.DefaultDurationTurns);
             SkillDef.CheckChance(Chance);
-            if (Stacks < 1 || Stacks > status.MaxStacks) throw new ArgumentException("stacks of " + status.Id + " must be between 1 and " + status.MaxStacks);
+            if (Grant.Stacks < 1 || Grant.Stacks > status.MaxStacks) throw new ArgumentException("stacks of " + status.Id + " must be between 1 and " + status.MaxStacks);
             StatusDef.CheckDuration("durationTurns", durationTurns);
-
-            DurationTurns = durationTurns ?? status.DefaultDurationTurns;
         }
 
         public override EffectType Type => EffectType.ApplyStatus;
-        public StatusDef Status { get; }
         public int Chance { get; }
-        public int Stacks { get; }
-        /// <summary>적지 않으면 상태의 기본 지속이다. 그것도 없으면 null 이고 전투가 끝날 때까지다.</summary>
-        public int? DurationTurns { get; }
+        /// <summary>지속을 적지 않으면 상태의 기본 지속이다. 그것도 없으면 전투가 끝날 때까지다.</summary>
+        public StatusGrant Grant { get; }
     }
 
     /// <summary>확률 없이 스탯 보정을 상태로 붙인다. maxStacks 는 같은 스킬의 이 효과가 한 유닛에 쌓을 수 있는 수다.</summary>
@@ -122,16 +118,13 @@ namespace DungeonGO2.Battle
     {
         public StatModEffect(StatChange change, int? maxStacks = null, int? durationTurns = null, TargetType? targetType = null) : base(targetType)
         {
-            Status = StatusDef.ForStatMod(change ?? throw new ArgumentException("statModifier is null"), maxStacks ?? 1);
+            var status = StatusDef.ForStatMod(change ?? throw new ArgumentException("statModifier is null"), maxStacks ?? 1);
             StatusDef.CheckDuration("durationTurns", durationTurns);
-            DurationTurns = durationTurns;
+            Grant = new StatusGrant(status, 1, durationTurns);
         }
 
         public override EffectType Type => EffectType.StatMod;
-        /// <summary>이 효과가 붙이는 상태.</summary>
-        public StatusDef Status { get; }
-        /// <summary>null 이면 전투가 끝날 때까지다.</summary>
-        public int? DurationTurns { get; }
+        public StatusGrant Grant { get; }
     }
 
     public sealed class EnergyEffect : EffectDef

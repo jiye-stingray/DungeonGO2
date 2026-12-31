@@ -126,8 +126,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual("100 1", def.Chance + " " + def.MaxTriggersPerTurn);
             Assert.AreEqual("1 Skill", hit.Hits + " " + hit.Kind);
-            Assert.AreEqual("100 1", status.Chance + " " + status.Stacks);
-            Assert.AreEqual(1, new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, 1)).Status.MaxStacks);
+            Assert.AreEqual("100 1", status.Chance + " " + status.Grant.Stacks);
+            Assert.AreEqual(1, new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, 1)).Grant.Status.MaxStacks);
         }
 
         [Test]
@@ -190,7 +190,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var hit = (DamageEffect)fireball.Effects[0];
             Assert.AreEqual("150 1 Skill", string.Join(" ", hit.CoefPercent, hit.Hits, hit.Kind));
             var burn = (ApplyStatusEffect)fireball.Effects[1];
-            Assert.AreEqual("status_burn 30 1 2", string.Join(" ", burn.Status.Id, burn.Chance, burn.Stacks, burn.DurationTurns));
+            Assert.AreEqual("status_burn 30 1 2", string.Join(" ", burn.Grant.Status.Id, burn.Chance, burn.Grant.Stacks, burn.Grant.DurationTurns));
 
             var counter = BattleDataFile.Skills["passive_counter"];
             Assert.AreEqual("반격 OnHitTaken 0 Attacker 30 1", string.Join(" ", counter.Name, counter.Trigger, counter.Cost, counter.TargetType, counter.Chance, counter.MaxTriggersPerTurn));
@@ -200,7 +200,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual("OnEveryNRounds 2 SingleEnemy 100", string.Join(" ", freya.Trigger, freya.TriggerParam, freya.TargetType, freya.Chance));
             Assert.AreEqual("200", ((DamageEffect)freya.Effects[0]).CoefPercent.ToString());
             var buff = (StatModEffect)freya.Effects[1];
-            Assert.AreEqual("SkillDmg Flat 15 3 Self", string.Join(" ", buff.Status.StatModifier.Stat, buff.Status.StatModifier.Kind, buff.Status.StatModifier.Value, buff.Status.MaxStacks, buff.TargetType));
+            Assert.AreEqual("SkillDmg Flat 15 3 Self", string.Join(" ", buff.Grant.Status.StatModifier.Stat, buff.Grant.Status.StatModifier.Kind, buff.Grant.Status.StatModifier.Value, buff.Grant.Status.MaxStacks, buff.TargetType));
         }
     }
 }
