@@ -9,12 +9,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
     /// <summary>임시 규칙에 호출 기록과 바꿔 넣을 자리를 더한다.</summary>
     internal sealed class ScriptedRules : IBattleRules
     {
-        private readonly TemporaryBattleRules _base;
+        private readonly TemporaryBattleRules _base = new TemporaryBattleRules();
         private readonly List<string> _log;
 
-        public ScriptedRules(List<string> log, int spread)
+        public ScriptedRules(List<string> log)
         {
-            _base = new TemporaryBattleRules(spread);
             _log = log;
         }
 
@@ -27,8 +26,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public Action<BattleSimulation, BattleUnit> AfterResolve;
         /// <summary>주면 패턴이 있다고 답한다. 돌려준 null 은 일반 공격이다.</summary>
         public Func<BattleUnit, SkillInstance> Pattern;
-        /// <summary>판정이 아무 피해도 주지 않는다.</summary>
-        public bool Miss;
 
         public bool CanAct(BattleSimulation battle, BattleUnit unit)
         {
@@ -54,7 +51,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void ResolveAction(BattleSimulation battle, BattleUnit actor, SkillInstance skill, TargetSelection targets)
         {
             _log.Add("Resolve " + actor.UnitId);
-            for (var hit = 0; hit < Hits && !Miss; hit++) _base.ResolveAction(battle, actor, skill, targets);
+            for (var hit = 0; hit < Hits; hit++) _base.ResolveAction(battle, actor, skill, targets);
             AfterResolve?.Invoke(battle, actor);
         }
     }
@@ -84,12 +81,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public readonly BattleSimulation Battle;
         private int _steps;
 
-        public BattleTestKit(BattleSetup setup, int spread = 0)
+        public BattleTestKit(BattleSetup setup)
         {
-            Rules = new ScriptedRules(Log, spread);
+            Rules = new ScriptedRules(Log);
             Battle = new BattleSimulation(setup, Rules);
             foreach (TriggerType trigger in Enum.GetValues(typeof(TriggerType)))
             {
+                // 피해마다 불려 턴의 순서를 가린다. 보는 테스트가 따로 등록한다.
+                if (trigger == TriggerType.HitTaken) continue;
                 Battle.Subscribe(trigger, (type, unit, source) =>
                     Log.Add(unit == null ? type.ToString() : type + " " + unit.UnitId));
             }
@@ -97,7 +96,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         public BattleUnit Unit(int unitId) => Battle.State.Units[unitId];
 
-        public void Kill(int unitId) => Battle.ApplyDamage(Unit(unitId), 99999, Unit(0));
+        public void Kill(int unitId) => Hit(unitId, 99999, 0);
+
+        /// <summary>쉴드와 스탯에 상관없이 HP 를 amount 만큼 깎는다.</summary>
+        public DamageResult Hit(int targetId, int amount, int attackerId)
+        {
+            return Battle.DealDamage(new DamageRequest(Unit(attackerId), Unit(targetId), DamageKind.True) { FlatDamage = amount, PiercesShield = true });
+        }
 
         public void On(TriggerType trigger, int unitId, Action action)
         {
@@ -171,7 +176,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             };
         }
 
-        /// <summary>적지 않은 스탯은 보정이 없는 값이다. changes 는 그 위에 덮어쓴다.</summary>
+        /// <summary>
+        /// 적지 않은 스탯은 보정이 없는 값이다. changes 는 그 위에 덮어쓴다.
+        /// Def 1 의 방어 층(100/101)을 DmgDealt 1 의 층(101/100)이 정확히 되돌려 피해가 공격력 × 계수다.
+        /// </summary>
         public static StatBlock Stats(int hp = 1000, int atk = 100, int spd = 10, EnergySetup energy = null,
             params (StatType Stat, StatNumber Value)[] changes)
         {
@@ -183,6 +191,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 { StatType.Spd, spd },
                 { StatType.CritDmg, 150 },
                 { StatType.Accuracy, 100 },
+                { StatType.DmgDealt, 1 },
                 { StatType.EnergyMax, energy?.Max ?? 0 },
                 { StatType.EnergyGainPerTurn, energy?.GainPerTurn ?? 0 },
                 { StatType.EnergyGainPerBasic, energy?.GainPerBasic ?? 0 }
@@ -268,17 +277,21 @@ namespace DungeonGO2.Tests.EditMode.Battle
             };
         }
 
+        /// <summary>편차가 없는 설정.</summary>
         public static BattleConfig Config()
         {
-            return new BattleConfig { MaxEnemies = 5, MaxRounds = 50, SpeedOptions = new[] { 1, 2, 3 }, StatLimits = Limits() };
+            return new BattleConfig { MaxEnemies = 5, MaxRounds = 50, SpeedOptions = new[] { 1, 2, 3 }, StatLimits = Limits(), Damage = Damage(0) };
         }
+
+        /// <summary>편차 폭을 빼고 battle-config.json 과 같은 피해 설정.</summary>
+        public static DamageConfig Damage(StatNumber variancePercent, int minDamage = 1) => new DamageConfig(100, minDamage, variancePercent);
 
         public static AutoBattlePolicy Policy(SkillPriority priority = SkillPriority.HighestCost)
         {
             return new AutoBattlePolicy(priority, 50, 3);
         }
 
-        /// <summary>플레이어 1명과 슬라임 3마리. 피해 폭 5 로 돌린다.</summary>
+        /// <summary>플레이어 1명과 슬라임 3마리. 편차는 데이터 파일과 같은 5 다.</summary>
         public static BattleSetup Sample(int seed)
         {
             var setup = Setup(Player(atk: 100),
@@ -286,6 +299,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 Enemy(1, hp: 300, atk: 40, spd: 8),
                 Enemy(2, hp: 300, atk: 40, spd: 8));
             setup.Seed = seed;
+            setup.Config.Damage = Damage(5);
             return setup;
         }
 
@@ -300,14 +314,22 @@ namespace DungeonGO2.Tests.EditMode.Battle
             });
         }
 
-        /// <summary>데이터 파일의 판에 나오는 플레이어와 슬라임의 스탯으로 바꾼다. 나머지 값은 그대로다.</summary>
+        /// <summary>데이터 파일의 판에 나오는 플레이어와 슬라임의 스탯과 편차로 바꾼다. 나머지 값은 그대로다.</summary>
         private static void UseDataFileStats(BattleSetup setup)
         {
-            setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.Def, 50), (StatType.CritRate, 5), (StatType.Dodge, 5));
-            foreach (var enemy in setup.Enemies) enemy.BaseStats = Changed(enemy.BaseStats, (StatType.Def, 20));
+            setup.Config.Damage = Damage(5);
+            setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.Def, 50), (StatType.CritRate, 5), (StatType.Dodge, 5), (StatType.DmgDealt, 0));
+            foreach (var enemy in setup.Enemies) enemy.BaseStats = Changed(enemy.BaseStats, (StatType.Def, 20), (StatType.DmgDealt, 0));
         }
 
-        private static StatBlock Changed(StatBlock stats, params (StatType Stat, StatNumber Value)[] changes)
+        /// <summary>플레이어의 공격이 언제나 빗나간다.</summary>
+        public static BattleSetup Missing(BattleSetup setup)
+        {
+            setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.Accuracy, 0));
+            return setup;
+        }
+
+        public static StatBlock Changed(StatBlock stats, params (StatType Stat, StatNumber Value)[] changes)
         {
             return new StatBlock(stat => changes.Where(change => change.Stat == stat).Select(change => change.Value).DefaultIfEmpty(stats[stat]).First());
         }
@@ -358,6 +380,27 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return setup;
         }
 
+        /// <summary>damage-battle.json 과 같은 판.</summary>
+        public static BattleSetup DamageBattle()
+        {
+            var setup = BossBattle();
+            setup.BattleId = "b_damage_001";
+            setup.Player.BaseStats = Changed(setup.Player.BaseStats, (StatType.CritRate, 50), (StatType.Dodge, 30));
+            setup.Player.Modifiers = Modifiers(StatType.DmgDealt, "+10 Equipment:1")
+                .Concat(Modifiers(StatType.SkillDmg, "+20 Run:1"))
+                .Concat(Modifiers(StatType.BasicDmg, "+12.5 Talent:1"))
+                .ToList();
+            setup.Player.InitialShield = 60;
+
+            setup.Enemies[0].BaseStats = Changed(setup.Enemies[0].BaseStats, (StatType.Hp, 500), (StatType.Def, 50), (StatType.CritRate, 20));
+            setup.Enemies[0].Modifiers = Modifiers(StatType.DmgTaken, "-20 Equipment:2").ToList();
+            setup.Enemies[0].InitialShield = 30;
+            setup.Enemies[1].BaseStats = Changed(setup.Enemies[1].BaseStats, (StatType.Dodge, 30));
+            setup.Enemies[2].BaseStats = Changed(setup.Enemies[2].BaseStats, (StatType.Def, 100), (StatType.Accuracy, 80));
+            setup.Enemies[2].InitialShield = 40;
+            return setup;
+        }
+
         /// <summary>target-battle.json 과 같은 판.</summary>
         public static BattleSetup TargetBattle()
         {
@@ -390,7 +433,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public static BattleTestKit PlayTaps(BattleSetup setup, params (int[] Taps, int? Skill)[] actions)
         {
             setup.AutoBattle = false;
-            var kit = new BattleTestKit(setup, 5);
+            var kit = new BattleTestKit(setup);
             var used = 0;
             StepResult result;
             while ((result = kit.Step()) != StepResult.Ended)
@@ -434,7 +477,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public string Snapshot()
         {
             var state = Battle.State;
-            var units = state.Units.Select(unit => unit.CurrentHp + ":" + unit.Energy + ":" + unit.IsAlive);
+            var units = state.Units.Select(unit => unit.CurrentHp + ":" + unit.Shield + ":" + unit.Energy + ":" + unit.IsAlive);
             return string.Join(" ", units) + " queue=" + string.Join(",", state.TurnQueue) + " index=" + state.TurnIndex +
                 " round=" + state.Round + " phase=" + state.Phase + " auto=" + state.AutoBattle + " speed=" + state.Speed +
                 " focus=" + state.Focus.UnitId + ":" + state.Focus.SetBy +
@@ -463,7 +506,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>전투를 만들 수 없고 오류가 field 를 가리킨다.</summary>
         public static void AssertRejected(BattleSetup setup, string field)
         {
-            var exception = Assert.Throws<ArgumentException>(() => new BattleSimulation(setup, new TemporaryBattleRules(5)));
+            var exception = Assert.Throws<ArgumentException>(() => new BattleSimulation(setup, new TemporaryBattleRules()));
             StringAssert.Contains(field, exception.Message);
         }
 

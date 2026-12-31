@@ -181,12 +181,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Cost_IsNotRefundedOnMiss()
         {
-            var kit = Waiting(2, Skill(2));
-            kit.Rules.Miss = true;
+            var kit = BattleTestKit.Waiting(Missing(Setup(Player(energy: new EnergySetup(3, 2, 0, 1), skills: Skill(2)), Enemy(0))));
 
             kit.Battle.SubmitAction(ActionType.Skill, 0);
             kit.Step();
 
+            Assert.Contains(EventType.Miss, kit.EventTypes());
             Assert.AreEqual(0, kit.Unit(0).Energy);
             Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
         }
@@ -212,7 +212,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void DamageInFilterTargets_Throws()
         {
-            AssertFilterTargetsCannot(kit => kit.Battle.ApplyDamage(kit.Unit(1), 1, kit.Unit(0)));
+            AssertFilterTargetsCannot(kit => kit.Hit(1, 1, 0));
         }
 
         [Test]
@@ -261,7 +261,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void HealSkill_SpendsEnergyAndKeepsHp()
         {
             var kit = Waiting(2,
-                k => k.On(TriggerType.BeforeAction, 0, () => k.Battle.ApplyDamage(k.Unit(0), 100, k.Unit(1))),
+                k => k.On(TriggerType.BeforeAction, 0, () => k.Hit(0, 100, 1)),
                 Skill(2, TargetType.Self));
 
             kit.Battle.SubmitAction(ActionType.Skill, 0);
@@ -297,16 +297,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
                     "3 TurnStarted actor=0",
                     "4 ActionChosen actor=0 action=Skill skill=0:skill_a targets=1 energy=2->0 by=Manual",
                     "5 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1",
-                    "6 Damaged actor=0 target=1 amount=150 hp=100",
+                    "6 Damaged actor=0 target=1 kind=Skill skill=0:skill_a damage=150 hp=100 steps=base:150,defense:148.5,bonus:150,crit:150 layers=Defense:99,Attacker:101,Target:100,Crit:100,Variance:100",
                     "7 TurnStarted actor=1",
                     "8 ActionChosen actor=1 action=BasicAttack targets=0",
                     "9 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0",
-                    "10 Damaged actor=1 target=0 amount=10 hp=990",
+                    "10 Damaged actor=1 target=0 kind=Basic damage=10 hp=990 steps=base:10,defense:9.9,bonus:10,crit:10 layers=Defense:99,Attacker:101,Target:100,Crit:100,Variance:100",
                     "11 RoundStarted round=2 queue=0,1",
                     "12 TurnStarted actor=0",
                     "13 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=Manual",
                     "14 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1",
-                    "15 Damaged actor=0 target=1 amount=100 hp=0",
+                    "15 Damaged actor=0 target=1 kind=Basic damage=100 hp=0 steps=base:100,defense:99,bonus:100,crit:100 layers=Defense:99,Attacker:101,Target:100,Crit:100,Variance:100",
                     "16 UnitDied actor=0 target=1",
                     "17 FocusChanged from=1 to=- reason=Default",
                     "18 EnergyChanged actor=0 target=0 amount=1 energy=1",

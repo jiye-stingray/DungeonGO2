@@ -93,19 +93,6 @@ namespace DungeonGO2.Battle
         public FocusSource Reason { get; }
     }
 
-    public sealed class DamagedPayload
-    {
-        internal DamagedPayload(int amount, int hp)
-        {
-            Amount = amount;
-            Hp = hp;
-        }
-
-        public int Amount { get; }
-        /// <summary>피해 뒤의 HP.</summary>
-        public int Hp { get; }
-    }
-
     public sealed class EnergyChangedPayload
     {
         internal EnergyChangedPayload(int amount, int energy)

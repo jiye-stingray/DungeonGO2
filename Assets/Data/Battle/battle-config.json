@@ -2,7 +2,7 @@
     "maxEnemies": 5,
     "maxRounds": 50,
     "speedOptions": [1, 2, 3],
-    "temporaryDamageSpreadPercent": 5,
+    "damage": { "defenseConstant": 100, "minDamage": 1, "variancePercent": 5 },
     "autoBattlePolicy": { "skillPriority": "HighestCost", "healThresholdPercent": 50, "preferAoeWhenEnemies": 3 },
     "statLimits": {
         "hp": { "min": 1, "max": null },

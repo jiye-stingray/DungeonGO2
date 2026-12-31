@@ -14,7 +14,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
     {
         private static BattleTestKit Play(BattleSetup setup)
         {
-            var kit = new BattleTestKit(setup, 5);
+            var kit = new BattleTestKit(setup);
             while (kit.Step() != StepResult.Ended) { }
             return kit;
         }
@@ -44,10 +44,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreNotEqual(
                 EventLines(BattleLogText.Write(first.Battle.State)),
                 EventLines(BattleLogText.Write(second.Battle.State)));
-            Assert.AreEqual(101, first.Battle.State.Events.Select(e => e.Payload).OfType<DamagedPayload>().First().Amount);
-            Assert.AreEqual(104, second.Battle.State.Events.Select(e => e.Payload).OfType<DamagedPayload>().First().Amount);
-            Assert.AreEqual(282, first.Unit(0).CurrentHp);
-            Assert.AreEqual(372, second.Unit(0).CurrentHp);
+            Assert.AreEqual(97, first.Battle.State.Events.Select(e => e.Payload).OfType<DamageResult>().First().FinalDamage);
+            Assert.AreEqual(100, second.Battle.State.Events.Select(e => e.Payload).OfType<DamageResult>().First().FinalDamage);
+            Assert.AreEqual(366, first.Unit(0).CurrentHp);
+            Assert.AreEqual(215, second.Unit(0).CurrentHp);
         }
 
         [Test]
@@ -55,7 +55,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var setup = Sample(918273);
             setup.AutoBattle = false;
-            var live = new BattleTestKit(setup, 5);
+            var live = new BattleTestKit(setup);
             var inputs = new List<(int Step, Func<BattleSimulation, bool> Apply)>();
             var step = 0;
             var submitted = 0;
@@ -111,7 +111,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var setup = TargetBattle();
             setup.AutoBattle = false;
-            var live = new BattleTestKit(setup, 5);
+            var live = new BattleTestKit(setup);
             var inputs = new List<(int Step, Func<BattleSimulation, bool> Apply)>();
             var step = 0;
             var waits = 0;
@@ -174,7 +174,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static void AssertReplays(BattleTestKit live, BattleSetup setup,
             List<(int Step, Func<BattleSimulation, bool> Apply)> inputs)
         {
-            var replay = new BattleTestKit(setup, 5);
+            var replay = new BattleTestKit(setup);
             var index = 0;
             StepResult result;
             do
@@ -209,8 +209,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 auto.PlayerChoices().Select(choice => choice.SkillInstanceId).ToArray());
 
             Assert.AreEqual(Result.Win, auto.Battle.State.Result);
-            Assert.AreEqual(11, auto.Battle.State.Round);
-            Assert.AreEqual(71, auto.Unit(0).CurrentHp);
+            Assert.AreEqual(15, auto.Battle.State.Round);
+            Assert.AreEqual(249, auto.Unit(0).CurrentHp);
             Assert.AreEqual(0, manual.PlayerChoices(Chooser.AutoBattle));
             Assert.AreEqual(WithoutChooserAndRule(auto), WithoutChooserAndRule(manual));
         }
@@ -280,7 +280,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 if (words[0] == "unit") hp[words[1]] = int.Parse(Value("hp"));
                 else if (words.Length > 1 && words[1] == "Damaged")
                 {
-                    hp[Value("target")] = Math.Max(0, hp[Value("target")] - int.Parse(Value("amount")));
+                    hp[Value("target")] = Math.Max(0, hp[Value("target")] - int.Parse(Value("damage")));
                 }
             }
 

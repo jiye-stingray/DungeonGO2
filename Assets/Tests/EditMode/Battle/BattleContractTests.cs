@@ -23,8 +23,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void NegativeDamage_Throws()
         {
-            AtFirstTurn(Valid(), kit => AssertRejected<ArgumentOutOfRangeException>(kit,
-                () => kit.Battle.ApplyDamage(kit.Unit(1), -1, kit.Unit(0))));
+            AtFirstTurn(Valid(), kit => AssertRejected<ArgumentException>(kit, () => kit.Hit(1, -1, 0)));
         }
 
         [Test]
@@ -86,8 +85,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             AtFirstTurn(Valid(), kit =>
             {
-                Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(other.Unit(1), 1, kit.Unit(0)));
-                Assert.Throws<ArgumentException>(() => kit.Battle.ApplyDamage(kit.Unit(1), 1, other.Unit(0)));
+                Assert.Throws<ArgumentException>(() => kit.Battle.DealDamage(new DamageRequest(kit.Unit(0), other.Unit(1), DamageKind.Basic)));
+                Assert.Throws<ArgumentException>(() => kit.Battle.DealDamage(new DamageRequest(other.Unit(0), kit.Unit(1), DamageKind.Basic)));
 
                 Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
                 Assert.AreEqual(1000, other.Unit(1).CurrentHp);
@@ -96,26 +95,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
-        public void DamageWithoutActor_IsAccepted()
-        {
-            AtFirstTurn(Valid(), kit =>
-            {
-                kit.Battle.ApplyDamage(kit.Unit(1), 1, null);
-
-                Assert.AreEqual(999, kit.Unit(1).CurrentHp);
-                Assert.IsNull(kit.Battle.State.Events.Last().SourceRef);
-            });
-        }
-
-        [Test]
         public void HugeDamage_IsClampedToInt()
         {
-            var kit = new BattleTestKit(Setup(Player(atk: int.MaxValue), Enemy(0)), 5);
+            var kit = new BattleTestKit(Setup(Player(atk: int.MaxValue), Enemy(0)));
 
             kit.Step();
 
-            var damaged = (DamagedPayload)kit.Battle.State.Events.Single(e => e.Type == EventType.Damaged).Payload;
-            Assert.AreEqual(int.MaxValue, damaged.Amount);
+            var damaged = (DamageResult)kit.Battle.State.Events.Single(e => e.Type == EventType.Damaged).Payload;
+            Assert.AreEqual(int.MaxValue, damaged.FinalDamage);
         }
 
         [Test]
@@ -254,7 +241,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             AtFirstTurn(Valid(), kit =>
             {
-                kit.Battle.ApplyDamage(kit.Unit(1), 1, kit.Unit(0), new SourceRef(kind, id));
+                kit.Battle.DealDamage(new DamageRequest(kit.Unit(0), kit.Unit(1), DamageKind.Skill) { SourceRef = new SourceRef(kind, id) });
 
                 var damaged = kit.Battle.State.Events.Last();
                 Assert.AreEqual(0, damaged.ActorId);
@@ -268,7 +255,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             AtFirstTurn(Valid(), kit =>
             {
-                kit.Battle.ApplyDamage(kit.Unit(0), 1, kit.Unit(2));
+                kit.Hit(0, 1, 2);
 
                 var damaged = kit.Battle.State.Events.Last();
                 Assert.AreEqual(SourceKind.Unit, damaged.SourceRef.Value.Kind);

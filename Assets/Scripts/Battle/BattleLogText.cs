@@ -19,6 +19,7 @@ namespace DungeonGO2.Battle
                 var stats = unit.StartStats.Final;
                 Append(text, $"unit {unit.UnitId} {unit.Side} {unit.UnitType} {unit.SourceId} slot={unit.SlotIndex} hp={stats[StatType.Hp]} atk={stats[StatType.Atk]} spd={stats[StatType.Spd]}");
 
+                if (unit.InitialShield > 0) Append(text, $" shield={unit.InitialShield}");
                 if (unit.InitialEnergy.HasValue)
                 {
                     var skills = string.Join(",", unit.Skills.Select(skill => FormattableString.Invariant($"{skill.InstanceId}:{skill.Def.Id}")));
@@ -47,12 +48,7 @@ namespace DungeonGO2.Battle
                         break;
                     case ActionChosenPayload action:
                         Append(text, $" action={action.Action}");
-                        if (action.SkillInstanceId.HasValue)
-                        {
-                            var used = state.Units[e.ActorId.Value].Skills.First(skill => skill.InstanceId == action.SkillInstanceId);
-                            Append(text, $" skill={used.InstanceId}:{used.Def.Id}");
-                        }
-
+                        AppendSkill(text, state, e.ActorId.Value, action.SkillInstanceId);
                         Append(text, $" targets={Ids(action.TargetIds)}");
                         if (action.EnergyBefore.HasValue) Append(text, $" energy={action.EnergyBefore.Value}->{action.EnergyAfter.Value}");
                         if (action.ChosenBy.HasValue) Append(text, $" by={action.ChosenBy.Value}");
@@ -67,8 +63,10 @@ namespace DungeonGO2.Battle
                     case FocusChangedPayload focus:
                         Append(text, $" from={Id(focus.FromUnitId)} to={Id(focus.ToUnitId)} reason={focus.Reason}");
                         break;
-                    case DamagedPayload damaged:
-                        Append(text, $" amount={damaged.Amount} hp={damaged.Hp}");
+                    case DamageResult damage:
+                        Append(text, $" kind={damage.Kind}");
+                        AppendSkill(text, state, e.ActorId.Value, damage.SkillInstanceId);
+                        if (!damage.IsMiss) AppendDamage(text, damage);
                         break;
                     case EnergyChangedPayload changed:
                         Append(text, $" amount={changed.Amount} energy={changed.Energy}");
@@ -94,6 +92,26 @@ namespace DungeonGO2.Battle
             var text = new StringBuilder();
             foreach (var stat in StatTypes.All) AppendStat(text, unit, unit.StartStats.Breakdown(stat));
             return text.ToString();
+        }
+
+        private static void AppendSkill(StringBuilder text, BattleState state, int ownerId, int? skillInstanceId)
+        {
+            if (skillInstanceId == null) return;
+            var skill = state.Units[ownerId].Skills.First(owned => owned.InstanceId == skillInstanceId);
+            Append(text, $" skill={skill.InstanceId}:{skill.Def.Id}");
+        }
+
+        /// <summary>steps 는 단계를 지난 피해, layers 는 지난 층의 배율(퍼센트)이다.</summary>
+        private static void AppendDamage(StringBuilder text, DamageResult damage)
+        {
+            Append(text, $" damage={damage.FinalDamage}");
+            if (damage.IsCrit) text.Append(" crit=True");
+            if (damage.ShieldAbsorbed > 0) Append(text, $" absorbed={damage.ShieldAbsorbed} hpDamage={damage.HpDamage}");
+            Append(text, $" hp={damage.TargetHpAfter} steps=base:{damage.BaseDamage},defense:{damage.AfterDefense},bonus:{damage.AfterBonus},crit:{damage.AfterCrit}");
+            if (damage.Layers.Count > 0)
+            {
+                Append(text, $" layers={string.Join(",", damage.Layers.OrderBy(layer => layer.Key).Select(layer => layer.Key + ":" + layer.Value))}");
+            }
         }
 
         private static void AppendStat(StringBuilder text, BattleUnit unit, StatBreakdown stat)

@@ -15,6 +15,8 @@ namespace DungeonGO2.Battle
         public List<StatModifier> Modifiers { get; set; } = new List<StatModifier>();
         /// <summary>에너지가 없는 유닛은 null 이다. 상한과 충전량은 스탯이다.</summary>
         public int? InitialEnergy { get; set; }
+        /// <summary>임시. 쉴드를 주는 효과가 없는 동안 흡수를 볼 수 있게 시작 쉴드를 적는다.</summary>
+        public int InitialShield { get; set; }
         public List<SkillDef> Skills { get; set; } = new List<SkillDef>();
     }
 
@@ -77,6 +79,7 @@ namespace DungeonGO2.Battle
             }
 
             if (unit.SlotIndex < 0) throw new ArgumentException("slotIndex is negative");
+            if (unit.InitialShield < 0) throw new ArgumentException("initialShield is negative");
 
             if (unit.Skills == null || unit.Skills.Contains(null)) throw new ArgumentException("skills has a null value");
             var hasSkills = unit.Skills.Count > 0;

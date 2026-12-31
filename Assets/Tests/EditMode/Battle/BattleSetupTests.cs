@@ -119,12 +119,33 @@ namespace DungeonGO2.Tests.EditMode.Battle
             AssertRejected(setup, "maxEnemies");
         }
 
-        [TestCase(-1)]
-        [TestCase(101)]
-        public void DamageSpreadOutOfRange_Throws(int value)
+        [TestCase("0", 1, "5", "defenseConstant")]
+        [TestCase("-1", 1, "5", "defenseConstant")]
+        [TestCase("100", 0, "5", "minDamage")]
+        [TestCase("100", 1, "-0.1", "variancePercent")]
+        [TestCase("100", 1, "100.1", "variancePercent")]
+        public void DamageConfigOutOfRange_Throws(string defenseConstant, int minDamage, string variance, string field)
         {
-            var exception = Assert.Throws<ArgumentException>(() => new TemporaryBattleRules(value));
-            StringAssert.Contains("temporaryDamageSpreadPercent", exception.Message);
+            var exception = Assert.Throws<ArgumentException>(() => new DamageConfig(Number(defenseConstant), minDamage, Number(variance)));
+            StringAssert.Contains(field, exception.Message);
+        }
+
+        [Test]
+        public void NullDamageConfig_Throws()
+        {
+            var setup = Valid();
+            setup.Config.Damage = null;
+
+            AssertRejected(setup, "damage");
+        }
+
+        [Test]
+        public void NegativeInitialShield_Throws()
+        {
+            var setup = Valid();
+            setup.Enemies[0].InitialShield = -1;
+
+            AssertRejected(setup, "initialShield");
         }
     }
 }

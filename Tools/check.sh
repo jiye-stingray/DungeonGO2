@@ -33,9 +33,9 @@ for _ in 1 2; do
     --actions basic@3,basic,skill_execute,skill_arrow@2,basic,basic@1,skill_execute | diff "$target_golden" -
 done
 "$dotnet" "$cli" --seed 918273 --battle "$target" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=8"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=9"
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic@3,skill_cleave >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -F "result=Lose reason=PlayerDied round=8"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=12"
 
 # 스탯 판은 보정이 든 내역까지 두 번 다 기준 로그와 같다.
 stat=Assets/Data/Battle/stat-battle.json
@@ -45,6 +45,26 @@ for _ in 1 2; do
 done
 "$dotnet" "$cli" --seed 918273 --battle "$stat" >"$tmp/out"
 tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=9"
+
+# 피해 판은 빗나감, 치명타, 쉴드 흡수까지 두 번 다 기준 로그와 같다.
+damage=Assets/Data/Battle/damage-battle.json
+damage_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-damage-actions.txt
+damage_actions=skill_fireball,basic,skill_smash,basic,basic,skill_fireball
+for _ in 1 2; do
+  "$dotnet" "$cli" --seed 918273 --battle "$damage" --actions "$damage_actions" | diff "$damage_golden" -
+done
+for word in " Miss " "crit=True" "absorbed=" " ShieldBroken "; do grep -qF -- "$word" "$damage_golden"; done
+"$dotnet" "$cli" --seed 918273 --battle "$damage" >"$tmp/out"
+tail -n 1 "$tmp/out" | grep -Fx "190 BattleEnded result=Win reason=EnemiesDefeated round=13"
+
+# 같은 판의 첫 화염구는 치명타를 100, 편차를 0 으로 두면 피해 156, 흡수 30, HP 374 다.
+sed '1,/"critRate"/s/"critRate": 50/"critRate": 100/' "$damage" >"$tmp/battle.json"
+sed 's/"variancePercent": 5/"variancePercent": 0/' Assets/Data/Battle/battle-config.json >"$tmp/config.json"
+"$dotnet" "$cli" --seed 918273 --config "$tmp/config.json" --battle "$tmp/battle.json" --actions skill_fireball | sed -n '/^[67] /p' | diff - <(cat <<'EXAMPLE'
+6 ShieldBroken actor=0 target=1
+7 Damaged actor=0 target=1 kind=Skill skill=1:skill_fireball damage=156 crit=True absorbed=30 hpDamage=126 hp=374 steps=base:150,defense:100,bonus:104,crit:156 layers=Defense:66.7,Attacker:130,Target:80,Crit:150,Variance:100
+EXAMPLE
+)
 
 # --stats 는 한 유닛의 스탯 17개와 내역만 적는다.
 "$dotnet" "$cli" --seed 918273 --battle "$stat" --stats 0 | diff - <(cat <<'STATS'
@@ -73,6 +93,7 @@ STATS
 # 숫자 표기가 다른 지역 설정에서도 같은 값을 읽고 적는다.
 for locale in ar_EG.UTF-8 fa_IR.UTF-8 de_DE.UTF-8; do
   LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$stat" --actions basic,skill_cleave,basic,skill_cleave | diff "$stat_golden" -
+  LC_ALL=$locale "$dotnet" "$cli" --seed 918273 --battle "$damage" --actions "$damage_actions" | diff "$damage_golden" -
 done
 
 # 음수, 소수 1자리, 가장 큰 정수를 적힌 그대로 읽는다.
@@ -100,7 +121,7 @@ diff <(echo "$sample_player") <(echo "$boss_player")
 
 # 자동전투가 고른 행동을 그대로 넣으면 고른 주체와 대상 규칙만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
-tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=11"
+tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=15"
 actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
   -e 's/.* ActionChosen actor=0 action=Skill skill=[0-9]*:\([^ ]*\) .*/\1/p' "$tmp/auto" | paste -sd, -)
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions "$actions" >"$tmp/manual"
@@ -128,8 +149,11 @@ policy() { # skillPriority healThresholdPercent preferAoeWhenEnemies
   echo "{\"skillPriority\":\"$1\",\"healThresholdPercent\":$2,\"preferAoeWhenEnemies\":$3}"
 }
 limits=$(python3 -c 'import json; print(json.dumps(json.load(open("Assets/Data/Battle/battle-config.json"))["statLimits"]))')
-config() { # maxEnemies maxRounds speedOptions spread [autoBattlePolicy] [statLimits]
-  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"temporaryDamageSpreadPercent\":$4,\"autoBattlePolicy\":${5:-$(policy HighestCost 50 3)},\"statLimits\":${6:-$limits}}" >"$tmp/config.json"
+damage_values() { # defenseConstant minDamage variancePercent
+  echo "{\"defenseConstant\":$1,\"minDamage\":$2,\"variancePercent\":$3}"
+}
+config() { # maxEnemies maxRounds speedOptions variancePercent [autoBattlePolicy] [statLimits] [damage]
+  echo "{\"maxEnemies\":$1,\"maxRounds\":$2,\"speedOptions\":$3,\"damage\":${7:-$(damage_values 100 1 "$4")},\"autoBattlePolicy\":${5:-$(policy HighestCost 50 3)},\"statLimits\":${6:-$limits}}" >"$tmp/config.json"
 }
 
 # 슬라임 5마리는 7라운드에 진다.
@@ -176,19 +200,32 @@ fails_battle player "$one" null
 fails_battle enemies null
 fails_battle enemies "[null]"
 fails_battle speed "$one" "$player" 4
+fails_battle initialShield "$one" "$(hero "$energy,\"initialShield\":-1")"
+fails_battle initialShield "$one" "$(hero "$energy,\"initialShield\":1.5")"
 fails_config speedOptions 5 50 '[]' 5
 fails_config maxRounds 5 0 '[1]' 5
 fails_config maxEnemies 0 50 '[1]' 5
-fails_config temporaryDamageSpreadPercent 5 50 '[1]' -1
+fails_config variancePercent 5 50 '[1]' -1
+fails_config variancePercent 5 50 '[1]' 100.1
+fails_config "one decimal place: 2.55 Path: \$.damage.variancePercent" 5 50 '[1]' 2.55
+fails_config defenseConstant 5 50 '[1]' 5 "" "" "$(damage_values 0 1 5)"
+fails_config minDamage 5 50 '[1]' 5 "" "" "$(damage_values 100 0 5)"
+fails_config "damage is null" 5 50 '[1]' 5 "" "" null
+fails_config defenseConstant 5 50 '[1]' 5 "" "" '{"minDamage":1,"variancePercent":5}'
+fails_config minDamage 5 50 '[1]' 5 "" "" '{"defenseConstant":100,"variancePercent":5}'
+fails_config variancePercent 5 50 '[1]' 5 "" "" '{"defenseConstant":100,"minDamage":1}'
+fails_config elementEnabled 5 50 '[1]' 5 "" "" '{"defenseConstant":100,"minDamage":1,"variancePercent":5,"elementEnabled":false}'
 fails_config autoBattlePolicy 5 50 '[1]' 5 null
 fails_config skillPriority 5 50 '[1]' 5 "$(policy Random 50 3)"
 fails_config skillPriority 5 50 '[1]' 5 "$(policy HighestCost,LowestCost 50 3)"
 fails_config healThresholdPercent 5 50 '[1]' 5 "$(policy HighestCost -1 3)"
 fails_config healThresholdPercent 5 50 '[1]' 5 "$(policy HighestCost 101 3)"
 fails_config preferAoeWhenEnemies 5 50 '[1]' 5 "$(policy HighestCost 50 0)"
-fails_json autoBattlePolicy --config '{"maxEnemies":5,"maxRounds":50,"speedOptions":[1],"temporaryDamageSpreadPercent":5}'
+fails_json autoBattlePolicy --config '{"maxEnemies":5,"maxRounds":50,"speedOptions":[1],"damage":{"defenseConstant":100,"minDamage":1,"variancePercent":5}}'
 
 fails_json maxRounds --config '{}'
+fails_json damage --config "{\"maxEnemies\":5,\"maxRounds\":50,\"speedOptions\":[1],\"autoBattlePolicy\":$(policy HighestCost 50 3),\"statLimits\":$limits}"
+fails_json temporaryDamageSpreadPercent --config '{"temporaryDamageSpreadPercent":5}'
 fails_json battleId --battle '{}'
 fails_json player --battle "{\"battleId\":\"t\",\"speed\":1,\"enemies\":$one}"
 fails_json extraKey --battle "{\"battleId\":\"t\",\"speed\":1,\"player\":$player,\"enemies\":$one,\"extraKey\":1}"
@@ -268,7 +305,7 @@ fails_limits "null value: Dodge" 'l["dodge"] = None'
 fails_limits max 'del l["dodge"]["max"]'
 fails_limits "min of Dodge is greater than max" 'l["dodge"]["min"] = 61'
 fails_limits "min of Def must be 1 or more" 'l["def"]["min"] = 0'
-fails_json statLimits --config "{\"maxEnemies\":5,\"maxRounds\":50,\"speedOptions\":[1],\"temporaryDamageSpreadPercent\":5,\"autoBattlePolicy\":$(policy HighestCost 50 3)}"
+fails_json statLimits --config "{\"maxEnemies\":5,\"maxRounds\":50,\"speedOptions\":[1],\"damage\":$(damage_values 100 1 5),\"autoBattlePolicy\":$(policy HighestCost 50 3)}"
 fails "--stats has no unit: 9" --seed 1 --stats 9
 fails "--stats is not an int: x" --seed 1 --stats x
 fails "cannot be used with --actions" --seed 1 --stats 0 --actions basic

@@ -11,13 +11,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
     public class BattleTargetingTests
     {
         /// <summary>자동전투에서 코스트 cost 인 type 스킬을 바로 쓰는 플레이어. type 이 없으면 일반 공격이다.</summary>
-        private static BattleTestKit Kit(TargetType? type, int[] hps, int cost = 1, int spread = 0, int seed = 1)
+        private static BattleTestKit Kit(TargetType? type, int[] hps, int cost = 1, int variance = 0, int seed = 1)
         {
             var skills = type == null ? new SkillDef[0] : new[] { Skill(cost, type.Value) };
             var player = Player(atk: 100, energy: new EnergySetup(3, cost, 0, 0), skills: skills);
             var setup = Setup(player, hps.Select((hp, slot) => Enemy(slot, hp: hp)).ToArray());
             setup.Seed = seed;
-            return new BattleTestKit(setup, spread);
+            setup.Config.Damage = Damage(variance);
+            return new BattleTestKit(setup);
         }
 
         /// <summary>보스(유닛 1)가 가장 먼저 행동하고 일반 적이 하나 더 있다.</summary>
@@ -103,7 +104,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void LowestHpEnemy_ComparesHpNotRatio()
         {
             var kit = Kit(TargetType.LowestHpEnemy, new[] { 1000, 200 });
-            kit.On(TriggerType.TurnStart, 0, () => kit.Battle.ApplyDamage(kit.Unit(1), 700, null));
+            kit.On(TriggerType.TurnStart, 0, () => kit.Hit(1, 700, 1));
 
             kit.Step();
 
@@ -216,10 +217,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void LivingRandomTarget_IsNotDrawnAgain()
         {
-            var kit = Kit(TargetType.RandomEnemy, new[] { 1000, 1000, 1000 }, spread: 5);
+            var kit = Kit(TargetType.RandomEnemy, new[] { 1000, 1000, 1000 }, variance: 5);
             var random = new BattleRandom(1);
             var picked = random.Range(0, 2) + 1;
-            var damage = 100 + random.Range(-5, 5);
+            random.Range(0, 999);
+            random.Range(0, 999);
+            var damage = 100 * (1000 + random.Range(-50, 50)) / 1000;
 
             kit.Step();
 
@@ -263,7 +266,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void LowestHpEnemy_IsPickedAgainBeforeResolve()
         {
             var kit = Kit(TargetType.LowestHpEnemy, new[] { 300, 200, 250 });
-            kit.On(TriggerType.BeforeAction, 0, () => kit.Battle.ApplyDamage(kit.Unit(3), 150, null));
+            kit.On(TriggerType.BeforeAction, 0, () => kit.Hit(3, 150, 3));
 
             kit.Step();
 
@@ -305,8 +308,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(Numbers(order), Hit(kit));
         }
 
-        [TestCase(1000, "3,1,1,1,1,1", 12)]
-        [TestCase(100, "3,1,2", 6)]
+        [TestCase(1000, "3,1,1,3,1,2", 24)]
+        [TestCase(100, "3,2,1", 12)]
         public void RandomHits_DrawEveryTime(int hp, string order, int draws)
         {
             var kit = Kit(TargetType.RandomEnemy, new[] { hp, hp, hp });
@@ -376,9 +379,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             var amounts = kit.Battle.State.Events
                 .Where(e => e.Type == EventType.Damaged)
-                .Select(e => e.TargetId + ":" + ((DamagedPayload)e.Payload).Amount);
+                .Select(e => e.TargetId + ":" + ((DamageResult)e.Payload).FinalDamage);
             CollectionAssert.AreEqual(new[] { "1:100", "2:99999", "3:100" }, amounts);
-            Assert.AreEqual(RandomAfter(2), next);
+            // 맞은 둘이 난수를 셋씩 뽑는다.
+            Assert.AreEqual(RandomAfter(6), next);
         }
 
         [Test]
@@ -562,7 +566,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Rules.OnFilterTargets = (battle, actor) =>
             {
                 calls++;
-                AssertRejected<InvalidOperationException>(kit, () => battle.ApplyDamage(kit.Unit(1), 1, actor));
+                AssertRejected<InvalidOperationException>(kit, () => battle.DealDamage(new DamageRequest(actor, kit.Unit(1), DamageKind.Basic)));
                 AssertRejected<InvalidOperationException>(kit, () => battle.SetAutoBattle(false));
                 AssertRejected<InvalidOperationException>(kit, () => battle.SelectTargets(actor, TargetType.Self));
                 AssertRejected<InvalidOperationException>(kit, () => self.NextHit());
@@ -812,7 +816,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             public IEnumerator<BattleUnit> GetEnumerator()
             {
-                _kit.Battle.ApplyDamage(_kit.Unit(1), 1, null);
+                _kit.Hit(1, 1, 1);
                 return _units.GetEnumerator();
             }
 

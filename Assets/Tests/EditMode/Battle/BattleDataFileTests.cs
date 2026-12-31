@@ -25,10 +25,19 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(StatTypes.All.Select(stat => Key(stat) + " " + Limits()[stat].Min + " " + Limits()[stat].Max), ranges);
         }
 
+        [Test]
+        public void Damage_MatchesTheConfigFile()
+        {
+            var damage = SampleBattle().Config.Damage;
+
+            StringAssert.Contains($"\"damage\": {{ \"defenseConstant\": {damage.DefenseConstant}, \"minDamage\": {damage.MinDamage}, \"variancePercent\": {damage.VariancePercent} }}", Read("battle-config.json"));
+        }
+
         [TestCase("sample-battle.json")]
         [TestCase("boss-battle.json")]
         [TestCase("target-battle.json")]
         [TestCase("stat-battle.json")]
+        [TestCase("damage-battle.json")]
         public void Battle_MatchesTheDataFile(string name)
         {
             var setup = Setups[name]();
@@ -45,14 +54,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
             { "sample-battle.json", SampleBattle },
             { "boss-battle.json", BossBattle },
             { "target-battle.json", TargetBattle },
-            { "stat-battle.json", StatBattle }
+            { "stat-battle.json", StatBattle },
+            { "damage-battle.json", DamageBattle }
         };
 
         /// <summary>유닛 하나를 데이터 파일에 적힌 모든 값으로.</summary>
         private static string Text(UnitSetup unit)
         {
             var isPlayer = unit.UnitType == UnitType.Player;
-            return Lines(unit.SourceId, isPlayer ? "" : unit.UnitType.ToString(), isPlayer ? "" : unit.SlotIndex.ToString(), unit.InitialEnergy.ToString(),
+            return Lines(unit.SourceId, isPlayer ? "" : unit.UnitType.ToString(), isPlayer ? "" : unit.SlotIndex.ToString(), unit.InitialEnergy.ToString(), unit.InitialShield == 0 ? "" : unit.InitialShield.ToString(),
                 StatTypes.All.Select(stat => Key(stat) + " " + unit.BaseStats[stat]),
                 unit.Modifiers.Select(modifier => modifier.Stat + " " + modifier.Kind + " " + modifier.Value + " " + modifier.Source.Kind + " " + modifier.Source.Id),
                 unit.Skills.Select(skill => skill.Id + " " + skill.Cost + " " + skill.TargetType + " " + skill.Effect + " " + skill.CoefPercent));
@@ -61,15 +71,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>파일에서 유닛 하나에 해당하는 부분을 같은 모습으로.</summary>
         private static string Text(string unit)
         {
-            return Lines(First(unit, "\"sourceId\": \"(\\w+)\""), First(unit, "\"unitType\": \"(\\w+)\""), First(unit, "\"slotIndex\": ([0-9]+)"), First(unit, "\"initialEnergy\": ([0-9]+)"),
+            return Lines(First(unit, "\"sourceId\": \"(\\w+)\""), First(unit, "\"unitType\": \"(\\w+)\""), First(unit, "\"slotIndex\": ([0-9]+)"), First(unit, "\"initialEnergy\": ([0-9]+)"), First(unit, "\"initialShield\": ([0-9]+)"),
                 All(First(unit, "\"stats\": \\{([^}]*)\\}"), "\"(\\w+)\": (-?[0-9.]+)"),
                 All(unit, "\"stat\": \"(\\w+)\", \"kind\": \"(\\w+)\", \"value\": (-?[0-9.]+), \"source\": \"(\\w+)\", \"sourceId\": ([0-9]+)"),
                 All(unit, "\"id\": \"(\\w+)\", \"cost\": ([0-9]+), \"targetType\": \"(\\w+)\", \"effect\": \"(\\w+)\", \"coefPercent\": ([0-9]+)"));
         }
 
-        private static string Lines(string sourceId, string unitType, string slot, string energy, params IEnumerable<string>[] lists)
+        private static string Lines(string sourceId, string unitType, string slot, string energy, string shield, params IEnumerable<string>[] lists)
         {
-            return sourceId + " type=" + unitType + " slot=" + slot + " energy=" + energy + "\n" + string.Join("\n", lists.Select(list => string.Join("\n", list)));
+            return sourceId + " type=" + unitType + " slot=" + slot + " energy=" + energy + " shield=" + shield + "\n" + string.Join("\n", lists.Select(list => string.Join("\n", list)));
         }
 
         /// <summary>첫 번째로 맞는 값. 없으면 빈 글이다.</summary>

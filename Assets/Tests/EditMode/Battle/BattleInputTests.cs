@@ -16,7 +16,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         private static string PlayToEnd(BattleSetup setup)
         {
-            var kit = new BattleTestKit(setup, 5);
+            var kit = new BattleTestKit(setup);
             while (kit.Step() != StepResult.Ended) { }
             return BattleLogText.Write(kit.Battle.State);
         }
@@ -73,7 +73,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             fast.Speed = 3;
             Assert.AreEqual(slow, PlayToEnd(fast));
 
-            var kit = new BattleTestKit(Sample(918273), 5);
+            var kit = new BattleTestKit(Sample(918273));
             kit.Step(5);
             Assert.IsTrue(kit.Battle.SetSpeed(3));
             Assert.AreEqual(3, kit.Battle.State.Speed);

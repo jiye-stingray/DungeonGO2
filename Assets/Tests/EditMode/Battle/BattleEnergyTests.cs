@@ -146,11 +146,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void MissedBasicAttack_Charges()
         {
-            var kit = new BattleTestKit(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0)));
-            kit.Rules.Miss = true;
+            var kit = new BattleTestKit(Missing(Setup(Player(energy: E(3, 0, 0, 1)), Enemy(0))));
 
             kit.Step();
 
+            Assert.Contains(EventType.Miss, kit.EventTypes());
+            CollectionAssert.IsSubsetOf(new[] { "BeforeAction 0", "AfterAction 0", "TurnEnd 0" }, kit.Log);
             CollectionAssert.AreEqual(new[] { "0>0 1 1" }, Changes(kit));
         }
 
