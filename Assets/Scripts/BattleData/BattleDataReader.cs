@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.Serialization.Json;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace DungeonGO2.Battle.Data
+{
+    /// <summary>
+    /// Assets/Data/Battle 형식의 JSON 을 전투 설정으로 읽는다. 파일을 찾지 않고 내용만 받아, 테스트는 파일에서, 화면은 에셋에서 같은 읽기를 쓴다.
+    /// 모르는 값의 거절은 터미널 도구의 일이라 여기서는 필요한 값만 읽는다.
+    /// </summary>
+    public sealed class BattleDataReader
+    {
+        private readonly XElement _config;
+        private readonly Dictionary<string, SkillDef> _skills;
+
+        /// <param name="skillsJson">skills.json 의 내용.</param>
+        /// <param name="configJson">battle-config.json 의 내용.</param>
+        public BattleDataReader(byte[] skillsJson, byte[] configJson)
+        {
+            _config = Parse(configJson);
+            _skills = Parse(skillsJson).Elements().Select(ToSkill).ToDictionary(skill => skill.Id);
+        }
+
+        /// <summary>파일에 적힌 스킬.</summary>
+        public IReadOnlyDictionary<string, SkillDef> Skills => _skills;
+
+        /// <summary>판 하나를 주어진 시드의 자동전투로.</summary>
+        public BattleSetup Battle(byte[] battleJson, int seed)
+        {
+            var battle = Parse(battleJson);
+            return new BattleSetup
+            {
+                BattleId = Text(battle, "battleId"),
+                Seed = seed,
+                Speed = Whole(battle, "speed"),
+                AutoBattle = true,
+                AutoBattlePolicy = Policy(),
+                Player = ToUnit(battle.Element("player")),
+                Enemies = Items(battle, "enemies").Select(ToEnemy).ToList(),
+                Companions = Items(battle, "companions").Select(ToCompanion).ToList(),
+                Config = Config()
+            };
+        }
+
+        public BattleConfig Config()
+        {
+            var damage = _config.Element("damage");
+            return new BattleConfig
+            {
+                MaxEnemies = Whole(_config, "maxEnemies"),
+                MaxRounds = Whole(_config, "maxRounds"),
+                SpeedOptions = Items(_config, "speedOptions").Select(speed => Whole(speed.Value)).ToArray(),
+                StatLimits = new StatLimits(Limit),
+                Damage = new DamageConfig(Number(damage, "defenseConstant"), Whole(damage, "minDamage"), Number(damage, "variancePercent"))
+            };
+        }
+
+        public StatRange Limit(StatType stat)
+        {
+            var range = _config.Element("statLimits").Element(Key(stat));
+            return new StatRange(Number(range, "min"), OptionalNumber(range, "max"));
+        }
+
+        private AutoBattlePolicy Policy()
+        {
+            var policy = _config.Element("autoBattlePolicy");
+            return new AutoBattlePolicy(Named<SkillPriority>(policy, "skillPriority"), Whole(policy, "healThresholdPercent"), Whole(policy, "preferAoeWhenEnemies"));
+        }
+
+        private UnitSetup ToUnit(XElement unit)
+        {
+            return new UnitSetup
+            {
+                SourceId = Text(unit, "sourceId"),
+                BaseStats = new StatBlock(stat => Number(unit.Element("stats"), Key(stat))),
+                Modifiers = Items(unit, "modifiers").Select(ToModifier).ToList(),
+                InitialEnergy = OptionalWhole(unit, "initialEnergy"),
+                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"))).ToList()
+            };
+        }
+
+        private UnitSetup ToEnemy(XElement enemy)
+        {
+            var unit = ToUnit(enemy);
+            unit.UnitType = Named<UnitType>(enemy, "unitType");
+            unit.SlotIndex = Whole(enemy, "slotIndex");
+            return unit;
+        }
+
+        private CompanionSetup ToCompanion(XElement companion)
+        {
+            return new CompanionSetup
+            {
+                Slot = Whole(companion, "slot"),
+                PetId = Text(companion, "petId"),
+                Skills = Items(companion, "skills").Select(id => _skills[id.Value]).ToList()
+            };
+        }
+
+        private static StatModifier ToModifier(XElement modifier)
+        {
+            return new StatModifier(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"),
+                new StatSource(Named<StatSourceKind>(modifier, "source"), Whole(modifier, "sourceId")));
+        }
+
+        private static SkillDef ToSkill(XElement skill)
+        {
+            return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
+                Items(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
+                OptionalWhole(skill, "chance"), OptionalWhole(skill, "maxTriggersPerTurn"), Text(skill, "name"), Text(skill, "vfxKey"),
+                // 숫자로 시작하는 이름은 item 속성에 온다.
+                Items(skill, "levelTable").ToDictionary(level => Whole(level.Attribute("item").Value),
+                    level => new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"))));
+        }
+
+        private static EffectDef ToEffect(XElement effect)
+        {
+            var target = Has(effect, "targetType") ? Named<TargetType>(effect, "targetType") : (TargetType?)null;
+            switch (Named<EffectType>(effect, "type"))
+            {
+                case EffectType.Damage:
+                    var options = effect.Element("damageOptions") ?? new XElement("none");
+                    return new DamageEffect(Number(effect, "coefPercent"), OptionalWhole(effect, "hits"),
+                        Has(effect, "damageKind") ? Named<DamageKind>(effect, "damageKind") : (DamageKind?)null, (string)options.Element("unavoidable") == "true",
+                        OptionalNumber(options, "ignoreDefensePercent") ?? 0, (string)options.Element("piercesShield") == "true", target);
+                case EffectType.Heal:
+                    return new HealEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
+                case EffectType.Shield:
+                    return new ShieldEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
+                case EffectType.ApplyStatus:
+                    return new ApplyStatusEffect(Text(effect, "statusId"), OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
+                        OptionalWhole(effect, "durationTurns"), target);
+                case EffectType.StatMod:
+                    var modifier = effect.Element("statModifier");
+                    return new StatModEffect(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"),
+                        OptionalWhole(effect, "maxStacks"), target);
+                case EffectType.EnergyMod:
+                    return new EnergyEffect(Whole(effect, "energyAmount"), target);
+                default:
+                    throw new ArgumentException("the effect cannot run: " + effect);
+            }
+        }
+
+        private static XElement Parse(byte[] json)
+        {
+            using (var reader = JsonReaderWriterFactory.CreateJsonReader(json, XmlDictionaryReaderQuotas.Max)) return XElement.Load(reader);
+        }
+
+        /// <summary>지역 설정과 상관없이 읽는 정수.</summary>
+        private static int Whole(string text) => int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+
+        /// <summary>"12.5" 를 스탯 값으로. 소수는 한 자리까지다.</summary>
+        private static StatNumber Number(string text)
+        {
+            var parts = text.Split('.');
+            var tenths = Whole(parts[0]) * 10L;
+            if (parts.Length == 1) return StatNumber.FromTenths(tenths);
+            if (parts.Length != 2 || parts[1].Length != 1) throw new ArgumentException("a stat number has one decimal place: " + text);
+            return StatNumber.FromTenths(text.StartsWith("-") ? tenths - Whole(parts[1]) : tenths + Whole(parts[1]));
+        }
+
+        private static string Key(StatType stat) => stat.ToString().Substring(0, 1).ToLowerInvariant() + stat.ToString().Substring(1);
+
+        private static bool Has(XElement parent, string name) => parent.Element(name) != null && (string)parent.Element(name).Attribute("type") != "null";
+
+        private static string Text(XElement parent, string name)
+        {
+            if (!Has(parent, name)) throw new ArgumentException(name + " is missing in " + parent);
+            return parent.Element(name).Value;
+        }
+
+        private static IEnumerable<XElement> Items(XElement parent, string name) => parent.Element(name)?.Elements() ?? Enumerable.Empty<XElement>();
+
+        private static T Named<T>(XElement parent, string name) where T : struct => (T)Enum.Parse(typeof(T), Text(parent, name));
+
+        private static int Whole(XElement parent, string name) => Whole(Text(parent, name));
+
+        private static int? OptionalWhole(XElement parent, string name) => Has(parent, name) ? Whole(parent, name) : (int?)null;
+
+        private static StatNumber Number(XElement parent, string name) => Number(Text(parent, name));
+
+        private static StatNumber? OptionalNumber(XElement parent, string name) => Has(parent, name) ? Number(parent, name) : (StatNumber?)null;
+    }
+}
