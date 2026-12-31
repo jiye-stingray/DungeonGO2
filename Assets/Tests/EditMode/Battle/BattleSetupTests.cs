@@ -32,12 +32,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void NegativeSlot_Throws() => AssertRejected(Setup(Player(), Enemy(-1)), "slotIndex");
 
-        [TestCase(0, 1, 1, "hp")]
-        [TestCase(-1, 1, 1, "hp")]
-        [TestCase(1, 0, 1, "atk")]
-        [TestCase(1, -1, 1, "atk")]
-        [TestCase(1, 1, 0, "spd")]
-        [TestCase(1, 1, -1, "spd")]
+        [TestCase(0, 1, 1, "Hp")]
+        [TestCase(-1, 1, 1, "Hp")]
+        [TestCase(1, 0, 1, "Atk")]
+        [TestCase(1, -1, 1, "Atk")]
+        [TestCase(1, 1, 0, "Spd")]
+        [TestCase(1, 1, -1, "Spd")]
         public void NonPositiveStat_Throws(int hp, int atk, int spd, string field)
         {
             AssertRejected(Setup(Player(hp, atk, spd), Enemy(0)), field);

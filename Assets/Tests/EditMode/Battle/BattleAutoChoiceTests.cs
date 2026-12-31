@@ -15,7 +15,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static int? FirstChoice(int energy, SkillDef[] skills, SkillPriority priority = SkillPriority.HighestCost,
             int hp = 100, int damage = 0, int enemies = 1, int dead = 0)
         {
-            var player = Player(hp: hp, energy: new EnergyConfig(3, energy, 0, 0), skills: skills);
+            var player = Player(hp: hp, energy: new EnergySetup(3, energy, 0, 0), skills: skills);
             var setup = Setup(player, Enumerable.Range(0, enemies).Select(slot => Enemy(slot)).ToArray());
             setup.AutoBattlePolicy = Policy(priority);
             var kit = new BattleTestKit(setup);
@@ -120,7 +120,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void AutoBattleTurnedOnWhileWaiting_ChoosesByPolicy()
         {
-            var setup = Setup(Player(energy: new EnergyConfig(3, 2, 0, 0), skills: new[] { Skill(1), Skill(2) }), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 2, 0, 0), skills: new[] { Skill(1), Skill(2) }), Enemy(0));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
             Assert.AreEqual(StepResult.WaitingForInput, kit.Step());
@@ -133,7 +133,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         /// <summary>플레이어 뒤에 unit 1 이 행동하는 판.</summary>
-        private static BattleTestKit Monster(UnitType unitType, EnergyConfig energy, params SkillDef[] skills)
+        private static BattleTestKit Monster(UnitType unitType, EnergySetup energy, params SkillDef[] skills)
         {
             return new BattleTestKit(Setup(Player(), Enemy(0, unitType: unitType, energy: energy, skills: skills)));
         }
@@ -142,7 +142,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void BossCountsTheOtherSideAsEnemies()
         {
             var setup = Setup(Player(),
-                Enemy(0, spd: 20, unitType: UnitType.Boss, energy: new EnergyConfig(3, 3, 0, 0), skills: new[] { All(1), Skill(2) }),
+                Enemy(0, spd: 20, unitType: UnitType.Boss, energy: new EnergySetup(3, 3, 0, 0), skills: new[] { All(1), Skill(2) }),
                 Enemy(1),
                 Enemy(2));
             var kit = new BattleTestKit(setup);
@@ -171,7 +171,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(UnitType.Elite)]
         public void MonsterWithoutPattern_ChargesThenUsesTheSkill(UnitType unitType)
         {
-            var kit = Monster(unitType, new EnergyConfig(3, 0, 0, 1), Skill(2));
+            var kit = Monster(unitType, new EnergySetup(3, 0, 0, 1), Skill(2));
             kit.Step(12);
 
             var choices = kit.Choices(1);
@@ -190,7 +190,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void PatternSkill_IsUsedWhenAffordable()
         {
-            var kit = Monster(UnitType.Boss, new EnergyConfig(3, 3, 0, 1), Skill(3));
+            var kit = Monster(UnitType.Boss, new EnergySetup(3, 3, 0, 1), Skill(3));
 
             var choice = PatternSkillChoice(kit);
 
@@ -203,7 +203,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void UnaffordablePatternSkill_BecomesBasicAttack()
         {
-            var kit = Monster(UnitType.Boss, new EnergyConfig(3, 2, 0, 1), Skill(3));
+            var kit = Monster(UnitType.Boss, new EnergySetup(3, 2, 0, 1), Skill(3));
 
             var choice = PatternSkillChoice(kit);
 
@@ -216,7 +216,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void PatternBasicAttack_IgnoresUsableSkills()
         {
-            var kit = Monster(UnitType.Boss, new EnergyConfig(3, 3, 0, 1), Skill(1));
+            var kit = Monster(UnitType.Boss, new EnergySetup(3, 3, 0, 1), Skill(1));
             kit.Rules.Pattern = unit => null;
             kit.Step(2);
 
@@ -229,8 +229,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void PatternSkillOfAnotherUnit_Throws()
         {
-            var setup = Setup(Player(energy: new EnergyConfig(3, 0, 0, 0), skills: Skill(1)),
-                Enemy(0, unitType: UnitType.Boss, energy: new EnergyConfig(3, 3, 0, 1), skills: Skill(1)));
+            var setup = Setup(Player(energy: new EnergySetup(3, 0, 0, 0), skills: Skill(1)),
+                Enemy(0, unitType: UnitType.Boss, energy: new EnergySetup(3, 3, 0, 1), skills: Skill(1)));
             var kit = new BattleTestKit(setup);
             kit.Rules.Pattern = unit => kit.Unit(0).Skills[0];
             kit.Step();
@@ -248,7 +248,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(false)]
         public void Pattern_CannotChangeTheBattle(bool damage)
         {
-            var kit = Monster(UnitType.Boss, new EnergyConfig(3, 2, 0, 1), Skill(1));
+            var kit = Monster(UnitType.Boss, new EnergySetup(3, 2, 0, 1), Skill(1));
             kit.Rules.Pattern = unit =>
             {
                 if (damage) kit.Kill(1);
@@ -269,7 +269,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void PlayerAutoBattle_DoesNotAskThePattern()
         {
-            var setup = Setup(Player(energy: new EnergyConfig(3, 1, 0, 0), skills: Skill(1)), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1)), Enemy(0));
             var kit = new BattleTestKit(setup);
             kit.Rules.Pattern = unit => null;
             kit.Step();

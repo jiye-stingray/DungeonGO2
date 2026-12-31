@@ -10,7 +10,7 @@ namespace DungeonGO2.Battle
 
     public enum EndReason { None, EnemiesDefeated, PlayerDied, RoundLimit }
 
-    public enum EventType { RoundStarted, TurnStarted, ActionChosen, Damaged, UnitDied, BattleEnded, EnergyChanged, TargetsResolved, FocusChanged }
+    public enum EventType { RoundStarted, TurnStarted, ActionChosen, Damaged, UnitDied, BattleEnded, EnergyChanged, TargetsResolved, FocusChanged, StatChanged }
 
     public enum TriggerType { BattleStart, RoundStart, TurnStart, BeforeAction, AfterAction, TurnEnd, RoundEnd, UnitDied, BattleEnd }
 

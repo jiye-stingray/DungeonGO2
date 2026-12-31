@@ -6,7 +6,7 @@ using System.Text;
 
 namespace DungeonGO2.Battle
 {
-    /// <summary>전투를 글로 바꾼다. 머리(시드, 유닛) 뒤에 이벤트가 한 줄씩 온다.</summary>
+    /// <summary>전투를 글로 바꾼다. 머리(시드, 유닛과 보정이 있는 스탯) 뒤에 이벤트가 한 줄씩 온다.</summary>
     public static class BattleLogText
     {
         public static string Write(BattleState state)
@@ -16,16 +16,22 @@ namespace DungeonGO2.Battle
 
             foreach (var unit in state.Units)
             {
-                Append(text, $"unit {unit.UnitId} {unit.Side} {unit.UnitType} {unit.SourceId} slot={unit.SlotIndex} hp={unit.Stats.Hp} atk={unit.Stats.Atk} spd={unit.Stats.Spd}");
+                var stats = unit.StartStats.Final;
+                Append(text, $"unit {unit.UnitId} {unit.Side} {unit.UnitType} {unit.SourceId} slot={unit.SlotIndex} hp={stats[StatType.Hp]} atk={stats[StatType.Atk]} spd={stats[StatType.Spd]}");
 
-                var energy = unit.EnergyConfig;
-                if (energy != null)
+                if (unit.InitialEnergy.HasValue)
                 {
                     var skills = string.Join(",", unit.Skills.Select(skill => FormattableString.Invariant($"{skill.InstanceId}:{skill.Def.Id}")));
-                    Append(text, $" energy={energy.InitialEnergy}/{energy.MaxEnergy} gainPerTurn={energy.GainPerTurn} gainPerBasicAttack={energy.GainPerBasicAttack} skills={skills}");
+                    Append(text, $" energy={unit.InitialEnergy.Value}/{stats[StatType.EnergyMax]} gainPerTurn={stats[StatType.EnergyGainPerTurn]} gainPerBasicAttack={stats[StatType.EnergyGainPerBasic]} skills={skills}");
                 }
 
                 text.Append('\n');
+
+                foreach (var stat in StatTypes.All)
+                {
+                    var breakdown = unit.StartStats.Breakdown(stat);
+                    if (breakdown.FlatBySource.Count + breakdown.PercentBySource.Count > 0) AppendStat(text, unit, breakdown);
+                }
             }
 
             foreach (var e in state.Events)
@@ -67,6 +73,10 @@ namespace DungeonGO2.Battle
                     case EnergyChangedPayload changed:
                         Append(text, $" amount={changed.Amount} energy={changed.Energy}");
                         break;
+                    case StatChangedPayload stat:
+                        Append(text, $" stat={stat.Stat} before={stat.Before} after={stat.After}");
+                        if (stat.Hp.HasValue) Append(text, $" hp={stat.Hp.Value}");
+                        break;
                     case BattleEndedPayload ended:
                         Append(text, $" result={ended.Result} reason={ended.Reason} round={ended.Round}");
                         break;
@@ -76,6 +86,29 @@ namespace DungeonGO2.Battle
             }
 
             return text.ToString();
+        }
+
+        /// <summary>유닛이 전투를 시작할 때의 스탯 17개와 내역을 한 줄씩.</summary>
+        public static string WriteStats(BattleUnit unit)
+        {
+            var text = new StringBuilder();
+            foreach (var stat in StatTypes.All) AppendStat(text, unit, unit.StartStats.Breakdown(stat));
+            return text.ToString();
+        }
+
+        private static void AppendStat(StringBuilder text, BattleUnit unit, StatBreakdown stat)
+        {
+            Append(text, $"stat {unit.UnitId} {stat.Stat} final={stat.Final} base={stat.Base}");
+            AppendSources(text, "flat", stat.FlatBySource);
+            AppendSources(text, "percent", stat.PercentBySource);
+            if (stat.Clamped) text.Append(" clamped=True");
+            text.Append('\n');
+        }
+
+        private static void AppendSources(StringBuilder text, string name, IReadOnlyDictionary<StatSourceKind, StatNumber> sums)
+        {
+            if (sums.Count == 0) return;
+            Append(text, $" {name}={string.Join(",", sums.OrderBy(sum => sum.Key).Select(sum => sum.Key + ":" + sum.Value))}");
         }
 
         private static string Ids(IEnumerable<int> ids)

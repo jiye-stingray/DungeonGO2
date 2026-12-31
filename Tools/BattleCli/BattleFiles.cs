@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Numerics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using DungeonGO2.Battle;
 
 /// <summary>설정과 전투 JSON 을 읽어 전투를 만든다. 잘못된 값은 ArgumentException 이다.</summary>
@@ -12,7 +16,9 @@ internal static class BattleFiles
     private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        Converters = { new StatNumberConverter() }
     };
 
     public static BattleSimulation Load(string configPath, string battlePath, int seed)
@@ -32,7 +38,8 @@ internal static class BattleFiles
             {
                 MaxEnemies = config.MaxEnemies,
                 MaxRounds = config.MaxRounds,
-                SpeedOptions = config.SpeedOptions
+                SpeedOptions = config.SpeedOptions,
+                StatLimits = ToLimits(config.StatLimits)
             }
         };
 
@@ -48,7 +55,8 @@ internal static class BattleFiles
         }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is JsonException)
         {
-            throw new ArgumentException(path + ": " + e.Message);
+            var place = (e as JsonException)?.Path;
+            throw new ArgumentException(path + ": " + e.Message + (place == null || e.Message.Contains("Path: ") ? "" : " Path: " + place));
         }
     }
 
@@ -62,21 +70,40 @@ internal static class BattleFiles
     {
         if (unit == null) return null;
 
-        var stats = unit.Stats;
         return new UnitSetup
         {
             SourceId = unit.SourceId,
-            Stats = stats == null ? null : new StatBlock { Hp = stats.Hp, Atk = stats.Atk, Spd = stats.Spd },
-            EnergyConfig = ToEnergy(unit.Energy),
+            BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => value)),
+            Modifiers = unit.Modifiers?.Select(ToModifier).ToList(),
+            InitialEnergy = unit.InitialEnergy,
             Skills = unit.Skills?.Select(ToSkill).ToList()
         };
     }
 
-    private static EnergyConfig ToEnergy(EnergyFile energy)
+    private static StatLimits ToLimits(Dictionary<string, RangeFile> limits)
     {
-        return energy == null
-            ? null
-            : new EnergyConfig(energy.MaxEnergy, energy.InitialEnergy, energy.GainPerTurn, energy.GainPerBasicAttack);
+        return limits == null ? null : new StatLimits(PerStat("statLimits", limits, (stat, range) =>
+        {
+            if (range == null) throw new ArgumentException("statLimits has a null value: " + stat);
+            return new StatRange(range.Min, range.Max);
+        }));
+    }
+
+    /// <summary>스탯 17개가 빠짐없이, 그것만 적혀 있어야 한다. 이름은 스탯 키의 첫 글자를 소문자로 쓴 것이다.</summary>
+    private static Func<StatType, TValue> PerStat<TFile, TValue>(string field, Dictionary<string, TFile> values, Func<StatType, TFile, TValue> convert)
+    {
+        var names = StatTypes.All.ToDictionary(stat => JsonNamingPolicy.CamelCase.ConvertName(stat.ToString()));
+        foreach (var name in names.Keys.Where(name => !values.ContainsKey(name))) throw new ArgumentException(field + " has no " + name);
+        foreach (var name in values.Keys.Where(name => !names.ContainsKey(name))) throw new ArgumentException(field + " has an unknown stat: " + name);
+
+        return stat => convert(stat, values[JsonNamingPolicy.CamelCase.ConvertName(stat.ToString())]);
+    }
+
+    private static StatModifier ToModifier(ModifierFile modifier)
+    {
+        return modifier == null ? null : new StatModifier(Named<StatType>("modifier stat", modifier.Stat),
+            Named<ModifierKind>("modifier kind", modifier.Kind), modifier.Value,
+            new StatSource(Named<StatSourceKind>("modifier source", modifier.Source), modifier.SourceId));
     }
 
     private static SkillDef ToSkill(SkillFile skill)
@@ -102,6 +129,25 @@ internal static class BattleFiles
         return unit;
     }
 
+    /// <summary>JSON 에 적힌 글자를 그대로 0.1 단위로 옮긴다. 둘째 자리부터는 0 만 받는다.</summary>
+    private sealed class StatNumberConverter : JsonConverter<StatNumber>
+    {
+        public override StatNumber Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.Number) throw new JsonException();
+
+            var text = Encoding.UTF8.GetString(reader.ValueSpan);
+            var digits = Regex.Match(text, @"^(-?[0-9]+)(?:\.([0-9])0*)?$");
+            if (!digits.Success) throw new JsonException("a stat value can have one decimal place: " + text);
+
+            var tenths = BigInteger.Parse(digits.Groups[1].Value + (digits.Groups[2].Success ? digits.Groups[2].Value : "0"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            if (BigInteger.Abs(tenths) > int.MaxValue * 10L) throw new JsonException("the stat value is too large: " + text);
+            return StatNumber.FromTenths((long)tenths);
+        }
+
+        public override void Write(Utf8JsonWriter writer, StatNumber value, JsonSerializerOptions options) => throw new NotSupportedException();
+    }
+
     private sealed class ConfigFile
     {
         public required int MaxEnemies { get; set; }
@@ -109,6 +155,14 @@ internal static class BattleFiles
         public required int[] SpeedOptions { get; set; }
         public required int TemporaryDamageSpreadPercent { get; set; }
         public required PolicyFile AutoBattlePolicy { get; set; }
+        public required Dictionary<string, RangeFile> StatLimits { get; set; }
+    }
+
+    private sealed class RangeFile
+    {
+        public required StatNumber Min { get; set; }
+        /// <summary>상한이 없으면 null 이다.</summary>
+        public required StatNumber? Max { get; set; }
     }
 
     private sealed class PolicyFile
@@ -129,8 +183,9 @@ internal static class BattleFiles
     private class UnitFile
     {
         public required string SourceId { get; set; }
-        public required StatsFile Stats { get; set; }
-        public EnergyFile Energy { get; set; }
+        public required Dictionary<string, StatNumber> Stats { get; set; }
+        public List<ModifierFile> Modifiers { get; set; } = new List<ModifierFile>();
+        public int? InitialEnergy { get; set; }
         public List<SkillFile> Skills { get; set; } = new List<SkillFile>();
     }
 
@@ -140,12 +195,13 @@ internal static class BattleFiles
         public required int SlotIndex { get; set; }
     }
 
-    private sealed class EnergyFile
+    private sealed class ModifierFile
     {
-        public required int MaxEnergy { get; set; }
-        public required int InitialEnergy { get; set; }
-        public required int GainPerTurn { get; set; }
-        public required int GainPerBasicAttack { get; set; }
+        public required string Stat { get; set; }
+        public required string Kind { get; set; }
+        public required StatNumber Value { get; set; }
+        public required string Source { get; set; }
+        public required int SourceId { get; set; }
     }
 
     private sealed class SkillFile
@@ -155,12 +211,5 @@ internal static class BattleFiles
         public required string TargetType { get; set; }
         public required string Effect { get; set; }
         public required int CoefPercent { get; set; }
-    }
-
-    private sealed class StatsFile
-    {
-        public required int Hp { get; set; }
-        public required int Atk { get; set; }
-        public required int Spd { get; set; }
     }
 }

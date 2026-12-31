@@ -41,12 +41,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void SpdChange_AppliesFromNextRound()
         {
             var kit = new BattleTestKit(Setup(Player(spd: 10), Enemy(0, spd: 8), Enemy(1, spd: 8)));
-            kit.Battle.Subscribe(TriggerType.RoundStart, (t, u, s) => kit.Unit(2).Stats.Spd = 99);
+            kit.On(TriggerType.TurnStart, 1, () =>
+            {
+                if (kit.Battle.State.Round == 1) kit.Battle.AddModifier(kit.Unit(2), Flat(StatType.Spd, 91));
+            });
 
             kit.Step();
             CollectionAssert.AreEqual(new[] { 0, 1, 2 }, kit.Battle.State.TurnQueue);
 
             kit.Step(3);
+            Assert.AreEqual(99, kit.Unit(2).Stats[StatType.Spd].Whole);
             CollectionAssert.AreEqual(new[] { 2, 0, 1 }, kit.Battle.State.TurnQueue);
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 2 }, TurnActors(kit));
         }

@@ -29,7 +29,7 @@ namespace DungeonGO2.Battle
         /// <summary>쓸 스킬을 고른다. null 이면 일반 공격이다.</summary>
         public SkillInstance Choose(BattleUnit unit, int livingEnemies)
         {
-            var canHeal = (long)unit.CurrentHp * 100 <= (long)unit.Stats.Hp * HealThresholdPercent;
+            var canHeal = (long)unit.CurrentHp * 100 <= (long)unit.MaxHp * HealThresholdPercent;
             IEnumerable<SkillInstance> candidates = unit.Skills
                 .Where(skill => unit.CanUse(skill) && (canHeal || skill.Def.Effect != EffectType.Heal))
                 .ToList();

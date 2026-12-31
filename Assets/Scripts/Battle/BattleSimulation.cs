@@ -24,6 +24,7 @@ namespace DungeonGO2.Battle
         private bool _inStep;
         private bool _broken;
         private int _damageDepth;
+        private int _nextModifierId;
 
         public BattleSimulation(BattleSetup setup, IBattleRules rules)
         {
@@ -43,11 +44,11 @@ namespace DungeonGO2.Battle
                 AutoBattle = setup.AutoBattle
             };
 
-            State.UnitList.Add(new BattleUnit(0, Side.Ally, UnitType.Player, setup.Player, 0));
+            State.UnitList.Add(new BattleUnit(0, Side.Ally, UnitType.Player, setup.Player, setup.Config.StatLimits, 0));
             var skillCount = State.UnitList[0].Skills.Count;
             foreach (var enemy in setup.Enemies.OrderBy(unit => unit.SlotIndex))
             {
-                var unit = new BattleUnit(State.UnitList.Count, Side.Enemy, enemy.UnitType, enemy, skillCount);
+                var unit = new BattleUnit(State.UnitList.Count, Side.Enemy, enemy.UnitType, enemy, setup.Config.StatLimits, skillCount);
                 skillCount += unit.Skills.Count;
                 State.UnitList.Add(unit);
             }
@@ -202,7 +203,7 @@ namespace DungeonGO2.Battle
         /// <summary>살아 있는 상대를 슬롯 순으로 모은 living 과, 그중 필터를 거친 candidates.</summary>
         internal void Candidates(BattleUnit actor, out IReadOnlyList<BattleUnit> living, out IReadOnlyList<BattleUnit> candidates)
         {
-            var opponents = State.UnitList.Where(unit => unit.Side != actor.Side && unit.IsAlive).ToList().AsReadOnly();
+            var opponents = State.UnitList.Where(unit => unit.Side != actor.Side && unit.IsAlive).ToReadOnlyView();
             living = opponents;
             candidates = opponents;
             if (opponents.Count == 0) return;
@@ -246,7 +247,7 @@ namespace DungeonGO2.Battle
             Record(EventType.TargetsResolved, targets.Owner.UnitId, null, sourceRef, payload);
         }
 
-        /// <summary>HP 를 바꾸는 단 하나의 창구. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
+        /// <summary>피해로 HP 를 깎는 단 하나의 창구. 최대 HP 가 줄어 잘리는 것은 보정이 맡고 StatChanged 에 남는다. 트리거와 규칙 안에서만 부른다. 죽은 대상과 끝난 전투에는 아무 일도 하지 않는다.</summary>
         public void ApplyDamage(BattleUnit target, int amount, BattleUnit actor, SourceRef? sourceRef = null)
         {
             if (!_inStep) throw new InvalidOperationException("ApplyDamage is allowed only from a trigger or a rule");
@@ -289,12 +290,77 @@ namespace DungeonGO2.Battle
             ThrowIfForeign(target, actor);
             if (IsOver || !target.IsAlive || target.Energy == null) return;
 
+            SetEnergy(target, (long)target.Energy.Value + amount, actor, sourceRef);
+        }
+
+        /// <summary>0 과 지금의 상한 사이로 자른 값으로 바꾼다. 그대로면 이벤트가 없다.</summary>
+        private void SetEnergy(BattleUnit target, long energy, BattleUnit actor, SourceRef? sourceRef)
+        {
             var before = target.Energy.Value;
-            var after = (int)Math.Max(0L, Math.Min(target.EnergyConfig.MaxEnergy, (long)before + amount));
+            var after = (int)Math.Max(0L, Math.Min(target.MaxEnergy, energy));
             if (after == before) return;
 
             target.Energy = after;
             Record(EventType.EnergyChanged, actor?.UnitId, target.UnitId, sourceRef, new EnergyChangedPayload(after - before, after));
+        }
+
+        /// <summary>
+        /// 전투 중 스탯 보정을 붙이고 뗄 때 쓸 번호를 준다. 출처가 Buff 인 보정만 받는다. 트리거와 규칙 안에서만 부른다.
+        /// 죽은 유닛과 끝난 전투에는 아무 일도 하지 않고 null 이다.
+        /// </summary>
+        public int? AddModifier(BattleUnit target, StatModifier modifier, BattleUnit actor = null, SourceRef? sourceRef = null)
+        {
+            ThrowIfCannotModify(nameof(AddModifier), target, actor);
+            if (modifier == null) throw new ArgumentNullException(nameof(modifier));
+            if (modifier.Source.Kind != StatSourceKind.Buff) throw new ArgumentException("modifier source must be Buff in a battle");
+            if (IsOver || !target.IsAlive) return null;
+
+            var id = _nextModifierId++;
+            target.Buffs.Add(new KeyValuePair<int, StatModifier>(id, modifier));
+            Recalculate(target, modifier.Stat, actor, sourceRef);
+            return id;
+        }
+
+        /// <summary>
+        /// AddModifier 로 붙인 보정을 뗀다. 트리거와 규칙 안에서만 부른다.
+        /// 그 유닛에 없는 번호, 죽은 유닛, 끝난 전투에는 아무 일도 하지 않고 false 다.
+        /// </summary>
+        public bool RemoveModifier(BattleUnit target, int modifierId, BattleUnit actor = null, SourceRef? sourceRef = null)
+        {
+            ThrowIfCannotModify(nameof(RemoveModifier), target, actor);
+            if (IsOver || !target.IsAlive) return false;
+
+            var index = target.Buffs.FindIndex(buff => buff.Key == modifierId);
+            if (index < 0) return false;
+
+            var stat = target.Buffs[index].Value.Stat;
+            target.Buffs.RemoveAt(index);
+            Recalculate(target, stat, actor, sourceRef);
+            return true;
+        }
+
+        private void ThrowIfCannotModify(string name, BattleUnit target, BattleUnit actor)
+        {
+            if (!_inStep) throw new InvalidOperationException(name + " is allowed only from a trigger or a rule");
+            ThrowIfBroken();
+            ThrowIfSelecting();
+            ThrowIfForeign(target, actor);
+        }
+
+        /// <summary>
+        /// 스탯을 다시 계산하고, 줄어든 최대치에 맞춰 HP 와 에너지를 자른다. 최대 HP 는 1 이상이라 이 일로 죽지 않는다.
+        /// </summary>
+        private void Recalculate(BattleUnit target, StatType stat, BattleUnit actor, SourceRef? sourceRef)
+        {
+            var before = target.Stats[stat];
+            target.CurrentStats = target.StartStats.With(target.Buffs.Select(buff => buff.Value));
+            var after = target.Stats[stat];
+            if (after.Tenths == before.Tenths) return;
+
+            target.CurrentHp = Math.Min(target.CurrentHp, target.MaxHp);
+            Record(EventType.StatChanged, actor?.UnitId, target.UnitId, sourceRef,
+                new StatChangedPayload(stat, before, after, stat == StatType.Hp ? target.CurrentHp : (int?)null));
+            if (target.Energy.HasValue) SetEnergy(target, target.Energy.Value, actor, sourceRef);
         }
 
         private void ThrowIfSelecting()
@@ -350,10 +416,9 @@ namespace DungeonGO2.Battle
             // UnitList 는 플레이어, 적 슬롯 순이고 정렬은 같은 값의 순서를 지킨다.
             State.TurnQueue = State.UnitList
                 .Where(unit => unit.IsAlive)
-                .OrderByDescending(unit => unit.Stats.Spd)
+                .OrderByDescending(unit => unit.Stats[StatType.Spd].Whole)
                 .Select(unit => unit.UnitId)
-                .ToList()
-                .AsReadOnly();
+                .ToReadOnlyView();
             State.TurnIndex = 0;
             _nextIndex = 0;
 
@@ -379,7 +444,7 @@ namespace DungeonGO2.Battle
             if (IsOver || !unit.IsAlive) return;
 
             State.Phase = Phase.EnergyGain;
-            if (unit.EnergyConfig != null) ChangeEnergy(unit, unit.EnergyConfig.GainPerTurn, unit);
+            ChangeEnergy(unit, unit.Stats[StatType.EnergyGainPerTurn].Whole, unit);
 
             var canAct = _rules.CanAct(this, unit);
             if (IsOver || !unit.IsAlive) return;
@@ -436,7 +501,7 @@ namespace DungeonGO2.Battle
                 _rules.ResolveAction(this, unit, skill, targets);
             }
 
-            if (skill == null && unit.EnergyConfig != null) ChangeEnergy(unit, unit.EnergyConfig.GainPerBasicAttack, unit);
+            if (skill == null) ChangeEnergy(unit, unit.Stats[StatType.EnergyGainPerBasic].Whole, unit);
 
             Fire(TriggerType.AfterAction, unit);
             _inAction = false;
@@ -456,7 +521,7 @@ namespace DungeonGO2.Battle
                 return submitted;
             }
 
-            if (unit.EnergyConfig == null)
+            if (unit.Energy == null)
             {
                 chosenBy = null;
                 return null;

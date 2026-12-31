@@ -1,29 +1,24 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace DungeonGO2.Battle
 {
-    public sealed class StatBlock
-    {
-        public int Hp { get; set; }
-        public int Atk { get; set; }
-        public int Spd { get; set; }
-    }
-
     public sealed class BattleUnit
     {
-        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup, int firstSkillInstanceId)
+        internal BattleUnit(int unitId, Side side, UnitType unitType, UnitSetup setup, StatLimits limits, int firstSkillInstanceId)
         {
             UnitId = unitId;
             Side = side;
             UnitType = unitType;
             SourceId = setup.SourceId;
             SlotIndex = setup.SlotIndex;
-            Stats = new StatBlock { Hp = setup.Stats.Hp, Atk = setup.Stats.Atk, Spd = setup.Stats.Spd };
-            CurrentHp = Stats.Hp;
-            EnergyConfig = setup.EnergyConfig;
-            Energy = EnergyConfig?.InitialEnergy;
-            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillInstanceId + i, unitId, def)).ToList().AsReadOnly();
+            StartStats = new StatSheet(setup.BaseStats, setup.Modifiers, limits);
+            CurrentStats = StartStats;
+            CurrentHp = MaxHp;
+            InitialEnergy = setup.InitialEnergy.HasValue ? Math.Min(setup.InitialEnergy.Value, MaxEnergy) : (int?)null;
+            Energy = InitialEnergy;
+            Skills = setup.Skills.Select((def, i) => new SkillInstance(firstSkillInstanceId + i, unitId, def)).ToReadOnlyView();
             IsAlive = true;
         }
 
@@ -32,11 +27,22 @@ namespace DungeonGO2.Battle
         public UnitType UnitType { get; }
         public string SourceId { get; }
         public int SlotIndex { get; }
-        public StatBlock Stats { get; }
+        /// <summary>전투 중 붙은 보정과 뗄 때 쓰는 번호. 붙은 순서다.</summary>
+        internal readonly List<KeyValuePair<int, StatModifier>> Buffs = new List<KeyValuePair<int, StatModifier>>();
+
+        /// <summary>전투를 시작할 때 확정한 스탯과 내역.</summary>
+        public StatSheet StartStats { get; }
+        /// <summary>전투 중 보정까지 든 지금의 스탯과 내역.</summary>
+        public StatSheet CurrentStats { get; internal set; }
+        /// <summary>지금의 최종 스탯.</summary>
+        public StatBlock Stats => CurrentStats.Final;
+        public int MaxHp => Stats[StatType.Hp].Whole;
+        public int MaxEnergy => Stats[StatType.EnergyMax].Whole;
         public int CurrentHp { get; internal set; }
         public int Shield { get; internal set; }
+        /// <summary>전투를 시작할 때의 에너지. 에너지가 없는 유닛은 null 이다.</summary>
+        public int? InitialEnergy { get; }
         public int? Energy { get; internal set; }
-        public EnergyConfig EnergyConfig { get; }
         public IReadOnlyList<SkillInstance> Skills { get; }
         public bool IsAlive { get; internal set; }
 

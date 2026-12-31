@@ -14,7 +14,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         private static BattleTestKit Kit(TargetType? type, int[] hps, int cost = 1, int spread = 0, int seed = 1)
         {
             var skills = type == null ? new SkillDef[0] : new[] { Skill(cost, type.Value) };
-            var player = Player(atk: 100, energy: new EnergyConfig(3, cost, 0, 0), skills: skills);
+            var player = Player(atk: 100, energy: new EnergySetup(3, cost, 0, 0), skills: skills);
             var setup = Setup(player, hps.Select((hp, slot) => Enemy(slot, hp: hp)).ToArray());
             setup.Seed = seed;
             return new BattleTestKit(setup, spread);
@@ -23,7 +23,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>보스(유닛 1)가 가장 먼저 행동하고 일반 적이 하나 더 있다.</summary>
         private static BattleSetup BossFirst(params SkillDef[] skills)
         {
-            var boss = Enemy(0, spd: 20, unitType: UnitType.Boss, energy: new EnergyConfig(3, 3, 0, 0), skills: skills);
+            var boss = Enemy(0, spd: 20, unitType: UnitType.Boss, energy: new EnergySetup(3, 3, 0, 0), skills: skills);
             return Setup(Player(), boss, Enemy(1));
         }
 
@@ -127,7 +127,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Self_OfPlayerIsThePlayer()
         {
-            var setup = Setup(Player(energy: new EnergyConfig(3, 1, 0, 0), skills: Skill(1, TargetType.Self)), Enemy(0));
+            var setup = Setup(Player(energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1, TargetType.Self)), Enemy(0));
             setup.AutoBattle = false;
             var kit = new BattleTestKit(setup);
             kit.Step();
