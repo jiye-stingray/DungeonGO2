@@ -358,6 +358,32 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(RollAfter(1, 3), next);
         }
 
+        /// <summary>때릴 대상이 없으면 남은 히트를 세지 않는다.</summary>
+        [MaxTime(5000)]
+        [TestCase(TargetType.SingleEnemy)]
+        [TestCase(TargetType.AllEnemies)]
+        [TestCase(TargetType.RandomEnemy)]
+        [TestCase(TargetType.LowestHpEnemy)]
+        public void Hits_StopWhenNoTargetIsLeft(TargetType type)
+        {
+            var kit = Use(Active(1, type, "s", new DamageEffect(10000, int.MaxValue)), Enemy(0));
+
+            Assert.AreEqual(1, kit.EventTypes().Count(e => e == EventType.Damaged));
+            Assert.AreEqual(Result.Win, kit.Battle.State.Result);
+        }
+
+        /// <summary>첫 히트의 대상이 앞 효과로 죽었어도, 다시 고르는 타입은 다음 히트에서 다른 적을 때린다.</summary>
+        [TestCase(TargetType.LowestHpEnemy, 1)]
+        [TestCase(TargetType.RandomEnemy, 1)]
+        [TestCase(TargetType.SingleEnemy, 0)]
+        public void Hits_GoOnWhenOnlyTheFirstTargetIsDead(TargetType type, int landed)
+        {
+            var skill = Active(1, type, "s", new ApplyStatusEffect("status_burn"), new DamageEffect(10, 2));
+            var kit = UseFirstSkill(Setup(Hero(skill), Enemy(0), Enemy(1)), k => k.Rules.OnApplyStatus = (owner, target, _, effect) => k.Kill(target.UnitId));
+
+            Assert.AreEqual(landed, kit.Battle.State.Units.Count(unit => unit.IsAlive && unit.CurrentHp < unit.MaxHp));
+        }
+
         [Test]
         public void StatusRule_MayChangeTheBattle()
         {

@@ -61,7 +61,10 @@ namespace DungeonGO2.Battle
             for (var hit = 0; hit < hits; hit++)
             {
                 if (!CanGoOn(owner)) break;
-                foreach (var target in targets.NextHit())
+                var living = targets.NextHit();
+                // 첫 히트는 앞 효과가 고른 대상이라 비어 있어도 다음 히트가 다시 고를 수 있다. 그 뒤로 비면 고를 적이 없다.
+                if (living.Count == 0 && hit > 0) break;
+                foreach (var target in living)
                 {
                     if (!CanGoOn(owner)) break;
                     var result = _battle.DealDamage(request(target));
