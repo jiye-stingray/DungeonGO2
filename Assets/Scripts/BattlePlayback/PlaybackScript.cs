@@ -124,13 +124,20 @@ namespace DungeonGO2.Battle.Playback
                         }
 
                         break;
+                    case EventType.Healed:
+                        Single(PlaybackCue.Heal(e.Seq, e.TargetId.Value, (HealedPayload)e.Payload));
+                        break;
+                    case EventType.ShieldChanged:
+                        Single(PlaybackCue.ShieldGain(e.Seq, e.TargetId.Value, (ShieldChangedPayload)e.Payload));
+                        break;
                     case EventType.BattleEnded:
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
                         break;
                     case EventType.ActionChosen:
                     case EventType.EnergyChanged:
                     case EventType.FocusChanged:
-                        // 화면이 보여 줄 동작이 없다. 에너지와 포커스는 HUD 가 맡는다.
+                    case EventType.PassiveTriggered:
+                        // 화면이 보여 줄 동작이 없다. 에너지와 포커스는 HUD 가, 패시브는 그 효과의 이벤트가 보인다.
                         break;
                     default:
                         Skipped.Add(new SkippedEvent(e.Seq, e.Type.ToString()));

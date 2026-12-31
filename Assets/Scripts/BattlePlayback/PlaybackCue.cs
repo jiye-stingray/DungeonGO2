@@ -21,6 +21,10 @@ namespace DungeonGO2.Battle.Playback
         Death,
         /// <summary>최대 HP 가 바뀌어 HP 가 잘렸다. 보이는 동작은 없다.</summary>
         HpSet,
+        /// <summary>HP 를 회복해 초록 숫자가 뜬다.</summary>
+        Heal,
+        /// <summary>쉴드를 얻어 쉴드가 모이는 이펙트와 청록 숫자가 뜬다.</summary>
+        ShieldGain,
         /// <summary>전투가 끝났다.</summary>
         BattleEnd
     }
@@ -41,7 +45,7 @@ namespace DungeonGO2.Battle.Playback
         public CueKind Kind { get; private set; }
         /// <summary>이 동작을 만든 이벤트의 번호. ShieldBreak 는 ShieldBroken, Hit 는 Damaged 의 번호다.</summary>
         public int Seq { get; private set; }
-        /// <summary>움직이는 유닛. Lunge 는 공격자, Hit·Miss·ShieldBreak·Death·HpSet 은 맞은 유닛, TurnStart 는 턴의 주인이다.</summary>
+        /// <summary>움직이는 유닛. Lunge 는 공격자, TurnStart 는 턴의 주인, 나머지는 값이 바뀌는 유닛이다.</summary>
         public int? UnitId { get; private set; }
         /// <summary>Lunge 가 향하는 상대.</summary>
         public IReadOnlyList<int> TargetIds { get; private set; }
@@ -52,9 +56,11 @@ namespace DungeonGO2.Battle.Playback
         /// <summary>HP 로 간 피해.</summary>
         public int HpDamage { get; private set; }
         public bool IsCrit { get; private set; }
-        /// <summary>Hit 와 HpSet 뒤의 HP.</summary>
+        /// <summary>Heal 과 ShieldGain 으로 실제로 바뀐 양. 넘친 양은 들지 않는다.</summary>
+        public int Amount { get; private set; }
+        /// <summary>Hit, HpSet, Heal 뒤의 HP.</summary>
         public int HpAfter { get; private set; }
-        /// <summary>Hit 뒤의 쉴드.</summary>
+        /// <summary>Hit 와 ShieldGain 뒤의 쉴드.</summary>
         public int ShieldAfter { get; private set; }
         public Result Result { get; private set; }
 
@@ -83,6 +89,12 @@ namespace DungeonGO2.Battle.Playback
         internal static PlaybackCue Death(int seq, int unitId) => new PlaybackCue(CueKind.Death, seq, unitId);
 
         internal static PlaybackCue HpSet(int seq, int unitId, int hp) => new PlaybackCue(CueKind.HpSet, seq, unitId) { HpAfter = hp };
+
+        internal static PlaybackCue Heal(int seq, int unitId, HealedPayload healed) =>
+            new PlaybackCue(CueKind.Heal, seq, unitId) { Amount = healed.Applied, HpAfter = healed.Hp };
+
+        internal static PlaybackCue ShieldGain(int seq, int unitId, ShieldChangedPayload shield) =>
+            new PlaybackCue(CueKind.ShieldGain, seq, unitId) { Amount = shield.Applied, ShieldAfter = shield.Shield };
 
         internal static PlaybackCue BattleEnd(int seq, Result result) => new PlaybackCue(CueKind.BattleEnd, seq, null) { Result = result };
     }

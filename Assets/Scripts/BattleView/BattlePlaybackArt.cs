@@ -27,6 +27,7 @@ namespace DungeonGO2.Battle.View
         public Sprite[] smallWhite = new Sprite[10];
         public Sprite[] smallRed = new Sprite[10];
         public Sprite[] smallTeal = new Sprite[10];
+        public Sprite[] smallGreen = new Sprite[10];
         public Sprite[] bigYellow = new Sprite[10];
         public Sprite miss;
 

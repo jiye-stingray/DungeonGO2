@@ -17,6 +17,8 @@ namespace DungeonGO2.Battle.View
         public int missMs = 400;
         public int shieldBreakMs = 400;
         public int deathMs = 600;
+        public int healMs = 400;
+        public int shieldGainMs = 400;
         public int battleEndMs = 800;
 
         [Header("애니메이션")]
@@ -49,6 +51,8 @@ namespace DungeonGO2.Battle.View
                 ShieldBreakMs = shieldBreakMs,
                 DeathMs = deathMs,
                 HpSetMs = 0,
+                HealMs = healMs,
+                ShieldGainMs = shieldGainMs,
                 BattleEndMs = battleEndMs
             };
         }

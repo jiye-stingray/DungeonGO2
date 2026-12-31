@@ -15,6 +15,8 @@ namespace DungeonGO2.Battle.Playback
         public int ShieldBreakMs { get; set; }
         public int DeathMs { get; set; }
         public int HpSetMs { get; set; }
+        public int HealMs { get; set; }
+        public int ShieldGainMs { get; set; }
         public int BattleEndMs { get; set; }
 
         public int Of(CueKind kind)
@@ -29,6 +31,8 @@ namespace DungeonGO2.Battle.Playback
                 case CueKind.ShieldBreak: return ShieldBreakMs;
                 case CueKind.Death: return DeathMs;
                 case CueKind.HpSet: return HpSetMs;
+                case CueKind.Heal: return HealMs;
+                case CueKind.ShieldGain: return ShieldGainMs;
                 case CueKind.BattleEnd: return BattleEndMs;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
             }

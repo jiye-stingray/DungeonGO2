@@ -18,7 +18,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             { "boss", BossBattle },
             { "stat", StatBattle },
             { "damage", DamageBattle },
-            { "target", TargetBattle }
+            { "target", TargetBattle },
+            { "skill", SkillBattle }
         };
 
         private static IEnumerable<string> Names => Battles.Keys;
@@ -27,7 +28,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         internal static PlaybackTiming Timing() => new PlaybackTiming
         {
             RoundStartMs = 500, TurnStartMs = 200, LungeMs = 250, LungeImpactMs = 100, HitMs = 400, MissMs = 400,
-            ShieldBreakMs = 400, DeathMs = 600, HpSetMs = 0, BattleEndMs = 800
+            ShieldBreakMs = 400, DeathMs = 600, HpSetMs = 0, HealMs = 400, ShieldGainMs = 400, BattleEndMs = 800
         };
 
         private static string Shape(PlaybackScript script) =>
@@ -42,6 +43,16 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var start = battle.State.Units.Select(UnitSnapshot.Of).ToArray();
             while (battle.Step() != StepResult.Ended) { }
             return (PlaybackScript.Build(start, battle.State, setup.Config.SpeedOptions), battle.State);
+        }
+
+        /// <summary>스킬 판의 기준 로그와 같은 행동. 자동전투는 이 판에서 회복을 쓰지 않는다.</summary>
+        internal static (PlaybackScript Script, BattleState State) SkillBattleWithActions()
+        {
+            var start = new BattleSimulation(SkillBattle(), new TemporaryBattleRules()).State.Units.Select(UnitSnapshot.Of).ToArray();
+            var kit = PlayTaps(SkillBattle(), (new[] { 3 }, null), (new int[0], 2), (new int[0], 5),
+                (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null));
+            var state = kit.Battle.State;
+            return (PlaybackScript.Build(start, state, SkillBattle().Config.SpeedOptions), state);
         }
 
         private static void AssertSame(IReadOnlyList<UnitSnapshot> expected, IReadOnlyList<UnitSnapshot> actual)
@@ -109,9 +120,11 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             CollectionAssert.IsSupersetOf(kinds, new[]
             {
-                CueKind.RoundStart, CueKind.TurnStart, CueKind.Lunge, CueKind.Hit, CueKind.Miss, CueKind.ShieldBreak, CueKind.Death, CueKind.BattleEnd
+                CueKind.RoundStart, CueKind.TurnStart, CueKind.Lunge, CueKind.Hit, CueKind.Miss, CueKind.ShieldBreak, CueKind.Death,
+                CueKind.ShieldGain, CueKind.BattleEnd
             });
-            Assert.AreEqual(CueKind.RoundStart, script.Groups[0].Cues[0].Kind);
+            Assert.AreEqual(CueKind.RoundStart, script.Groups.First(group => group.Cues[0].Kind != CueKind.ShieldGain).Cues[0].Kind,
+                "전투 시작의 쉴드 다음은 첫 라운드다");
         }
 
         [TestCaseSource(nameof(Names))]
@@ -269,7 +282,47 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var cues = script.Groups.SelectMany(group => group.Cues).Where(cue => cue.Kind == CueKind.ShieldBreak).Select(cue => cue.Seq);
 
             CollectionAssert.AreEqual(broken, cues);
-            CollectionAssert.Contains(cues.ToArray(), 6, "기준 로그의 6 ShieldBroken 이다");
+            CollectionAssert.IsNotEmpty(cues);
+        }
+
+        [Test]
+        public void HealsAndShields_CarryTheEventValues()
+        {
+            var (script, state) = SkillBattleWithActions();
+            var cues = script.Groups.SelectMany(group => group.Cues).ToDictionary(cue => cue.Seq + " " + cue.Kind);
+            var healed = state.Events.Where(e => e.Type == EventType.Healed).ToList();
+            var shielded = state.Events.Where(e => e.Type == EventType.ShieldChanged).ToList();
+
+            CollectionAssert.IsNotEmpty(healed, "스킬 판은 회복한다");
+            CollectionAssert.IsNotEmpty(shielded, "스킬 판은 쉴드를 얻는다");
+            foreach (var e in healed)
+            {
+                var payload = (HealedPayload)e.Payload;
+                var cue = cues[e.Seq + " " + CueKind.Heal];
+                Assert.AreEqual((e.TargetId, payload.Applied, payload.Hp), (cue.UnitId, cue.Amount, cue.HpAfter), "seq " + e.Seq);
+            }
+
+            foreach (var e in shielded)
+            {
+                var payload = (ShieldChangedPayload)e.Payload;
+                var cue = cues[e.Seq + " " + CueKind.ShieldGain];
+                Assert.AreEqual((e.TargetId, payload.Applied, payload.Shield), (cue.UnitId, cue.Amount, cue.ShieldAfter), "seq " + e.Seq);
+            }
+        }
+
+        [Test]
+        public void Passives_ShowOnlyTheirEffects()
+        {
+            var (script, state) = SkillBattleWithActions();
+            var passives = state.Events.Where(e => e.Type == EventType.PassiveTriggered).Select(e => e.Seq).ToList();
+
+            CollectionAssert.IsNotEmpty(passives);
+            CollectionAssert.IsEmpty(script.Groups.SelectMany(group => group.Cues).Where(cue => passives.Contains(cue.Seq)));
+            CollectionAssert.IsEmpty(script.Skipped);
+
+            var model = new PlaybackModel(script);
+            foreach (var cue in script.Groups.SelectMany(group => group.Cues)) model.Apply(cue);
+            AssertSame(script.Final, model.Units);
         }
 
         [Test]

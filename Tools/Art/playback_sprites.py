@@ -17,6 +17,7 @@ COLORS = {
     "white": (0xfd, 0xf7, 0xed),
     "red": (0xda, 0x4e, 0x38),
     "teal": (0x72, 0xd6, 0xce),
+    "green": (0x97, 0xda, 0x3f),
     "yellow": (0xfa, 0xcb, 0x3e),
     "stone": (0xd3, 0xbf, 0xa9),
 }
@@ -125,7 +126,7 @@ def main():
     os.makedirs(numbers, exist_ok=True)
     os.makedirs(effects, exist_ok=True)
 
-    for color in ("white", "red", "teal"):
+    for color in ("white", "red", "teal", "green"):
         for digit, rows in SMALL.items():
             outlined(rows, COLORS[color]).save(os.path.join(numbers, f"num_small_{color}_{digit}.png"))
     for digit, rows in BIG.items():

@@ -117,6 +117,14 @@ namespace DungeonGO2.Battle.View
                 case CueKind.ShieldBreak:
                     spawned.Add(FloatingSprites.Effect(_stage, "Shield Break", art.shieldBreakEffect, middle, effects));
                     break;
+                case CueKind.Heal:
+                    if (cue.Amount > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Amount, art.smallGreen, head, numbers));
+                    break;
+                case CueKind.ShieldGain:
+                    // 깨질 때 흩어지는 조각이 거꾸로 모인다.
+                    spawned.Add(FloatingSprites.Effect(_stage, "Shield Gain", art.shieldBreakEffect.Reverse().ToArray(), middle, effects));
+                    if (cue.Amount > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Amount, art.smallTeal, head, numbers));
+                    break;
             }
 
             return spawned;
@@ -166,8 +174,9 @@ namespace DungeonGO2.Battle.View
             }
         }
 
-        /// <summary>유닛 그림 자체가 움직이는 동작. 쉴드 깨짐은 이펙트만, HP 조정은 보이는 것이 없다.</summary>
-        private static bool Moves(CueKind kind) => kind != CueKind.ShieldBreak && kind != CueKind.HpSet;
+        /// <summary>유닛 그림 자체가 움직이는 동작. 쉴드와 회복은 이펙트와 숫자만, HP 조정은 보이는 것이 없다.</summary>
+        private static bool Moves(CueKind kind) =>
+            kind != CueKind.ShieldBreak && kind != CueKind.HpSet && kind != CueKind.Heal && kind != CueKind.ShieldGain;
 
         /// <summary>돌진은 상대 쪽, 맞거나 피하면 자기 진영 쪽이다.</summary>
         private int Direction(UnitView view, PlaybackCue cue)

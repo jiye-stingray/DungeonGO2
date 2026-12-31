@@ -20,6 +20,8 @@ MonoBehaviour:
   missMs: 400
   shieldBreakMs: 400
   deathMs: 600
+  healMs: 400
+  shieldGainMs: 400
   battleEndMs: 800
   frameFps: 8
   effectFrameMs: 80
