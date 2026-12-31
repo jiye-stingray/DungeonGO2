@@ -11,6 +11,8 @@ namespace DungeonGO2.Battle.View
         public int roundStartMs = 500;
         public int turnStartMs = 200;
         public int lungeMs = 250;
+        [Tooltip("돌진이 상대에 닿는 때. 피격은 이때 시작한다")]
+        public int lungeImpactMs = 100;
         public int hitMs = 400;
         public int missMs = 400;
         public int shieldBreakMs = 400;
@@ -41,6 +43,7 @@ namespace DungeonGO2.Battle.View
                 RoundStartMs = roundStartMs,
                 TurnStartMs = turnStartMs,
                 LungeMs = lungeMs,
+                LungeImpactMs = lungeImpactMs,
                 HitMs = hitMs,
                 MissMs = missMs,
                 ShieldBreakMs = shieldBreakMs,

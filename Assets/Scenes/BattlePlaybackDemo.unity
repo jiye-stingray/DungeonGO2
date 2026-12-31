@@ -319,7 +319,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: DungeonGO2.Battle.View::DungeonGO2.Battle.View.BattleStageLayout
   playerPx: {x: -40, y: -8}
-  enemySlotsPx:
+  enemiesPx:
   - {x: 24, y: -8}
   - {x: 48, y: 16}
   - {x: 48, y: -32}

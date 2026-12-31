@@ -1,17 +1,32 @@
 using System.Collections.Generic;
 using System.Globalization;
+using DungeonGO2.Battle.Playback;
 using UnityEngine;
 
 namespace DungeonGO2.Battle.View
 {
+    /// <summary>떠 있는 그림이 그려질 재질과 순서.</summary>
+    public readonly struct SpriteLayer
+    {
+        public SpriteLayer(Material material, int sortingOrder)
+        {
+            Material = material;
+            SortingOrder = sortingOrder;
+        }
+
+        public Material Material { get; }
+        public int SortingOrder { get; }
+    }
+
     /// <summary>
-    /// 숫자나 이펙트처럼 잠깐 떴다 사라지는 그림. 낱장 그림 여러 개를 픽셀 간격으로 붙인다.
-    /// 위치는 원본 픽셀 단위로만 움직이고, 사라질 때는 깜빡인다.
+    /// 숫자나 이펙트처럼 잠깐 떴다 사라지는 그림. 글자는 떠오르다 깜빡이며 사라지고, 이펙트는 프레임을 넘긴 뒤 숨는다.
+    /// 위치는 원본 픽셀 단위로만 움직인다.
     /// </summary>
     public sealed class FloatingSprites
     {
         private readonly GameObject _root;
         private readonly List<SpriteRenderer> _parts = new List<SpriteRenderer>();
+        /// <summary>이펙트의 프레임. 글자면 null 이다.</summary>
         private readonly Sprite[] _frames;
         private readonly Vector2Int _anchor;
 
@@ -24,32 +39,27 @@ namespace DungeonGO2.Battle.View
         }
 
         public GameObject GameObject => _root;
-        public IReadOnlyList<SpriteRenderer> Parts => _parts;
 
-        /// <summary>
-        /// 수를 글자 그림으로 찍는다. 글자는 외곽선 1px 을 이웃과 겹쳐 붙인다. anchor 는 수 전체의 아래 가운데다.
-        /// </summary>
-        public static FloatingSprites Number(Transform parent, int value, Sprite[] digits, Vector2Int anchor, Material material, int sortingOrder)
+        /// <summary>수를 글자 그림으로 찍는다. anchor 는 수 전체의 아래 가운데다.</summary>
+        public static FloatingSprites Number(Transform parent, int value, Sprite[] digits, Vector2Int anchor, SpriteLayer layer)
         {
             var text = value.ToString(CultureInfo.InvariantCulture);
             var sprites = new Sprite[text.Length];
             for (var i = 0; i < text.Length; i++) sprites[i] = digits[text[i] - '0'];
-            return Word(parent, "Number " + text, sprites, anchor, material, sortingOrder);
+            return Word(parent, "Number " + text, sprites, anchor, layer);
         }
 
-        /// <summary>그림 여러 장을 가로로 잇는다. 그림의 피벗은 왼쪽 아래다.</summary>
-        public static FloatingSprites Word(Transform parent, string name, Sprite[] sprites, Vector2Int anchor, Material material, int sortingOrder)
+        /// <summary>그림 여러 장을 가로로 잇는다. 그림의 피벗은 왼쪽 아래이고, 외곽선 1px 을 이웃과 겹쳐 붙인다.</summary>
+        public static FloatingSprites Word(Transform parent, string name, Sprite[] sprites, Vector2Int anchor, SpriteLayer layer)
         {
             var floating = new FloatingSprites(parent, name, anchor, null);
-            var width = 0;
+            var width = 1;
             foreach (var sprite in sprites) width += PixelSnap.Width(sprite) - 1;
-            width += 1;
 
             var x = -(width / 2);
             foreach (var sprite in sprites)
             {
-                var part = floating.AddPart(sprite, material, sortingOrder);
-                part.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(x, 0));
+                floating.AddPart(sprite, layer).transform.localPosition = PixelSnap.ToWorld(new Vector2Int(x, 0));
                 x += PixelSnap.Width(sprite) - 1;
             }
 
@@ -58,29 +68,28 @@ namespace DungeonGO2.Battle.View
         }
 
         /// <summary>프레임을 차례로 넘기는 이펙트. 그림의 피벗은 가운데다.</summary>
-        public static FloatingSprites Effect(Transform parent, string name, Sprite[] frames, Vector2Int anchor, Material material, int sortingOrder)
+        public static FloatingSprites Effect(Transform parent, string name, Sprite[] frames, Vector2Int anchor, SpriteLayer layer)
         {
-            var floating = new FloatingSprites(parent, name, anchor, frames);
-            floating.AddPart(frames.Length > 0 ? frames[0] : null, material, sortingOrder);
+            var floating = new FloatingSprites(parent, name, anchor, frames ?? new Sprite[0]);
+            floating.AddPart(floating._frames.Length > 0 ? floating._frames[0] : null, layer);
             floating.Place(Vector2Int.zero);
             return floating;
         }
 
-        /// <summary>떠오르는 숫자. 앞 절반에 risePx 만큼 올라가고, 마지막 5분의 1 동안 깜빡이다 사라진다.</summary>
-        public void RenderRise(double progress, int risePx, int cueMs, int blinkMs)
+        public void Render(CueMoment moment, BattlePlaybackSettings settings)
         {
-            Place(new Vector2Int(0, Mathf.RoundToInt(risePx * Mathf.Clamp01((float)(progress / 0.5)))));
-            var visible = progress < 0.8 || (int)(progress * cueMs / Mathf.Max(1, blinkMs)) % 2 == 0;
-            SetVisible(visible && progress < 1);
-        }
+            if (_frames != null)
+            {
+                var index = (int)(moment.ElapsedMs / Mathf.Max(1, settings.effectFrameMs));
+                var inRange = index < _frames.Length;
+                if (inRange) _parts[0].sprite = _frames[index];
+                SetVisible(inRange && !moment.IsOver);
+                return;
+            }
 
-        /// <summary>프레임마다 frameMs 씩 보이고 마지막 프레임 뒤에는 숨는다.</summary>
-        public void RenderFrames(double elapsedMs, int frameMs)
-        {
-            var index = (int)(elapsedMs / Mathf.Max(1, frameMs));
-            var inRange = _frames != null && index < _frames.Length;
-            if (inRange) _parts[0].sprite = _frames[index];
-            SetVisible(inRange);
+            // 앞 절반에 떠오르고, 마지막 5분의 1 동안 깜빡이다 사라진다.
+            Place(new Vector2Int(0, Mathf.RoundToInt(settings.numberRisePx * Mathf.Clamp01((float)(moment.Progress / 0.5)))));
+            SetVisible(!moment.IsOver && (moment.Progress < 0.8 || moment.BlinkOn(settings.blinkMs)));
         }
 
         public void Destroy()
@@ -89,13 +98,13 @@ namespace DungeonGO2.Battle.View
             else Object.DestroyImmediate(_root);
         }
 
-        private SpriteRenderer AddPart(Sprite sprite, Material material, int sortingOrder)
+        private SpriteRenderer AddPart(Sprite sprite, SpriteLayer layer)
         {
             var part = new GameObject("Part").AddComponent<SpriteRenderer>();
             part.transform.SetParent(_root.transform, false);
             part.sprite = sprite;
-            part.sortingOrder = sortingOrder;
-            if (material != null) part.sharedMaterial = material;
+            part.sortingOrder = layer.SortingOrder;
+            if (layer.Material != null) part.sharedMaterial = layer.Material;
             _parts.Add(part);
             return part;
         }

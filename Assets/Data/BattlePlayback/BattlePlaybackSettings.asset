@@ -15,6 +15,7 @@ MonoBehaviour:
   roundStartMs: 500
   turnStartMs: 200
   lungeMs: 250
+  lungeImpactMs: 100
   hitMs: 400
   missMs: 400
   shieldBreakMs: 400

@@ -23,6 +23,16 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
         private static IEnumerable<string> Names => Battles.Keys;
 
+        /// <summary>시험용 시간표. 화면의 값은 설정 에셋 하나에서 온다.</summary>
+        internal static PlaybackTiming Timing() => new PlaybackTiming
+        {
+            RoundStartMs = 500, TurnStartMs = 200, LungeMs = 250, LungeImpactMs = 100, HitMs = 400, MissMs = 400,
+            ShieldBreakMs = 400, DeathMs = 600, HpSetMs = 0, BattleEndMs = 800
+        };
+
+        private static string Shape(PlaybackScript script) =>
+            string.Join("\n", script.Groups.Select(group => string.Join(" | ", group.Cues.Select(cue => cue.Kind + " " + cue.Seq + " u" + cue.UnitId))));
+
         private static PlaybackScript Record(string name) => BattleRecorder.Record(Battles[name](), new TemporaryBattleRules());
 
         private static (PlaybackScript Script, BattleState State) RecordWithState(string name)
@@ -92,7 +102,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
-        public void DamageBattle_HasEveryKindInOrder()
+        public void DamageBattle_HasEveryVisibleKind()
         {
             var script = Record("damage");
             var kinds = script.Groups.SelectMany(group => group.Cues).Select(cue => cue.Kind).Distinct();
@@ -212,22 +222,87 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var mixed = PlaybackScript.Build(script.Start, events, script.Final, script.Result, script.SpeedOptions, script.Speed);
 
             CollectionAssert.AreEqual(new[] { "9000 99", "9001 98" }, mixed.Skipped.Select(skipped => skipped.ToString()));
-            CollectionAssert.AreEqual(script.Groups.SelectMany(group => group.Cues).Select(cue => cue.Kind + " " + cue.Seq),
-                mixed.Groups.SelectMany(group => group.Cues).Select(cue => cue.Kind + " " + cue.Seq), "모르는 이벤트는 묶음을 바꾸지 않는다");
+            Assert.AreEqual(Shape(script), Shape(mixed), "모르는 이벤트는 묶음의 경계도 바꾸지 않는다");
         }
 
         [Test]
+        public void UnknownEvent_AnywhereKeepsTheGroups()
+        {
+            var (script, state) = RecordWithState("damage");
+            for (var at = 0; at <= state.Events.Count; at += 7)
+            {
+                var events = state.Events.ToList();
+                events.Insert(at, NewEvent(9000, (EventType)97, 1, 0, null));
+                var mixed = PlaybackScript.Build(script.Start, events, script.Final, script.Result, script.SpeedOptions, script.Speed);
+
+                Assert.AreEqual(Shape(script), Shape(mixed), "at " + at);
+                Assert.AreEqual(1, mixed.Skipped.Count);
+            }
+        }
+
+        /// <summary>06 의 회복처럼 재생이 모르는 이벤트가 HP 를 바꾼 판. 재생은 그 이벤트를 건너뛰어도 끝 값을 맞춘다.</summary>
+        [Test]
         public void UnknownEvent_ThatChangesHp_IsFixedByTheEnd()
         {
+            var (script, state) = RecordWithState("damage");
+            var events = state.Events.ToList();
+            events.Insert(events.Count - 1, NewEvent(9000, (EventType)99, 0, 0, "heal 7"));
+            var healedFinal = script.Final.Select(unit => unit.UnitId == 0 ? new UnitSnapshot(0, unit.Side, unit.UnitType, unit.SourceId, unit.SlotIndex, unit.MaxHp, unit.Hp + 7, unit.Shield, unit.IsAlive) : unit).ToArray();
+            var healed = PlaybackScript.Build(script.Start, events, healedFinal, script.Result, script.SpeedOptions, script.Speed);
+
+            var played = new PlaybackCursor(healed, Timing());
+            while (!played.IsFinished) played.Advance(0.25);
+            var skipped = new PlaybackCursor(healed, Timing());
+            skipped.Advance(1);
+            skipped.SkipToEnd();
+
+            Assert.AreEqual(1, healed.Skipped.Count);
+            AssertSame(healedFinal, played.Model.Units);
+            AssertSame(healedFinal, skipped.Model.Units);
+        }
+
+        [Test]
+        public void ShieldBreak_KeepsItsOwnEventNumber()
+        {
+            var (script, state) = RecordWithState("damage");
+            var broken = state.Events.Where(e => e.Type == EventType.ShieldBroken).Select(e => e.Seq);
+            var cues = script.Groups.SelectMany(group => group.Cues).Where(cue => cue.Kind == CueKind.ShieldBreak).Select(cue => cue.Seq);
+
+            CollectionAssert.AreEqual(broken, cues);
+            CollectionAssert.Contains(cues.ToArray(), 6, "기준 로그의 6 ShieldBroken 이다");
+        }
+
+        [Test]
+        public void HitsByAnotherActor_StartANewGroup()
+        {
+            var (script, state) = RecordWithState("damage");
+            var byPlayer = state.Events.First(e => e.Type == EventType.Damaged && e.ActorId == 0);
+            var byEnemy = state.Events.First(e => e.Type == EventType.Damaged && e.ActorId != 0);
+            var end = state.Events.Last();
+
+            var mixed = PlaybackScript.Build(script.Start, new[] { byPlayer, byEnemy, end }, script.Final, script.Result, script.SpeedOptions, script.Speed);
+
+            Assert.AreEqual(3, mixed.Groups.Count, "반격처럼 대상 지정 없이 이어진 다른 공격자의 피격은 따로 보인다");
+            Assert.AreEqual(byPlayer.Seq, mixed.Groups[0].Cues.Last().Seq);
+            Assert.AreEqual(byEnemy.Seq, mixed.Groups[1].Cues.Last().Seq);
+        }
+
+        [Test]
+        public void Lists_CannotBeChangedFromOutside()
+        {
             var script = Record("damage");
-            var changedFinal = script.Final.Select(unit => unit.UnitId == 0 ? unit.With(unit.Hp - 7, unit.Shield, unit.IsAlive) : unit).ToArray();
-            var healed = PlaybackScript.Build(script.Start, RecordWithState("damage").State.Events, changedFinal, script.Result, script.SpeedOptions, script.Speed);
 
-            var cursor = new PlaybackCursor(healed, new PlaybackTiming());
-            cursor.Advance(3600);
+            Assert.IsNotInstanceOf<IList<PlaybackGroup>>(script.Groups);
+            Assert.IsNotInstanceOf<IList<PlaybackCue>>(script.Groups[0].Cues);
+            Assert.IsNotInstanceOf<IList<UnitSnapshot>>(script.Final);
+            Assert.IsNotInstanceOf<IList<int>>(script.SpeedOptions);
+            Assert.IsNotInstanceOf<IList<UnitSnapshot>>(new PlaybackModel(script).Units);
+        }
 
-            Assert.IsTrue(cursor.IsFinished);
-            AssertSame(changedFinal, cursor.Model.Units);
+        private static PlaybackTiming With(PlaybackTiming timing, Action<PlaybackTiming> change)
+        {
+            change(timing);
+            return timing;
         }
 
         private static BattleEvent NewEvent(int seq, EventType type, int? actorId, int? targetId, object payload)
@@ -240,7 +315,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         public void Cursor_PlaysEveryGroupOnceInOrder(string name)
         {
             var script = Record(name);
-            var cursor = new PlaybackCursor(script, new PlaybackTiming());
+            var cursor = new PlaybackCursor(script, Timing());
             var started = new List<int>();
             var random = new Random(name.Length);
             while (!cursor.IsFinished) started.AddRange(cursor.Advance(random.NextDouble() * 0.5));
@@ -257,7 +332,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var script = Record(name);
             for (var stop = 0; stop <= 20; stop++)
             {
-                var cursor = new PlaybackCursor(script, new PlaybackTiming());
+                var cursor = new PlaybackCursor(script, Timing());
                 cursor.Advance(cursor.TotalMs / 1000.0 * stop / 20 * 0.999);
                 cursor.SkipToEnd();
 
@@ -270,7 +345,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         public void Skip_ReturnsOnlyTheGroupsNotStarted()
         {
             var script = Record("damage");
-            var cursor = new PlaybackCursor(script, new PlaybackTiming());
+            var cursor = new PlaybackCursor(script, Timing());
             var started = cursor.Advance(2).ToList();
             started.AddRange(cursor.SkipToEnd());
 
@@ -281,7 +356,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         public void Speed_IsOneOfTheOptionsAndScalesTime()
         {
             var script = Record("damage");
-            var cursor = new PlaybackCursor(script, new PlaybackTiming());
+            var cursor = new PlaybackCursor(script, Timing());
 
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, script.SpeedOptions);
             Assert.AreEqual(1, cursor.Speed);
@@ -298,7 +373,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         public void Groups_TakeTheLongestCue()
         {
             var script = Record("damage");
-            var timing = new PlaybackTiming { HitMs = 100, ShieldBreakMs = 900 };
+            var timing = With(Timing(), t => { t.HitMs = 100; t.ShieldBreakMs = 900; });
             var cursor = new PlaybackCursor(script, timing);
             var group = script.Groups.Select((g, i) => (g, i)).First(item => item.g.Cues.Any(cue => cue.Kind == CueKind.ShieldBreak)).i;
 
@@ -308,17 +383,74 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         }
 
         [Test]
-        public void Progress_GoesFromZeroToOne()
+        public void Lunge_HandsOverAtImpactAndKeepsMoving()
         {
             var script = Record("damage");
-            var timing = new PlaybackTiming();
+            var timing = With(Timing(), t => { t.LungeMs = 300; t.LungeImpactMs = 120; });
             var cursor = new PlaybackCursor(script, timing);
+            var group = script.Groups.Select((g, i) => (g, i)).First(item => item.g.Cues[0].Kind == CueKind.Lunge).i;
 
-            Assert.AreEqual(0, cursor.Progress(1, script.Groups[1].Cues[0].Kind));
-            cursor.Advance((cursor.StartMs(1) + timing.Of(script.Groups[1].Cues[0].Kind) / 2.0) / 1000);
-            Assert.AreEqual(0.5, cursor.Progress(1, script.Groups[1].Cues[0].Kind), 1e-9);
+            Assert.AreEqual(120, cursor.DurationMs(group));
+            cursor.Advance((cursor.StartMs(group + 1) + 1) / 1000.0);
+            Assert.Less(cursor.Moment(group, script.Groups[group].Cues[0]).Progress, 1, "피격이 시작해도 돌진은 돌아오는 중이다");
+
+            Assert.AreEqual(300, new PlaybackCursor(script, With(Timing(), t => { t.LungeMs = 300; t.LungeImpactMs = 900; })).DurationMs(group));
+            Assert.Throws<ArgumentException>(() => new PlaybackCursor(script, With(Timing(), t => t.LungeImpactMs = -1)));
+        }
+
+        [Test]
+        public void Moment_GoesFromZeroToOne()
+        {
+            var script = Record("damage");
+            var timing = Timing();
+            var cursor = new PlaybackCursor(script, timing);
+            var cue = script.Groups[1].Cues[0];
+            Assert.AreNotEqual(CueKind.Lunge, cue.Kind);
+
+            Assert.AreEqual(0, cursor.Moment(1, cue).Progress);
+            Assert.AreEqual(0, cursor.Moment(1, cue).ElapsedMs);
+            cursor.Advance((cursor.StartMs(1) + timing.Of(cue.Kind) / 2.0) / 1000);
+            Assert.AreEqual(0.5, cursor.Moment(1, cue).Progress, 1e-9);
+            Assert.AreEqual(timing.Of(cue.Kind) / 2.0, cursor.Moment(1, cue).ElapsedMs, 1e-9);
             cursor.SkipToEnd();
-            Assert.AreEqual(1, cursor.Progress(1, script.Groups[1].Cues[0].Kind));
+            Assert.IsTrue(cursor.Moment(1, cue).IsOver);
+        }
+
+        [Test]
+        public void Moment_OfAZeroLengthCue_IsZeroBeforeItsStart()
+        {
+            var script = Record("damage");
+            var cursor = new PlaybackCursor(script, With(Timing(), t => t.TurnStartMs = 0));
+            var group = script.Groups.Select((g, i) => (g, i)).First(item => item.g.Cues[0].Kind == CueKind.TurnStart && item.i > 3).i;
+
+            Assert.AreEqual(0, cursor.Moment(group, script.Groups[group].Cues[0]).Progress, "시작 전");
+            cursor.Advance(cursor.StartMs(group) / 1000.0 + 0.001);
+            Assert.AreEqual(1, cursor.Moment(group, script.Groups[group].Cues[0]).Progress);
+        }
+
+        [Test]
+        public void Timing_IsCopiedWhenTheCursorIsMade()
+        {
+            var script = Record("damage");
+            var timing = Timing();
+            var cursor = new PlaybackCursor(script, timing);
+            var total = cursor.TotalMs;
+            timing.HitMs = 5000;
+
+            Assert.AreEqual(total, cursor.TotalMs);
+            Assert.AreEqual(400, cursor.Moment(0, script.Groups.SelectMany(g => g.Cues).First(c => c.Kind == CueKind.Hit)).DurationMs);
+        }
+
+        [Test]
+        public void Blink_AlternatesByTheInterval()
+        {
+            var cue = Record("damage").Groups[0].Cues[0];
+
+            Assert.IsTrue(new CueMoment(cue, 0, 600, 0).BlinkOn(60));
+            Assert.IsTrue(new CueMoment(cue, 59, 600, 0.1).BlinkOn(60));
+            Assert.IsFalse(new CueMoment(cue, 60, 600, 0.1).BlinkOn(60));
+            Assert.IsTrue(new CueMoment(cue, 120, 600, 0.2).BlinkOn(60));
+            Assert.IsFalse(new CueMoment(cue, 1, 600, 0).BlinkOn(0), "0 이하는 1ms 간격");
         }
 
         [Test]
@@ -326,11 +458,14 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         {
             var script = Record("damage");
 
-            Assert.Throws<ArgumentException>(() => new PlaybackCursor(script, new PlaybackTiming { HitMs = -1 }));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new PlaybackCursor(script, new PlaybackTiming()).Advance(-1));
+            Assert.Throws<ArgumentException>(() => new PlaybackCursor(script, With(Timing(), t => t.HitMs = -1)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new PlaybackCursor(script, Timing()).Advance(-1));
             Assert.Throws<ArgumentException>(() => PlaybackScript.Build(script.Start, new BattleEvent[0], script.Final, Result.None, script.SpeedOptions, 1));
             Assert.Throws<ArgumentException>(() => PlaybackScript.Build(script.Start, new BattleEvent[0], script.Final.Take(1).ToArray(), Result.Win, script.SpeedOptions, 1));
             Assert.Throws<ArgumentException>(() => PlaybackScript.Build(script.Start, new BattleEvent[0], script.Final, Result.Win, script.SpeedOptions, 5));
+            Assert.Throws<ArgumentException>(() => PlaybackScript.Build(script.Start, new BattleEvent[0], script.Final, Result.Win, new[] { 0, 1 }, 1));
+            Assert.Throws<ArgumentException>(() => PlaybackScript.Build(script.Start, new BattleEvent[0], script.Final, Result.Win, new[] { -2, 1 }, 1));
+            Assert.Throws<ArgumentException>(() => PlaybackScript.Build(script.Start, new BattleEvent[0], script.Final, Result.Win, new int[0], 1));
 
             var unfinished = new BattleSimulation(DamageBattle(), new TemporaryBattleRules());
             Assert.Throws<ArgumentException>(() => PlaybackScript.Build(script.Start, unfinished.State, script.SpeedOptions));

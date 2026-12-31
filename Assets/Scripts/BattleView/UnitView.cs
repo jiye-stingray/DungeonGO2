@@ -4,7 +4,7 @@ using UnityEngine;
 namespace DungeonGO2.Battle.View
 {
     /// <summary>
-    /// 유닛 하나의 그림. 재생 위치에서 지금 하는 동작과 그 진행도를 받아 프레임, 위치, 번쩍임, 보임을 정한다.
+    /// 유닛 하나의 그림. 재생 위치와 지금 하는 동작의 순간을 받아 프레임, 위치, 번쩍임, 보임을 정한다.
     /// 상태를 쌓지 않아 같은 위치면 언제나 같은 모습이다.
     /// </summary>
     public sealed class UnitView : MonoBehaviour
@@ -32,54 +32,53 @@ namespace DungeonGO2.Battle.View
             _sprites = sprites;
             _settings = settings;
             _home = home;
-
-            _renderer = gameObject.AddComponent<SpriteRenderer>();
             _material = material;
             _flashMaterial = flashMaterial;
+
+            _renderer = gameObject.AddComponent<SpriteRenderer>();
             if (material != null) _renderer.sharedMaterial = material;
             _renderer.flipX = unit.Side == Side.Enemy;
-            Render(0, unit.IsAlive, null, 0, 0, 0);
+            Render(0, unit.IsAlive, null, 0);
         }
 
         /// <summary>
-        /// cue 가 null 이면 대기다. progress 는 그 동작의 진행도(0~1), cueMs 는 동작의 길이다.
-        /// dir 은 돌진할 쪽(+1 오른쪽, -1 왼쪽), 맞거나 피할 때는 밀려날 쪽이다.
+        /// moment 가 없으면 대기다. dir 은 돌진할 쪽(+1 오른쪽, -1 왼쪽), 맞거나 피할 때는 밀려날 쪽이다.
         /// </summary>
-        public void Render(double positionMs, bool alive, PlaybackCue cue, double progress, int cueMs, int dir)
+        public void Render(double positionMs, bool alive, CueMoment? moment, int dir)
         {
             var frames = _sprites.idle;
             var offset = Vector2Int.zero;
             var flash = false;
             var visible = alive;
 
-            if (cue != null)
+            if (moment.HasValue)
             {
-                switch (cue.Kind)
+                var m = moment.Value;
+                switch (m.Cue.Kind)
                 {
                     case CueKind.TurnStart:
-                        offset.y = progress > 0.25 && progress < 0.75 ? _settings.hopPx : 0;
+                        offset.y = m.Progress > 0.25 && m.Progress < 0.75 ? _settings.hopPx : 0;
                         break;
                     case CueKind.Lunge:
                         if (_sprites.run.Length > 0) frames = _sprites.run;
-                        offset.x = dir * (int)System.Math.Round(_settings.lungePx * Lunge(progress));
+                        offset.x = dir * (int)System.Math.Round(_settings.lungePx * Lunge(m.Progress));
                         break;
                     case CueKind.Hit:
-                        flash = progress < 0.5 && Blink(progress, cueMs) == 0;
-                        if (progress < 0.4) offset.x = dir * _settings.knockbackPx;
-                        if (_sprites.hit != null && progress < 0.5) frames = new[] { _sprites.hit };
+                        flash = m.Progress < 0.5 && m.BlinkOn(_settings.blinkMs);
+                        if (m.Progress < 0.4) offset.x = dir * _settings.knockbackPx;
+                        if (_sprites.hit != null && m.Progress < 0.5) frames = new[] { _sprites.hit };
                         break;
                     case CueKind.Miss:
-                        offset.x = progress < 0.5 ? dir * _settings.dodgePx : 0;
+                        offset.x = m.Progress < 0.5 ? dir * _settings.dodgePx : 0;
                         break;
                     case CueKind.Death:
-                        visible = Blink(progress, cueMs) == 0;
+                        visible = m.BlinkOn(_settings.blinkMs);
                         flash = true;
                         break;
                 }
             }
 
-            var frame = frames.Length == 0 ? null : frames[(int)(positionMs / 1000.0 * _settings.frameFps) % frames.Length];
-            _renderer.sprite = frame;
+            _renderer.sprite = frames.Length == 0 ? null : frames[(int)(positionMs / 1000.0 * _settings.frameFps) % frames.Length];
             _renderer.enabled = visible;
             _renderer.sortingOrder = 1000 - _home.y;
             transform.localPosition = PixelSnap.ToWorld(_home + offset);
@@ -95,13 +94,6 @@ namespace DungeonGO2.Battle.View
             if (p < 0.4) return p / 0.4;
             if (p < 0.6) return 1;
             return (1 - p) / 0.4;
-        }
-
-        /// <summary>깜빡임의 몇 번째 칸인지(0 켜짐, 1 꺼짐).</summary>
-        private int Blink(double progress, int cueMs)
-        {
-            var ms = progress * cueMs;
-            return (int)(ms / Mathf.Max(1, _settings.blinkMs)) % 2;
         }
     }
 }

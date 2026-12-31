@@ -14,28 +14,13 @@ namespace DungeonGO2.Battle.Playback
         }
 
         /// <summary>인덱스가 unitId 다.</summary>
-        public IReadOnlyList<UnitSnapshot> Units => _units;
+        public IReadOnlyList<UnitSnapshot> Units => ReadOnlyItems.Of(_units);
+
+        public UnitSnapshot this[int unitId] => _units[unitId];
 
         public void Apply(PlaybackCue cue)
         {
-            if (!cue.UnitId.HasValue) return;
-
-            var unit = _units[cue.UnitId.Value];
-            switch (cue.Kind)
-            {
-                case CueKind.Hit:
-                    _units[unit.UnitId] = unit.With(cue.HpAfter, cue.ShieldAfter, unit.IsAlive);
-                    break;
-                case CueKind.ShieldBreak:
-                    _units[unit.UnitId] = unit.With(unit.Hp, 0, unit.IsAlive);
-                    break;
-                case CueKind.Death:
-                    _units[unit.UnitId] = unit.With(unit.Hp, unit.Shield, false);
-                    break;
-                case CueKind.HpSet:
-                    _units[unit.UnitId] = unit.With(cue.HpAfter, unit.Shield, unit.IsAlive);
-                    break;
-            }
+            if (cue.UnitId.HasValue) _units[cue.UnitId.Value] = _units[cue.UnitId.Value].After(cue);
         }
 
         /// <summary>전투가 끝난 값으로 맞춘다. 건너뛴 이벤트가 바꾼 값도 여기서 들어온다.</summary>

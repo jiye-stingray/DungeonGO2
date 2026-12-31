@@ -6,6 +6,7 @@ using DungeonGO2.Battle;
 using DungeonGO2.Battle.Playback;
 using DungeonGO2.Battle.View;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -48,7 +49,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             foreach (var unit in _script.Final)
             {
                 Assert.AreEqual(unit.IsAlive, _director.Views[unit.UnitId].Visible, "unit " + unit.UnitId);
-                Assert.IsTrue(unit.SameState(_director.Cursor.Model.Units[unit.UnitId]), unit.ToString());
+                Assert.AreEqual(unit.ToString(), _director.Cursor.Model[unit.UnitId].ToString());
             }
 
             Assert.AreEqual(0, FloatingCount(), "숫자와 이펙트가 남지 않는다");
@@ -144,7 +145,8 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             TickTo(_director.Cursor.StartMs(group) + _director.settings.lungeMs / 2.0);
 
             Assert.Greater(view.transform.localPosition.x, home.x, "플레이어는 오른쪽 적에게 돌진한다");
-            TickTo(_director.Cursor.StartMs(group) + _director.Cursor.DurationMs(group) + 1);
+            Assert.Greater(_director.Cursor.PositionMs, _director.Cursor.StartMs(group + 1), "닿은 뒤 피격이 시작돼도 돌진은 이어진다");
+            TickTo(_director.Cursor.StartMs(group) + _director.settings.lungeMs + 1);
             Assert.AreEqual(home, view.transform.localPosition);
         }
 
@@ -172,6 +174,60 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             var number = _director.transform.Find("Stage/Number " + hit.HpDamage);
             var first = number.GetComponentsInChildren<SpriteRenderer>()[0].sprite;
             CollectionAssert.Contains(_director.art.bigYellow, first);
+        }
+
+        [Test]
+        public void ManySlots_StandApartOnTheFloor()
+        {
+            var setup = Setup(Player(), Enemy(10), Enemy(0), Enemy(7), Enemy(3), Enemy(25));
+            _director.Play(BattleRecorder.Record(setup, new TemporaryBattleRules()));
+            var homes = _director.Views.Values.Select(view => view.Home).ToArray();
+            var floor = _director.layout.floorTiles * 8;
+
+            CollectionAssert.AllItemsAreUnique(homes);
+            foreach (var home in homes)
+            {
+                Assert.LessOrEqual(Mathf.Abs(home.x), floor.x, home.ToString());
+                Assert.LessOrEqual(Mathf.Abs(home.y), floor.y, home.ToString());
+            }
+
+            var order = _director.Script.Start.Where(unit => unit.Side == Side.Enemy).OrderBy(unit => unit.SlotIndex).Select(unit => _director.Views[unit.UnitId].Home);
+            CollectionAssert.AreEqual(_director.layout.enemiesPx, order, "슬롯 번호가 작은 적부터 자리에 선다");
+        }
+
+        [Test]
+        public void SettingsAsset_HasEveryTime()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<BattlePlaybackSettings>("Assets/Data/BattlePlayback/BattlePlaybackSettings.asset");
+            Assert.AreSame(settings, _director.settings, "데모가 설정 에셋을 쓴다");
+            var timing = settings.ToTiming();
+
+            foreach (CueKind kind in Enum.GetValues(typeof(CueKind)))
+            {
+                if (kind == CueKind.HpSet) Assert.AreEqual(0, timing.Of(kind));
+                else Assert.Greater(timing.Of(kind), 0, kind.ToString());
+            }
+
+            Assert.That(timing.LungeImpactMs, Is.InRange(1, timing.LungeMs));
+            Assert.Greater(settings.frameFps, 0);
+            Assert.Greater(settings.blinkMs, 0);
+            Assert.Greater(settings.effectFrameMs, 0);
+        }
+
+        /// <summary>타일셋 원본 시트와 아틀라스의 불투명 픽셀 색. 팩 전체가 66색이다.</summary>
+        private static HashSet<Color32> PackPalette()
+        {
+            var palette = new HashSet<Color32>();
+            const string pack = "Assets/Art/External/0x72_DungeonTilesetII/";
+            foreach (var file in new[] { "0x72_DungeonTilesetII_v1.7.png", "atlas_floor-16x16.png", "atlas_walls_low-16x16.png", "atlas_walls_high-16x32.png" })
+            {
+                var texture = new Texture2D(2, 2);
+                Assert.IsTrue(texture.LoadImage(File.ReadAllBytes(pack + file)), file);
+                palette.UnionWith(texture.GetPixels32().Where(pixel => pixel.a == 255));
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+
+            return palette;
         }
 
         [Test]
@@ -207,23 +263,31 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
                 var moments = new (string Name, int Group, double At)[]
                 {
-                    ("1-attack", GroupWith(cue => cue.Kind == CueKind.Lunge && cue.UnitId == 0), 0.45),
+                    ("1-attack", GroupWith(cue => cue.Kind == CueKind.Lunge && cue.UnitId == 0), 0.99),
                     ("2-crit", GroupWith(cue => cue.Kind == CueKind.Hit && cue.IsCrit && cue.HpDamage > 0), 0.3),
                     ("3-shield-break", GroupWith(cue => cue.Kind == CueKind.ShieldBreak), 0.25),
                     ("4-miss", GroupWith(cue => cue.Kind == CueKind.Miss), 0.3),
                     ("5-death", GroupWith(cue => cue.Kind == CueKind.Death), 0.05)
                 };
 
-                var colors = new HashSet<Color32>();
+                var palette = PackPalette();
+                Assert.AreEqual(66, palette.Count, "팩의 색 수");
+                void Check(string name, Texture2D shot)
+                {
+                    var colors = new HashSet<Color32>(shot.GetPixels32());
+                    var outside = colors.Where(color => color.a != 255 || !palette.Contains(color)).Take(5).ToArray();
+                    CollectionAssert.IsEmpty(outside, name + ": 팩 밖의 색이나 반투명");
+                    Assert.Greater(colors.Count, 6, name + ": 화면에 그림이 그려졌다");
+                }
+
                 foreach (var (name, group, at) in moments.OrderBy(moment => moment.Group))
                 {
                     TickTo(_director.Cursor.StartMs(group) + _director.Cursor.DurationMs(group) * at);
-                    colors.UnionWith(Shot(name).GetPixels32());
+                    Check(name, Shot(name));
                 }
 
                 _director.Skip();
-                colors.UnionWith(Shot("6-end").GetPixels32());
-                Assert.Greater(colors.Count, 8, "화면에 그림이 그려졌다");
+                Check("6-end", Shot("6-end"));
 
                 if (dir == null || Environment.GetEnvironmentVariable("DUNGEONGO2_CAPTURE_FRAMES") == null) return;
                 _director.Play(_script);

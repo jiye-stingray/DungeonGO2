@@ -22,7 +22,7 @@ namespace DungeonGO2.Battle.Playback
             _script = script ?? throw new ArgumentNullException(nameof(script));
             if (timing == null) throw new ArgumentNullException(nameof(timing));
             timing.Validate();
-            _timing = timing;
+            _timing = timing.Copy();
 
             _startMs = new int[script.Groups.Count];
             _durationMs = new int[script.Groups.Count];
@@ -30,7 +30,7 @@ namespace DungeonGO2.Battle.Playback
             for (var i = 0; i < script.Groups.Count; i++)
             {
                 _startMs[i] = at;
-                _durationMs[i] = script.Groups[i].Cues.Max(cue => timing.Of(cue.Kind));
+                _durationMs[i] = script.Groups[i].Cues.Max(cue => timing.StepOf(cue.Kind));
                 at += _durationMs[i];
             }
 
@@ -64,6 +64,7 @@ namespace DungeonGO2.Battle.Playback
         }
 
         public int StartMs(int group) => _startMs[group];
+        /// <summary>묶음이 시작해서 다음 묶음이 시작할 때까지. 돌진은 이보다 오래 움직일 수 있다.</summary>
         public int DurationMs(int group) => _durationMs[group];
 
         /// <summary>
@@ -92,12 +93,19 @@ namespace DungeonGO2.Battle.Playback
             return skipped;
         }
 
-        /// <summary>묶음 안 동작의 진행도 0~1. 시작 전이면 0, 끝났으면 1 이다.</summary>
-        public double Progress(int group, CueKind kind)
+        /// <summary>
+        /// 묶음 안 동작 하나의 지금 순간. 시작 전이면 진행도 0, 길이가 0 이거나 끝났으면 1 이다.
+        /// 시간은 만들 때 받은 시간표 하나에서 온다.
+        /// </summary>
+        public CueMoment Moment(int group, PlaybackCue cue)
         {
-            var duration = _timing.Of(kind);
-            if (duration == 0) return 1;
-            return Math.Max(0, Math.Min(1, (PositionMs - _startMs[group]) / duration));
+            var duration = _timing.Of(cue.Kind);
+            var elapsed = PositionMs - _startMs[group];
+            double progress;
+            if (elapsed < 0) progress = 0;
+            else if (duration == 0) progress = 1;
+            else progress = Math.Min(1, elapsed / duration);
+            return new CueMoment(cue, Math.Max(0, elapsed), duration, progress);
         }
 
         private int Begin(int group)

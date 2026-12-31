@@ -31,16 +31,27 @@ namespace DungeonGO2.Battle.Playback
             return new UnitSnapshot(unit.UnitId, unit.Side, unit.UnitType, unit.SourceId, unit.SlotIndex, unit.MaxHp, unit.CurrentHp, unit.Shield, unit.IsAlive);
         }
 
-        public UnitSnapshot With(int hp, int shield, bool isAlive)
+        internal UnitSnapshot With(int hp, int shield, bool isAlive)
         {
             return new UnitSnapshot(UnitId, Side, UnitType, SourceId, SlotIndex, MaxHp, hp, shield, isAlive);
         }
 
-        public bool SameState(UnitSnapshot other)
+        /// <summary>이 유닛이 동작을 받은 뒤. 이 유닛의 동작이 아니거나 값을 바꾸지 않는 동작이면 그대로다.</summary>
+        public UnitSnapshot After(PlaybackCue cue)
         {
-            return other != null && UnitId == other.UnitId && Hp == other.Hp && Shield == other.Shield && IsAlive == other.IsAlive;
+            if (cue.UnitId != UnitId) return this;
+
+            switch (cue.Kind)
+            {
+                case CueKind.Hit: return With(cue.HpAfter, cue.ShieldAfter, IsAlive);
+                case CueKind.ShieldBreak: return With(Hp, 0, IsAlive);
+                case CueKind.Death: return With(Hp, Shield, false);
+                case CueKind.HpSet: return With(cue.HpAfter, Shield, IsAlive);
+                default: return this;
+            }
         }
 
+        /// <summary>재생이 바꾸는 값(HP, 쉴드, 생존)만 적는다.</summary>
         public override string ToString() => $"unit {UnitId} hp={Hp} shield={Shield} alive={IsAlive}";
     }
 }

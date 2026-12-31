@@ -35,11 +35,11 @@ namespace DungeonGO2.Battle.Playback
             Kind = kind;
             Seq = seq;
             UnitId = unitId;
-            TargetIds = new int[0];
+            TargetIds = ReadOnlyItems.Of(new int[0]);
         }
 
         public CueKind Kind { get; private set; }
-        /// <summary>이 동작을 만든 이벤트의 번호.</summary>
+        /// <summary>이 동작을 만든 이벤트의 번호. ShieldBreak 는 ShieldBroken, Hit 는 Damaged 의 번호다.</summary>
         public int Seq { get; private set; }
         /// <summary>움직이는 유닛. Lunge 는 공격자, Hit·Miss·ShieldBreak·Death·HpSet 은 맞은 유닛, TurnStart 는 턴의 주인이다.</summary>
         public int? UnitId { get; private set; }
@@ -63,7 +63,7 @@ namespace DungeonGO2.Battle.Playback
         internal static PlaybackCue TurnStart(int seq, int unitId) => new PlaybackCue(CueKind.TurnStart, seq, unitId);
 
         internal static PlaybackCue Lunge(int seq, int actorId, IReadOnlyList<int> targetIds) =>
-            new PlaybackCue(CueKind.Lunge, seq, actorId) { TargetIds = targetIds };
+            new PlaybackCue(CueKind.Lunge, seq, actorId) { TargetIds = ReadOnlyItems.Of(targetIds) };
 
         internal static PlaybackCue Hit(int seq, int targetId, DamageResult damage, int shieldAfter) =>
             new PlaybackCue(CueKind.Hit, seq, targetId)
@@ -90,9 +90,9 @@ namespace DungeonGO2.Battle.Playback
     /// <summary>함께 시작하는 동작들. 전체 공격의 피격처럼 한꺼번에 보인다.</summary>
     public sealed class PlaybackGroup
     {
-        internal PlaybackGroup(IReadOnlyList<PlaybackCue> cues)
+        internal PlaybackGroup(IEnumerable<PlaybackCue> cues)
         {
-            Cues = cues;
+            Cues = ReadOnlyItems.Of(cues);
         }
 
         public IReadOnlyList<PlaybackCue> Cues { get; }

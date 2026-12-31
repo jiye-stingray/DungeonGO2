@@ -54,13 +54,15 @@ namespace DungeonGO2.Battle.Playback
             if (result == Result.None) throw new ArgumentException("the battle has not ended");
             if (start.Count != final.Count) throw new ArgumentException("start and final have a different number of units");
             if (start.Where((unit, i) => unit.UnitId != i || final[i].UnitId != i).Any()) throw new ArgumentException("unit ids must be the indices");
-            if (speedOptions == null || speedOptions.Count == 0 || !speedOptions.Contains(speed)) throw new ArgumentException("speed is not in speedOptions");
+            if (speedOptions == null || speedOptions.Count == 0 || speedOptions.Any(option => option <= 0)) throw new ArgumentException("speedOptions must be positive");
+            if (!speedOptions.Contains(speed)) throw new ArgumentException("speed is not in speedOptions");
 
             var builder = new Builder(start);
             foreach (var e in events) builder.Add(e);
             builder.Flush();
 
-            return new PlaybackScript(start.ToArray(), final.ToArray(), builder.Groups, builder.Skipped, result, speedOptions.ToArray(), speed);
+            return new PlaybackScript(ReadOnlyItems.Of(start), ReadOnlyItems.Of(final), ReadOnlyItems.Of(builder.Groups), ReadOnlyItems.Of(builder.Skipped),
+                result, ReadOnlyItems.Of(speedOptions), speed);
         }
 
         private sealed class Builder
@@ -68,7 +70,9 @@ namespace DungeonGO2.Battle.Playback
             private readonly Dictionary<int, UnitSnapshot> _units;
             private readonly List<PlaybackCue> _strike = new List<PlaybackCue>();
             private readonly List<PlaybackCue> _deaths = new List<PlaybackCue>();
-            private readonly HashSet<int> _brokenShields = new HashSet<int>();
+            /// <summary>깨진 쉴드의 주인과 그 ShieldBroken 의 번호. 바로 뒤에 오는 그 유닛의 Damaged 와 함께 내보낸다.</summary>
+            private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
+            private int? _strikeActor;
 
             public Builder(IReadOnlyList<UnitSnapshot> start)
             {
@@ -83,36 +87,44 @@ namespace DungeonGO2.Battle.Playback
                 switch (e.Type)
                 {
                     case EventType.RoundStarted:
-                        Flush();
                         Single(PlaybackCue.RoundStart(e.Seq, ((RoundStartedPayload)e.Payload).Round));
                         break;
                     case EventType.TurnStarted:
-                        Flush();
                         Single(PlaybackCue.TurnStart(e.Seq, e.ActorId.Value));
                         break;
                     case EventType.TargetsResolved:
-                        Flush();
                         AddLunge(e);
                         break;
                     case EventType.ShieldBroken:
-                        _brokenShields.Add(e.TargetId.Value);
+                        _brokenShields[e.TargetId.Value] = e.Seq;
                         break;
                     case EventType.Damaged:
-                        AddHit(e, (DamageResult)e.Payload);
+                        var damage = (DamageResult)e.Payload;
+                        StartHit(e.ActorId, e.TargetId.Value);
+                        if (_brokenShields.TryGetValue(e.TargetId.Value, out var brokenSeq))
+                        {
+                            _brokenShields.Remove(e.TargetId.Value);
+                            Strike(PlaybackCue.ShieldBreak(brokenSeq, e.TargetId.Value));
+                        }
+
+                        Strike(PlaybackCue.Hit(e.Seq, e.TargetId.Value, damage, Math.Max(0, _units[e.TargetId.Value].Shield - damage.ShieldAbsorbed)));
                         break;
                     case EventType.Miss:
-                        StartHit(e.TargetId.Value);
-                        _strike.Add(PlaybackCue.Miss(e.Seq, e.TargetId.Value));
+                        StartHit(e.ActorId, e.TargetId.Value);
+                        Strike(PlaybackCue.Miss(e.Seq, e.TargetId.Value));
                         break;
                     case EventType.UnitDied:
-                        _deaths.Add(PlaybackCue.Death(e.Seq, e.TargetId.Value));
-                        Set(e.TargetId.Value, unit => unit.With(unit.Hp, unit.Shield, false));
+                        _deaths.Add(Applied(PlaybackCue.Death(e.Seq, e.TargetId.Value)));
                         break;
                     case EventType.StatChanged:
-                        AddHpSet(e, (StatChangedPayload)e.Payload);
+                        var stat = (StatChangedPayload)e.Payload;
+                        if (stat.Hp.HasValue && e.TargetId.HasValue && _units[e.TargetId.Value].Hp != stat.Hp.Value)
+                        {
+                            Single(PlaybackCue.HpSet(e.Seq, e.TargetId.Value, stat.Hp.Value));
+                        }
+
                         break;
                     case EventType.BattleEnded:
-                        Flush();
                         Single(PlaybackCue.BattleEnd(e.Seq, ((BattleEndedPayload)e.Payload).Result));
                         break;
                     case EventType.ActionChosen:
@@ -129,18 +141,35 @@ namespace DungeonGO2.Battle.Playback
             /// <summary>모아 둔 피격과 그 뒤의 사망을 묶음으로 내보낸다.</summary>
             public void Flush()
             {
-                if (_strike.Count > 0) Groups.Add(new PlaybackGroup(_strike.ToArray()));
-                if (_deaths.Count > 0) Groups.Add(new PlaybackGroup(_deaths.ToArray()));
+                if (_strike.Count > 0) Groups.Add(new PlaybackGroup(_strike));
+                if (_deaths.Count > 0) Groups.Add(new PlaybackGroup(_deaths));
                 _strike.Clear();
                 _deaths.Clear();
-                _brokenShields.Clear();
+                _strikeActor = null;
             }
 
-            private void Single(PlaybackCue cue) => Groups.Add(new PlaybackGroup(new[] { cue }));
+            /// <summary>모아 둔 것을 내보낸 뒤 혼자인 묶음 하나를 더한다.</summary>
+            private void Single(PlaybackCue cue)
+            {
+                Flush();
+                Groups.Add(new PlaybackGroup(new[] { Applied(cue) }));
+            }
 
-            /// <summary>상대 진영을 칠 때만 돌진한다. 자기와 아군에게 거는 것은 제자리에서 한다.</summary>
+            private void Strike(PlaybackCue cue) => _strike.Add(Applied(cue));
+
+            /// <summary>재생이 보는 유닛 값에 동작을 넣고 그 동작을 돌려준다.</summary>
+            private PlaybackCue Applied(PlaybackCue cue)
+            {
+                if (cue.UnitId.HasValue) _units[cue.UnitId.Value] = _units[cue.UnitId.Value].After(cue);
+                return cue;
+            }
+
+            /// <summary>
+            /// 새 대상이 정해지면 앞의 피격을 닫는다. 상대 진영을 칠 때만 돌진하고, 자기와 아군에게 거는 것은 제자리에서 한다.
+            /// </summary>
             private void AddLunge(BattleEvent e)
             {
+                Flush();
                 if (!e.ActorId.HasValue || !_units.TryGetValue(e.ActorId.Value, out var actor)) return;
 
                 var resolved = ((TargetsResolvedPayload)e.Payload).ResolvedIds;
@@ -148,37 +177,16 @@ namespace DungeonGO2.Battle.Playback
                 if (opponents.Length > 0) Single(PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents));
             }
 
-            /// <summary>같은 유닛을 한 묶음 안에서 두 번 맞히면 다음 묶음으로 넘긴다. 여러 번 때리는 스킬이 한 번에 겹치지 않는다.</summary>
-            private void StartHit(int targetId)
+            /// <summary>
+            /// 때린 유닛이 바뀌거나, 같은 유닛을 한 묶음 안에서 두 번 맞히면 다음 묶음으로 넘긴다.
+            /// 반격과 여러 번 때리는 스킬이 한 번에 겹치지 않는다.
+            /// </summary>
+            private void StartHit(int? actorId, int targetId)
             {
-                if (_strike.Any(cue => cue.UnitId == targetId && (cue.Kind == CueKind.Hit || cue.Kind == CueKind.Miss))) Flush();
+                var again = _strike.Any(cue => cue.UnitId == targetId && (cue.Kind == CueKind.Hit || cue.Kind == CueKind.Miss));
+                if (again || (_strike.Count > 0 && _strikeActor != actorId)) Flush();
+                _strikeActor = actorId;
             }
-
-            private void AddHit(BattleEvent e, DamageResult damage)
-            {
-                var targetId = e.TargetId.Value;
-                var broke = _brokenShields.Remove(targetId);
-                StartHit(targetId);
-
-                var target = _units[targetId];
-                var shieldAfter = Math.Max(0, target.Shield - damage.ShieldAbsorbed);
-                if (broke) _strike.Add(PlaybackCue.ShieldBreak(e.Seq, targetId));
-                _strike.Add(PlaybackCue.Hit(e.Seq, targetId, damage, shieldAfter));
-                _units[targetId] = target.With(damage.TargetHpAfter, shieldAfter, target.IsAlive);
-            }
-
-            private void AddHpSet(BattleEvent e, StatChangedPayload stat)
-            {
-                if (!stat.Hp.HasValue || !e.TargetId.HasValue) return;
-
-                var target = _units[e.TargetId.Value];
-                if (target.Hp == stat.Hp.Value) return;
-                Flush();
-                Single(PlaybackCue.HpSet(e.Seq, target.UnitId, stat.Hp.Value));
-                _units[target.UnitId] = target.With(stat.Hp.Value, target.Shield, target.IsAlive);
-            }
-
-            private void Set(int unitId, Func<UnitSnapshot, UnitSnapshot> change) => _units[unitId] = change(_units[unitId]);
         }
     }
 }
