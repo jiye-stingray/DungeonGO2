@@ -19,7 +19,10 @@ namespace DungeonGO2.Battle
         /// <summary>죽인 적의 수를 준다.</summary>
         public int BasicAttack(BattleUnit unit, TargetSelection targets)
         {
-            return Hit(unit, targets, 1, target => new DamageRequest(unit, target, DamageKind.Basic));
+            _battle.BeginEffect(0);
+            var kills = Hit(unit, targets, 1, target => new DamageRequest(unit, target, DamageKind.Basic));
+            _battle.EndEffect();
+            return kills;
         }
 
         /// <summary>
@@ -29,25 +32,30 @@ namespace DungeonGO2.Battle
         public int Run(BattleUnit owner, SkillInstance skill, TargetSelection targets, IReadOnlyList<BattleUnit> given = null)
         {
             var kills = 0;
-            foreach (var effect in skill.Def.Effects)
+            for (var index = 0; index < skill.Def.Effects.Count; index++)
             {
                 if (!CanGoOn(owner)) break;
 
-                var chosen = effect.TargetType.HasValue
-                    ? _battle.Select(owner, effect.TargetType.Value, given, skill.SourceRef)
-                    : targets ??= _battle.Select(owner, skill.Def.TargetType, given, skill.SourceRef);
+                var effect = skill.Def.Effects[index];
+                // 스킬의 대상은 처음 필요할 때 효과 밖에서 고른다. 그 TargetsResolved 는 효과 번호가 없고, 효과가 따로 고른 것만 번호가 있다.
+                if (!effect.TargetType.HasValue && targets == null) targets = _battle.Select(owner, skill.Def.TargetType, given, skill.SourceRef);
+                _battle.BeginEffect(index);
+                var chosen = effect.TargetType.HasValue ? _battle.Select(owner, effect.TargetType.Value, given, skill.SourceRef) : targets;
 
                 if (effect is DamageEffect damage)
                 {
                     kills += Hit(owner, chosen, damage.Hits, target => Request(owner, target, skill, damage));
-                    continue;
+                }
+                else
+                {
+                    foreach (var target in chosen.Remaining())
+                    {
+                        // 피해가 아닌 효과는 누구도 죽이지 않고 전투도 끝내지 않는다.
+                        Apply(owner, target, skill, effect);
+                    }
                 }
 
-                foreach (var target in chosen.Remaining())
-                {
-                    // 피해가 아닌 효과는 누구도 죽이지 않고 전투도 끝내지 않는다.
-                    Apply(owner, target, skill, effect);
-                }
+                _battle.EndEffect();
             }
 
             return kills;
@@ -59,6 +67,7 @@ namespace DungeonGO2.Battle
             for (var hit = 0; hit < hits; hit++)
             {
                 if (!CanGoOn(owner)) break;
+                _battle.BeginHit(hit);
                 var living = targets.NextHit();
                 // 첫 히트는 앞 효과가 고른 대상이라 비어 있어도 다음 히트가 다시 고를 수 있다. 그 뒤로 비면 고를 적이 없다.
                 if (living.Count == 0 && hit > 0) break;

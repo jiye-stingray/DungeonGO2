@@ -30,6 +30,9 @@ namespace DungeonGO2.Battle
         private bool _broken;
         private int _damageDepth;
         private int _nextModifierId;
+        /// <summary>열려 있는 발동. 마지막이 가장 안쪽이고, 그동안 기록한 이벤트가 그 발동의 것이다.</summary>
+        private readonly List<Activation> _activations = new List<Activation>();
+        private int _nextActivationId = 1;
 
         public BattleSimulation(BattleSetup setup, IBattleRules rules)
         {
@@ -294,6 +297,7 @@ namespace DungeonGO2.Battle
         /// <summary>상태가 붙은 유닛에 지속 피해를 한 번 준다. 공격력은 부여할 때의 것이다.</summary>
         internal void DealTick(BattleUnit unit, StatusInstance status)
         {
+            BeginStatus(status);
             Deal(new DamageRequest(State.UnitList[status.SourceUnitId], unit, DamageKind.Dot)
             {
                 SnapshotAtk = status.SnapshotAtk,
@@ -301,6 +305,7 @@ namespace DungeonGO2.Battle
                 Skill = status.Skill,
                 SourceRef = status.SourceRef
             }, status);
+            EndActivation();
         }
 
         /// <summary>ticked 가 있으면 그 상태의 지속 피해로 기록한다.</summary>
@@ -620,6 +625,7 @@ namespace DungeonGO2.Battle
             var rule = chosenBy == Chooser.Manual ? TargetRule.Focus : TargetRule.Default;
             var targets = new TargetSelection(this, unit, skill?.Def.TargetType ?? TargetType.SingleEnemy, null, rule);
             var targetIds = targets.Choose();
+            BeginActivation(ActivationKind.Action, skill?.InstanceId);
             Record(EventType.ActionChosen, unit.UnitId, null, null,
                 new ActionChosenPayload(action, skill?.InstanceId, targetIds, energyBefore, unit.Energy, chosenBy));
 
@@ -643,6 +649,7 @@ namespace DungeonGO2.Battle
             _action = null;
 
             if (!IsOver) CheckVictory();
+            EndActivation();
         }
 
         /// <summary>패시브의 ActionTarget 이 가리키는 유닛. 행동의 대상 중 살아 있는 상대다.</summary>
@@ -727,7 +734,9 @@ namespace DungeonGO2.Battle
                 if (trigger == TriggerType.HitTaken && !unit.IsAlive) break;
                 try
                 {
+                    BeginActivation(ActivationKind.Trigger, null, callbackTrigger: trigger);
                     callback(trigger, unit, source);
+                    EndActivation();
                 }
                 catch
                 {
@@ -749,9 +758,74 @@ namespace DungeonGO2.Battle
             Record(type, skill.OwnerUnitId, target?.UnitId, skill.SourceRef, payload);
         }
 
+        /// <summary>
+        /// 발동 하나를 연다. EndActivation 으로 닫을 때까지 기록한 이벤트가 이 발동의 것이다.
+        /// 예외가 나면 닫지 않지만, 그 전투는 더 나아가지 않으므로 남은 발동은 쓰이지 않는다.
+        /// </summary>
+        internal void BeginActivation(ActivationKind kind, int? skillInstanceId, SkillTrigger? passiveTrigger = null,
+            TriggerType? callbackTrigger = null, int? statusInstanceId = null)
+        {
+            var parent = _activations.Count == 0 ? (int?)null : _activations[_activations.Count - 1].Id;
+            _activations.Add(new Activation(_nextActivationId++, parent, kind, skillInstanceId, statusInstanceId, passiveTrigger, callbackTrigger));
+        }
+
+        /// <summary>상태 하나의 틱이나 만료를 연다.</summary>
+        internal void BeginStatus(StatusInstance status) => BeginActivation(ActivationKind.Status, status.Skill.InstanceId, statusInstanceId: status.InstanceId);
+
+        internal void EndActivation() => _activations.RemoveAt(_activations.Count - 1);
+
+        /// <summary>가장 안쪽 발동이 스킬 효과 목록의 index 번째 효과를 실행한다. 일반 공격은 0 이다.</summary>
+        internal void BeginEffect(int index)
+        {
+            var current = _activations[_activations.Count - 1];
+            current.Effect = index;
+            current.Hit = null;
+        }
+
+        /// <summary>가장 안쪽 발동의 피해 효과가 hit 번째 히트를 시작한다.</summary>
+        internal void BeginHit(int hit) => _activations[_activations.Count - 1].Hit = hit;
+
+        /// <summary>가장 안쪽 발동이 효과를 마쳤다.</summary>
+        internal void EndEffect()
+        {
+            var current = _activations[_activations.Count - 1];
+            current.Effect = null;
+            current.Hit = null;
+        }
+
         private void Record(EventType type, int? actorId = null, int? targetId = null, SourceRef? sourceRef = null, object payload = null)
         {
-            State.EventList.Add(new BattleEvent(State.EventList.Count + 1, type, actorId, targetId, sourceRef, payload));
+            var origin = _activations.Count == 0 ? null : _activations[_activations.Count - 1].Origin();
+            State.EventList.Add(new BattleEvent(State.EventList.Count + 1, type, actorId, targetId, sourceRef, payload, origin));
+        }
+
+        /// <summary>열려 있는 발동 하나와 그 안에서 지금 실행 중인 효과와 히트.</summary>
+        private sealed class Activation
+        {
+            private readonly int? _parentId;
+            private readonly ActivationKind _kind;
+            private readonly int? _skillInstanceId;
+            private readonly int? _statusInstanceId;
+            private readonly SkillTrigger? _passiveTrigger;
+            private readonly TriggerType? _callbackTrigger;
+
+            public Activation(int id, int? parentId, ActivationKind kind, int? skillInstanceId, int? statusInstanceId,
+                SkillTrigger? passiveTrigger, TriggerType? callbackTrigger)
+            {
+                Id = id;
+                _parentId = parentId;
+                _kind = kind;
+                _skillInstanceId = skillInstanceId;
+                _statusInstanceId = statusInstanceId;
+                _passiveTrigger = passiveTrigger;
+                _callbackTrigger = callbackTrigger;
+            }
+
+            public int Id { get; }
+            public int? Effect { get; set; }
+            public int? Hit { get; set; }
+
+            public EventOrigin Origin() => new EventOrigin(Id, _parentId, _kind, _skillInstanceId, _statusInstanceId, _passiveTrigger, _callbackTrigger, Effect, Hit);
         }
     }
 }

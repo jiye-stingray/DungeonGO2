@@ -45,12 +45,14 @@ namespace DungeonGO2.Battle
                 if (!_battle.Succeeds(skill.Def.Chance)) continue;
 
                 if (trigger != SkillTrigger.OnEveryNRounds) skill.TriggersThisTurn++;
+                _battle.BeginActivation(ActivationKind.Passive, skill.InstanceId, trigger);
                 _battle.RecordSkill(EventType.PassiveTriggered, skill, null, new PassiveTriggeredPayload(skill.InstanceId, trigger));
 
                 var outer = _running;
                 _running = true;
                 _effects.Run(unit, skill, null, given);
                 _running = outer;
+                _battle.EndActivation();
             }
         }
 
