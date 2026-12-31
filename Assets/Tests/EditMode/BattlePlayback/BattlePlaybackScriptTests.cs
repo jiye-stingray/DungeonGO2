@@ -271,6 +271,33 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.AreEqual(2, script.Groups.Count(g => g.Cues.Any(cue => cue.Kind == CueKind.Hit && state.Events.First(e => e.Seq == cue.Seq).Origin?.Kind == ActivationKind.Trigger)));
         }
 
+        /// <summary>
+        /// 효과가 따로 고른 대상에 상대가 없으면(같은 편 공격자에게 반격) 스킬 전체의 상대 고름으로 돌진하지 않는다.
+        /// 같은 편끼리 때리는 일은 구독 콜백만 할 수 있다.
+        /// </summary>
+        [Test]
+        public void EffectAimingOnlyAnAlly_DoesNotLungeAtTheSkillTargets()
+        {
+            var retort = new SkillDef("retort", SkillTrigger.OnHitTaken, TargetType.SingleEnemy,
+                new EffectDef[] { new EnergyEffect(-1), new DamageEffect(10, targetType: TargetType.Attacker) });
+            var player = Player(1000, 100, 10, new EnergySetup(3, 3, 0, 0));
+            var once = false;
+            var (script, state) = Run(Setup(player, Enemy(0, hp: 5000), Enemy(1, hp: 5000, skills: retort)), battle => battle.Subscribe(TriggerType.BattleStart, (type, unit, source) =>
+            {
+                if (once) return;
+                once = true;
+                battle.DealDamage(new DamageRequest(battle.State.Units[1], battle.State.Units[2], DamageKind.True) { FlatDamage = 7 });
+            }));
+
+            var passive = state.Events.First(e => e.Type == EventType.PassiveTriggered).Origin.ActivationId;
+            var back = state.Events.Single(e => e.Type == EventType.Damaged && e.Origin.ActivationId == passive);
+            Assert.AreEqual(1, back.TargetId, "반격은 같은 편 공격자에게 간다");
+            var picks = state.Events.Where(e => e.Type == EventType.TargetsResolved && e.Origin?.ActivationId == passive).Select(e => e.Seq).ToArray();
+            Assert.AreEqual(2, picks.Length, "스킬 전체의 고름(플레이어)과 반격의 고름(적 1)");
+            var lunges = script.Groups.SelectMany(g => g.Cues).Where(cue => cue.Kind == CueKind.Lunge).Select(cue => cue.Seq);
+            CollectionAssert.IsEmpty(lunges.Intersect(picks), "반격하는 적 2 는 플레이어에게 돌진하지 않는다");
+        }
+
         /// <summary>지속 피해는 상태의 발동이라 그 틱 하나가 혼자인 피격 묶음이다.</summary>
         [Test]
         public void StatusTick_IsAHitOfItsOwn()

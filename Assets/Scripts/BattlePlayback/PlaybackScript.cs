@@ -78,7 +78,7 @@ namespace DungeonGO2.Battle.Playback
             private readonly Dictionary<int, int> _brokenShields = new Dictionary<int, int>();
             /// <summary>모으는 피격의 발동, 효과, 히트. 발동 밖의 피격은 null 이라 혼자다.</summary>
             private HitAt? _strikeAt;
-            /// <summary>발동, 효과, 고른 유닛마다 상대를 고른 것. 효과가 null 이면 스킬 전체의 대상이다.</summary>
+            /// <summary>발동, 효과, 고른 유닛마다 고른 것. 효과가 null 이면 스킬 전체의 대상이다. 상대가 없는 고름은 돌진이 null 이다.</summary>
             private readonly Dictionary<(int, int?, int), PlaybackCue> _aims = new Dictionary<(int, int?, int), PlaybackCue>();
             /// <summary>이미 돌진한 고름. 같은 대상을 쓰는 다음 효과나 히트는 다시 돌진하지 않는다.</summary>
             private readonly HashSet<(int, int?, int)> _lunged = new HashSet<(int, int?, int)>();
@@ -246,16 +246,18 @@ namespace DungeonGO2.Battle.Playback
                 var opponents = payload.ResolvedIds.Where(id => _units.TryGetValue(id, out var unit) && unit.Side != actor.Side).ToArray();
                 var key = (e.Origin.ActivationId, e.Origin.Effect, actor.UnitId);
                 _lunged.Remove(key);
-                if (opponents.Length == 0) _aims.Remove(key);
-                else _aims[key] = PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
+                _aims[key] = opponents.Length == 0 ? null : PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents);
             }
 
-            /// <summary>때린 유닛이 이 발동에서 고른 것 중, 효과가 따로 고른 대상이 있으면 그것, 없으면 스킬 전체의 대상이 이 피격의 고름이다.</summary>
+            /// <summary>
+            /// 때린 유닛이 이 발동에서 고른 것 중, 효과가 따로 고른 것이 있으면 그것, 없으면 스킬 전체의 대상이 이 피격의 고름이다.
+            /// 효과가 따로 고른 것에 상대가 없으면(아군을 때림) 돌진하지 않는다.
+            /// </summary>
             private void Lunge(EventOrigin origin, int actorId)
             {
                 var key = (origin.ActivationId, origin.Effect, actorId);
                 if (!_aims.ContainsKey(key)) key = (origin.ActivationId, null, actorId);
-                if (!_aims.TryGetValue(key, out var lunge) || !_lunged.Add(key)) return;
+                if (!_aims.TryGetValue(key, out var lunge) || lunge == null || !_lunged.Add(key)) return;
 
                 Single(lunge);
             }
