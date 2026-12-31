@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DungeonGO2.Battle.Playback;
+using UnityEngine;
+
+namespace DungeonGO2.Battle.View
+{
+    /// <summary>
+    /// 재생할 것을 받아 화면에서 차례로 보여 준다. 전투 규칙은 부르지 않고 재생할 것만 읽는다.
+    /// 화면은 재생 위치 하나에서 정해지므로 배속을 바꾸거나 건너뛰어도 어긋나지 않는다.
+    /// </summary>
+    public sealed class BattlePlaybackDirector : MonoBehaviour
+    {
+        private const int NumberSortingOrder = 3000;
+        private const int EffectSortingOrder = 2000;
+
+        public BattlePlaybackSettings settings;
+        public BattlePlaybackArt art;
+        public BattleStageLayout layout;
+        [Tooltip("켜면 Update 마다 실제 시간만큼 간다. 끄면 Tick 을 부르는 쪽이 시간을 준다")]
+        public bool tickOnUpdate = true;
+
+        private readonly Dictionary<int, UnitView> _views = new Dictionary<int, UnitView>();
+        private readonly List<Active> _active = new List<Active>();
+        private PlaybackScript _script;
+        private PlaybackCursor _cursor;
+        private Transform _stage;
+
+        public PlaybackScript Script => _script;
+        /// <summary>재생 위치. 화면을 거치지 않고 진행하면 화면과 어긋나므로 테스트에만 보인다.</summary>
+        internal PlaybackCursor Cursor => _cursor;
+        /// <summary>유닛마다의 그림. 순서는 unitId 순이다.</summary>
+        public IEnumerable<UnitView> Views => _views.Values.OrderBy(view => view.UnitId).Select(view => view);
+
+        public UnitView ViewOf(int unitId) => _views[unitId];
+        public bool IsFinished => _cursor != null && _cursor.IsFinished && _active.Count == 0;
+        /// <summary>끝까지 재생했거나 건너뛰었을 때 한 번.</summary>
+        public event Action Finished;
+
+        /// <summary>
+        /// 앞의 재생을 치우고 처음부터 재생한다. 동작의 시간은 이때의 설정으로 정해진다.
+        /// 대기 프레임과 깜빡임의 빠르기, 움직임 크기는 그릴 때마다 설정을 읽는다.
+        /// </summary>
+        public void Play(PlaybackScript script)
+        {
+            if (script == null) throw new ArgumentNullException(nameof(script));
+            Clear();
+
+            _script = script;
+            _cursor = new PlaybackCursor(script, settings.ToTiming());
+            _stage = new GameObject("Stage").transform;
+            _stage.SetParent(transform, false);
+            BuildFloor();
+
+            var enemyOrder = script.Start.Where(unit => unit.Side == Side.Enemy).OrderBy(unit => unit.SlotIndex).Select(unit => unit.UnitId).ToList();
+            foreach (var unit in script.Start)
+            {
+                var view = new GameObject($"Unit {unit.UnitId} {unit.SourceId}").AddComponent<UnitView>();
+                view.transform.SetParent(_stage, false);
+                var home = layout.HomeOf(unit.Side, enemyOrder.IndexOf(unit.UnitId));
+                view.Init(unit, art.For(unit.SourceId, unit.Side), settings, art.spriteMaterial, art.flashMaterial, home);
+                _views[unit.UnitId] = view;
+            }
+
+            if (script.Skipped.Count > 0) Debug.LogWarning("재생이 모르는 이벤트를 건너뛰었다: " + string.Join(", ", script.Skipped));
+            Render();
+        }
+
+        public bool SetSpeed(int speed) => _cursor != null && _cursor.SetSpeed(speed);
+
+        /// <summary>다음 배속. 재생을 시작하기 전이면 null 이다.</summary>
+        public int? CycleSpeed() => _cursor?.CycleSpeed();
+
+        /// <summary>남은 동작을 보여 주지 않고 전투가 끝난 모습으로 맞춘다.</summary>
+        public void Skip()
+        {
+            if (_cursor == null || IsFinished) return;
+            _cursor.SkipToEnd();
+            foreach (var active in _active) active.Destroy();
+            _active.Clear();
+            Render();
+            Finished?.Invoke();
+        }
+
+        /// <summary>실제로 흐른 초만큼 간다. 배속은 커서가 곱한다.</summary>
+        public void Tick(double seconds)
+        {
+            if (_cursor == null || IsFinished) return;
+
+            foreach (var group in _cursor.Advance(seconds)) Begin(group);
+            Render();
+            if (IsFinished) Finished?.Invoke();
+        }
+
+        private void Update()
+        {
+            if (tickOnUpdate) Tick(Time.deltaTime);
+        }
+
+        private void Begin(int group)
+        {
+            var cues = _script.Groups[group].Cues;
+            for (var i = 0; i < cues.Count; i++) _active.Add(new Active(group, i, cues[i], Spawn(cues[i])));
+        }
+
+        /// <summary>동작이 띄우는 숫자와 이펙트.</summary>
+        private List<FloatingSprites> Spawn(PlaybackCue cue)
+        {
+            var spawned = new List<FloatingSprites>();
+            if (!cue.UnitId.HasValue || !_views.TryGetValue(cue.UnitId.Value, out var view)) return spawned;
+
+            var head = view.Home + new Vector2Int(0, view.HeightPx + settings.numberGapPx);
+            var middle = view.Home + new Vector2Int(0, view.HeightPx / 2);
+            var numbers = new SpriteLayer(art.spriteMaterial, NumberSortingOrder);
+            var effects = new SpriteLayer(art.spriteMaterial, EffectSortingOrder);
+            switch (cue.Kind)
+            {
+                case CueKind.Hit:
+                    spawned.Add(FloatingSprites.Effect(_stage, "Hit Spark", art.hitEffect, middle, effects));
+                    AddHitNumbers(spawned, cue, view, head, numbers);
+                    break;
+                case CueKind.Miss:
+                    spawned.Add(FloatingSprites.Word(_stage, "Miss", new[] { art.miss }, head, numbers));
+                    break;
+                case CueKind.ShieldBreak:
+                case CueKind.ShieldLoss:
+                    spawned.Add(FloatingSprites.Effect(_stage, "Shield Break", art.shieldBreakEffect, middle, effects));
+                    break;
+                case CueKind.Heal:
+                    if (cue.Applied > 0) spawned.Add(FloatingSprites.Number(_stage, cue.Applied, art.smallGreen, head, numbers));
+                    break;
+                case CueKind.ShieldGain:
+                    // 깨질 때 흩어지는 조각이 거꾸로 모인다. 상한에 막혀 더해진 것이 없으면 보이지 않는다.
+                    if (cue.Applied == 0) break;
+                    spawned.Add(FloatingSprites.Effect(_stage, "Shield Gain", art.shieldBreakEffect.Reverse().ToArray(), middle, effects));
+                    spawned.Add(FloatingSprites.Number(_stage, cue.Applied, art.smallTeal, head, numbers));
+                    break;
+            }
+
+            return spawned;
+        }
+
+        /// <summary>
+        /// HP 로 간 피해를 띄운다. 플레이어가 맞으면 빨강, 치명타는 큰 노랑, 나머지는 흰색이다.
+        /// 쉴드가 막은 양은 청록으로 그 위에 띄운다. 쉴드가 다 막으면 청록 하나다.
+        /// </summary>
+        private void AddHitNumbers(List<FloatingSprites> spawned, PlaybackCue cue, UnitView view, Vector2Int head, SpriteLayer layer)
+        {
+            if (cue.HpDamage > 0 || cue.ShieldAbsorbed == 0)
+            {
+                var digits = cue.IsCrit ? art.bigYellow : view.Side == Side.Ally ? art.smallRed : art.smallWhite;
+                spawned.Add(FloatingSprites.Number(_stage, cue.HpDamage, digits, head, layer));
+                head.y += PixelSnap.Height(digits[0]) - 1;
+            }
+
+            if (cue.ShieldAbsorbed > 0) spawned.Add(FloatingSprites.Number(_stage, cue.ShieldAbsorbed, art.smallTeal, head, layer));
+        }
+
+        private void Render()
+        {
+            for (var i = _active.Count - 1; i >= 0; i--)
+            {
+                var active = _active[i];
+                var moment = _cursor.Moment(active.Group, active.Index);
+                foreach (var floating in active.Spawned) floating.Render(moment, settings);
+                if (!moment.IsOver) continue;
+
+                active.Destroy();
+                _active.RemoveAt(i);
+            }
+
+            foreach (var view in _views.Values)
+            {
+                var alive = _cursor.Model[view.UnitId].IsAlive;
+                var current = _active.LastOrDefault(active => active.Cue.UnitId == view.UnitId && UnitView.Animates(active.Cue.Kind));
+                if (current == null)
+                {
+                    view.Render(_cursor.PositionMs, alive, null, 0);
+                    continue;
+                }
+
+                var dying = current.Cue.Kind == CueKind.Death;
+                view.Render(_cursor.PositionMs, alive || dying, _cursor.Moment(current.Group, current.Index), Direction(view, current.Cue));
+            }
+        }
+
+        /// <summary>돌진은 상대 쪽, 맞거나 피하면 자기 진영 쪽이다.</summary>
+        private int Direction(UnitView view, PlaybackCue cue)
+        {
+            if (cue.Kind == CueKind.Lunge && cue.TargetIds.Count > 0)
+            {
+                var targetX = cue.TargetIds.Where(_views.ContainsKey).Select(id => _views[id].Home.x).DefaultIfEmpty(view.Home.x).Average();
+                return targetX >= view.Home.x ? 1 : -1;
+            }
+
+            return view.Side == Side.Ally ? -1 : 1;
+        }
+
+        private void BuildFloor()
+        {
+            if (art.floor.Length == 0) return;
+
+            var floor = new GameObject("Floor").transform;
+            floor.SetParent(_stage, false);
+            var size = layout.floorTiles;
+            for (var y = 0; y < size.y; y++)
+            {
+                for (var x = 0; x < size.x; x++)
+                {
+                    var tile = new GameObject($"Floor {x},{y}").AddComponent<SpriteRenderer>();
+                    tile.transform.SetParent(floor, false);
+                    // 대부분 첫 타일이고 열 칸에 하나쯤 다른 타일이 섞인다. 자리마다 정해져 있어 다시 그려도 같다.
+                    var hash = ((x * 73856093) ^ (y * 19349663)) & 0x7fffffff;
+                    tile.sprite = hash % 10 == 0 && art.floor.Length > 1 ? art.floor[1 + hash / 10 % (art.floor.Length - 1)] : art.floor[0];
+                    tile.sortingOrder = -1000;
+                    if (art.spriteMaterial != null) tile.sharedMaterial = art.spriteMaterial;
+                    tile.transform.localPosition = PixelSnap.ToWorld(new Vector2Int((x - size.x / 2) * 16 + 8, (y - size.y / 2) * 16 + 8));
+                }
+            }
+        }
+
+        private void Clear()
+        {
+            foreach (var active in _active) active.Destroy();
+            _active.Clear();
+            _views.Clear();
+            if (_stage != null)
+            {
+                if (Application.isPlaying) Destroy(_stage.gameObject);
+                else DestroyImmediate(_stage.gameObject);
+            }
+
+            _stage = null;
+            _cursor = null;
+            _script = null;
+        }
+
+        private void OnDestroy() => Clear();
+
+        /// <summary>시작한 동작과 그 동작이 띄운 그림.</summary>
+        private sealed class Active
+        {
+            public Active(int group, int index, PlaybackCue cue, List<FloatingSprites> spawned)
+            {
+                Group = group;
+                Index = index;
+                Cue = cue;
+                Spawned = spawned;
+            }
+
+            public int Group { get; }
+            /// <summary>묶음 안에서 몇 번째 동작인지.</summary>
+            public int Index { get; }
+            public PlaybackCue Cue { get; }
+            public List<FloatingSprites> Spawned { get; }
+
+            public void Destroy()
+            {
+                foreach (var floating in Spawned) floating.Destroy();
+                Spawned.Clear();
+            }
+        }
+    }
+}

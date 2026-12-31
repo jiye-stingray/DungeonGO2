@@ -10,6 +10,9 @@
 
   <ItemGroup>
     <Compile Include="../../Assets/Tests/EditMode/Battle/**/*.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/BattlePlayback/BattlePlaybackScriptTests.cs" />
+    <Compile Include="../../Assets/Scripts/BattleData/**/*.cs" />
+    <Compile Include="../../Assets/Scripts/BattlePlayback/**/*.cs" />
   </ItemGroup>
 
   <ItemGroup>
