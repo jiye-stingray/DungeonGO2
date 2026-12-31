@@ -1,0 +1,103 @@
+battle seed=918273 maxRounds=50
+unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10
+unit 1 Enemy Normal mon_slime_01 slot=0 hp=300 atk=40 spd=8
+unit 2 Enemy Normal mon_slime_01 slot=1 hp=300 atk=40 spd=8
+unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
+1 RoundStarted round=1 queue=0,1,2,3
+2 TurnStarted actor=0
+3 ActionChosen actor=0 action=BasicAttack targets=1
+4 Damaged actor=0 target=1 amount=101 hp=199
+5 TurnStarted actor=1
+6 ActionChosen actor=1 action=BasicAttack targets=0
+7 Damaged actor=1 target=0 amount=38 hp=962
+8 TurnStarted actor=2
+9 ActionChosen actor=2 action=BasicAttack targets=0
+10 Damaged actor=2 target=0 amount=41 hp=921
+11 TurnStarted actor=3
+12 ActionChosen actor=3 action=BasicAttack targets=0
+13 Damaged actor=3 target=0 amount=41 hp=880
+14 RoundStarted round=2 queue=0,1,2,3
+15 TurnStarted actor=0
+16 ActionChosen actor=0 action=BasicAttack targets=1
+17 Damaged actor=0 target=1 amount=99 hp=100
+18 TurnStarted actor=1
+19 ActionChosen actor=1 action=BasicAttack targets=0
+20 Damaged actor=1 target=0 amount=41 hp=839
+21 TurnStarted actor=2
+22 ActionChosen actor=2 action=BasicAttack targets=0
+23 Damaged actor=2 target=0 amount=40 hp=799
+24 TurnStarted actor=3
+25 ActionChosen actor=3 action=BasicAttack targets=0
+26 Damaged actor=3 target=0 amount=40 hp=759
+27 RoundStarted round=3 queue=0,1,2,3
+28 TurnStarted actor=0
+29 ActionChosen actor=0 action=BasicAttack targets=1
+30 Damaged actor=0 target=1 amount=96 hp=4
+31 TurnStarted actor=1
+32 ActionChosen actor=1 action=BasicAttack targets=0
+33 Damaged actor=1 target=0 amount=40 hp=719
+34 TurnStarted actor=2
+35 ActionChosen actor=2 action=BasicAttack targets=0
+36 Damaged actor=2 target=0 amount=38 hp=681
+37 TurnStarted actor=3
+38 ActionChosen actor=3 action=BasicAttack targets=0
+39 Damaged actor=3 target=0 amount=41 hp=640
+40 RoundStarted round=4 queue=0,1,2,3
+41 TurnStarted actor=0
+42 ActionChosen actor=0 action=BasicAttack targets=1
+43 Damaged actor=0 target=1 amount=104 hp=0
+44 UnitDied actor=0 target=1
+45 TurnStarted actor=2
+46 ActionChosen actor=2 action=BasicAttack targets=0
+47 Damaged actor=2 target=0 amount=39 hp=601
+48 TurnStarted actor=3
+49 ActionChosen actor=3 action=BasicAttack targets=0
+50 Damaged actor=3 target=0 amount=42 hp=559
+51 RoundStarted round=5 queue=0,2,3
+52 TurnStarted actor=0
+53 ActionChosen actor=0 action=BasicAttack targets=2
+54 Damaged actor=0 target=2 amount=99 hp=201
+55 TurnStarted actor=2
+56 ActionChosen actor=2 action=BasicAttack targets=0
+57 Damaged actor=2 target=0 amount=41 hp=518
+58 TurnStarted actor=3
+59 ActionChosen actor=3 action=BasicAttack targets=0
+60 Damaged actor=3 target=0 amount=41 hp=477
+61 RoundStarted round=6 queue=0,2,3
+62 TurnStarted actor=0
+63 ActionChosen actor=0 action=BasicAttack targets=2
+64 Damaged actor=0 target=2 amount=103 hp=98
+65 TurnStarted actor=2
+66 ActionChosen actor=2 action=BasicAttack targets=0
+67 Damaged actor=2 target=0 amount=38 hp=439
+68 TurnStarted actor=3
+69 ActionChosen actor=3 action=BasicAttack targets=0
+70 Damaged actor=3 target=0 amount=38 hp=401
+71 RoundStarted round=7 queue=0,2,3
+72 TurnStarted actor=0
+73 ActionChosen actor=0 action=BasicAttack targets=2
+74 Damaged actor=0 target=2 amount=103 hp=0
+75 UnitDied actor=0 target=2
+76 TurnStarted actor=3
+77 ActionChosen actor=3 action=BasicAttack targets=0
+78 Damaged actor=3 target=0 amount=40 hp=361
+79 RoundStarted round=8 queue=0,3
+80 TurnStarted actor=0
+81 ActionChosen actor=0 action=BasicAttack targets=3
+82 Damaged actor=0 target=3 amount=103 hp=197
+83 TurnStarted actor=3
+84 ActionChosen actor=3 action=BasicAttack targets=0
+85 Damaged actor=3 target=0 amount=40 hp=321
+86 RoundStarted round=9 queue=0,3
+87 TurnStarted actor=0
+88 ActionChosen actor=0 action=BasicAttack targets=3
+89 Damaged actor=0 target=3 amount=101 hp=96
+90 TurnStarted actor=3
+91 ActionChosen actor=3 action=BasicAttack targets=0
+92 Damaged actor=3 target=0 amount=39 hp=282
+93 RoundStarted round=10 queue=0,3
+94 TurnStarted actor=0
+95 ActionChosen actor=0 action=BasicAttack targets=3
+96 Damaged actor=0 target=3 amount=101 hp=0
+97 UnitDied actor=0 target=3
+98 BattleEnded result=Win reason=EnemiesDefeated round=10
