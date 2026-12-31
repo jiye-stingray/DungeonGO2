@@ -88,7 +88,7 @@ flowchart LR
 | 새 `EnergyConfig` | `MaxEnergy`, `InitialEnergy`, `GainPerTurn`, `GainPerBasicAttack`. 만든 뒤 바뀌지 않는다. 생성자가 음수와 `InitialEnergy > MaxEnergy` 를 거절한다 |
 | 새 `SkillDef`, `SkillInstance` (`BattleSkill.cs`) | 정의(바뀌지 않음, 생성자가 값을 거른다)와 전투 안의 스킬 하나(`InstanceId`, `OwnerUnitId`, `Def`) |
 | 새 `AutoBattlePolicy` | `SkillPriority`, `HealThresholdPercent`, `PreferAoeWhenEnemies`. `Choose(유닛, 살아 있는 적 수)` 가 스킬 또는 null(일반 공격)을 준다 |
-| `UnitSetup` | `int? Energy` 대신 `EnergyConfig Energy` 와 `List<SkillDef> Skills`(기본 빈 목록) |
+| `UnitSetup` | `int? Energy` 대신 `EnergyConfig EnergyConfig` 와 `List<SkillDef> Skills`(기본 빈 목록) |
 | `BattleSetup` | `AutoBattlePolicy`(없으면 거절) |
 | `BattleUnit` | `Energy` 는 밖에서 읽기만. `EnergyConfig`(에너지가 없으면 null), `Skills`, `CanUse(skill)`(자기 스킬이고 코스트가 충분한가) |
 | `BattleSimulation` | `SubmitAction(ActionType, int? skillInstanceId = null)`, `ChangeEnergy(대상, 증감, 행위자, 발동 주체)`, 아래 턴 흐름 |
@@ -203,6 +203,7 @@ flowchart LR
 | 2 | c(3), b(2), a(1) | Sequential | b |
 | 0 | a(1) | 기본 | 일반 공격 |
 | 3 | a(1), 회복(2) | HP 51/100, 기준 50 | a |
+| 3 | a(1), 회복(2) | HP 505/1000, 25000000/30000000, 기준 50 | a |
 | 3 | a(1), 회복(2) | HP 50/100, 기준 50 | 회복 |
 | 1 | 회복(1) | HP 51/100, 기준 50 | 일반 공격 |
 | 3 | 전체(1), b(3) | 적 3, 기준 3 | 전체 |
@@ -255,3 +256,8 @@ Codex 검토(gpt-6.3-astra, 1회)의 지적은 아래를 빼고 모두 반영했
 - 게이지, 버튼의 코스트 숫자와 비활성 표시, 보스 게이지: 화면이라 범위 밖이다. 화면은 `Energy`, `EnergyConfig`, `Skills`, `CanUse` 를 읽으면 된다.
 - 능동 스킬 4개 제한: 슬롯은 06 규칙 3 이다. 지금 막으면 슬롯 규칙의 절반만 생긴다.
 - 펫 배틀 스킬의 주기 발동(06), 상한·충전량 변경(07), 코스트 변경(4-3)이 완료조건에 없다는 지적: "넣지 않는 것"과 대응표대로 그 기획서의 몫이다.
+
+## 구조 판정에서 반영하지 않은 것
+
+- 플레이어와 정책 값이 JSON 과 `BattleTestKit` 에 각각 있다: 유니티에는 JSON 을 읽는 코드가 없어 01 부터 기준 로그로 맞춰 본다. 두 JSON 의 플레이어가 같은지는 `Tools/check.sh` 가 비교한다. 로그에 드러나지 않는 정책 값(회복 기준)의 차이는 잡지 못한다. 데이터를 ScriptableObject 로 옮길 때 한 곳으로 모은다.
+- 대기·선택 중·행동 중을 상태 하나로 합치기: 01 부터 있던 구조다. 제출된 행동이 두 필드에 겹치던 것만 줄였다.
