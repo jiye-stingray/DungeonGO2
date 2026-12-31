@@ -68,8 +68,10 @@ namespace DungeonGO2.Battle
                 if (!unit.StatusList.Contains(status)) continue;
                 status.RemainingTurns--;
                 if (status.RemainingTurns > 0) continue;
+                _battle.BeginStatus(status);
                 Detach(unit, status, EventType.StatusExpired, new StatusExpiredPayload(status.InstanceId, status.Def.Id));
                 if (unit.Shield == 0) ClearShields(unit);
+                _battle.EndActivation();
             }
         }
 

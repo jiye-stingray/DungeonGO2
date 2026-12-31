@@ -15,6 +15,49 @@ namespace DungeonGO2.Battle
         public int Id { get; }
     }
 
+    /// <summary>
+    /// 이벤트를 낸 발동 하나와 그 안의 자리. 발동은 유닛의 행동, 패시브 한 번, 상태 하나의 틱이나 만료, 구독 콜백 한 번이다.
+    /// 발동 도중에 일어난 발동(반격, 버티기, 사망 구독 등)은 따로 번호를 받고 ParentId 가 바깥 발동이다.
+    /// 펫의 패시브는 스킬의 SourceRef 가 Companion 이고, 반격은 PassiveTrigger 가 OnHitTaken 인 패시브다.
+    /// </summary>
+    public sealed class EventOrigin
+    {
+        internal EventOrigin(int activationId, int? parentId, ActivationKind kind, int? skillInstanceId, int? statusInstanceId,
+            SkillTrigger? passiveTrigger, TriggerType? callbackTrigger, int? effect, int? hit)
+        {
+            ActivationId = activationId;
+            ParentId = parentId;
+            Kind = kind;
+            SkillInstanceId = skillInstanceId;
+            StatusInstanceId = statusInstanceId;
+            PassiveTrigger = passiveTrigger;
+            CallbackTrigger = callbackTrigger;
+            Effect = effect;
+            Hit = hit;
+        }
+
+        /// <summary>전투 안에서 발동마다 다르고, 나중의 발동일수록 크다.</summary>
+        public int ActivationId { get; }
+        /// <summary>이 발동이 일어날 때 열려 있던 바깥 발동. 없으면 null.</summary>
+        public int? ParentId { get; }
+        public ActivationKind Kind { get; }
+        /// <summary>행동의 스킬, 발동한 패시브, 상태를 붙인 스킬. 일반 공격과 콜백은 null.</summary>
+        public int? SkillInstanceId { get; }
+        /// <summary>Status 발동의 상태 번호. 다른 종류는 null.</summary>
+        public int? StatusInstanceId { get; }
+        /// <summary>Passive 발동의 시점. 다른 종류는 null.</summary>
+        public SkillTrigger? PassiveTrigger { get; }
+        /// <summary>Trigger 발동의 시점. 다른 종류는 null.</summary>
+        public TriggerType? CallbackTrigger { get; }
+        /// <summary>
+        /// 스킬 효과 목록에서 지금 실행 중인 효과의 번호, 0 부터. 일반 공격은 0 이다. 효과 밖이면 null 이다.
+        /// 스킬 전체의 대상을 고른 TargetsResolved 는 null 이고, 효과가 따로 대상을 고른 것만 그 효과의 번호다.
+        /// </summary>
+        public int? Effect { get; }
+        /// <summary>피해 효과의 몇 번째 히트인가, 0 부터. 피해 효과 밖이면 null.</summary>
+        public int? Hit { get; }
+    }
+
     public sealed class RoundStartedPayload
     {
         internal RoundStartedPayload(int round, IReadOnlyList<int> queue)
@@ -261,8 +304,9 @@ namespace DungeonGO2.Battle
 
     public sealed class BattleEvent
     {
-        internal BattleEvent(int seq, EventType type, int? actorId, int? targetId, SourceRef? sourceRef, object payload)
+        internal BattleEvent(int seq, EventType type, int? actorId, int? targetId, SourceRef? sourceRef, object payload, EventOrigin origin)
         {
+            Origin = origin;
             Seq = seq;
             Type = type;
             ActorId = actorId;
@@ -278,5 +322,7 @@ namespace DungeonGO2.Battle
         public int? TargetId { get; }
         public SourceRef? SourceRef { get; }
         public object Payload { get; }
+        /// <summary>이 이벤트를 낸 발동. 라운드와 턴의 진행처럼 발동 밖의 일이면 null.</summary>
+        public EventOrigin Origin { get; }
     }
 }
