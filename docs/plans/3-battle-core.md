@@ -123,7 +123,7 @@ flowchart LR
 - `Step()` → `Advanced` / `WaitingForInput` / `Ended`. 유닛 턴 하나까지 나아간다. 첫 호출은 BattleStart 와 1라운드 시작을, 라운드가 넘어갈 때는 RoundEnd 와 RoundStart 를 앞에 붙여 처리한다. 대기 중이었으면 그 턴의 행동 선택부터 잇고 TurnStart 를 다시 부르지 않는다.
 - `SubmitAction(ActionType)`, `SetAutoBattle(bool)`, `SetSpeed(int)` 는 값만 바꾸고 진행은 다음 `Step()` 이 한다.
 - `Subscribe(TriggerType, 콜백)` 은 첫 `Step()` 전에만 되고, 같은 시점은 등록한 순서대로 부른다. 콜백은 시점, 유닛, 원인 유닛을 받는다.
-- `ApplyDamage(대상, 양, 행위자, 발동 주체)` 가 HP 를 바꾸는 단 하나의 창구다. 트리거와 규칙 안에서만 부를 수 있다. 밖에서 HP 를 바꿀 수 있으면 시드와 입력만으로 결과가 정해지지 않는다(8-1). Damaged 기록 → HP 0 이면 `isAlive=false`, UnitDied 기록과 트리거 → 승패 체크(G2) 순서다. 죽은 대상과 결과가 정해진 뒤의 호출은 무시하고, 음수는 예외다.
+- `ApplyDamage(대상, 양, 행위자, 발동 주체)` 가 피해로 HP 를 깎는 단 하나의 창구다(최대 HP 가 줄어 잘리는 것은 [04 계획서](13-stat-model.md)의 보정이 맡는다). 트리거와 규칙 안에서만 부를 수 있다. 밖에서 HP 를 바꿀 수 있으면 시드와 입력만으로 결과가 정해지지 않는다(8-1). Damaged 기록 → HP 0 이면 `isAlive=false`, UnitDied 기록과 트리거 → 승패 체크(G2) 순서다. 죽은 대상과 결과가 정해진 뒤의 호출은 무시하고, 음수는 예외다.
 - 콜백이나 규칙 안에서 `Step()` 을 부르면 예외다. 콜백이나 규칙이 예외를 던진 전투는 중간 상태라 그 자리에서 멈춘다(바깥 콜백이 삼켜도 이벤트가 더 나지 않고, 그 `Step()` 과 뒤의 `Step()` 은 예외).
 - `Roll(min, max)` 이 난수를 뽑는 단 하나의 길이다. `ApplyDamage` 처럼 트리거와 규칙 안에서만 되고, 난수 객체는 밖에 내주지 않는다.
 
