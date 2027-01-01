@@ -6,7 +6,8 @@
         "UnityEditor.TestRunner",
         "DungeonGO2.Battle",
         "DungeonGO2.Battle.Playback",
-        "DungeonGO2.Battle.View"
+        "DungeonGO2.Battle.View",
+        "DungeonGO2.Battle.Data"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

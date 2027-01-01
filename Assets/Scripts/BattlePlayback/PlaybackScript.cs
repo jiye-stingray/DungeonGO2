@@ -28,6 +28,7 @@ namespace DungeonGO2.Battle.Playback
         public IReadOnlyList<PlaybackGroup> Groups { get; }
         /// <summary>알지 못해 건너뛴 이벤트. 재생은 멈추지 않는다.</summary>
         public IReadOnlyList<SkippedEvent> Skipped { get; }
+        /// <summary>전투의 결과. 끝나지 않은 토막(BuildPart)은 None 이다.</summary>
         public Result Result { get; }
         /// <summary>고를 수 있는 배속. 전투 설정의 값이다.</summary>
         public IReadOnlyList<int> SpeedOptions { get; }
@@ -49,10 +50,20 @@ namespace DungeonGO2.Battle.Playback
         public static PlaybackScript Build(IReadOnlyList<UnitSnapshot> start, IEnumerable<BattleEvent> events, IReadOnlyList<UnitSnapshot> final,
             Result result, IReadOnlyList<int> speedOptions, int speed)
         {
+            if (result == Result.None) throw new ArgumentException("the battle has not ended");
+            return BuildPart(start, events, final, result, speedOptions, speed);
+        }
+
+        /// <summary>
+        /// 전투의 한 토막을 만든다. 직접 조작하는 전투는 한 번 나아갈 때마다 새로 남은 이벤트만 재생한다.
+        /// start 는 토막 앞, final 은 토막 끝의 유닛이고, 전투가 아직 끝나지 않았으면 result 는 None 이다.
+        /// </summary>
+        public static PlaybackScript BuildPart(IReadOnlyList<UnitSnapshot> start, IEnumerable<BattleEvent> events, IReadOnlyList<UnitSnapshot> final,
+            Result result, IReadOnlyList<int> speedOptions, int speed)
+        {
             if (start == null) throw new ArgumentNullException(nameof(start));
             if (events == null) throw new ArgumentNullException(nameof(events));
             if (final == null) throw new ArgumentNullException(nameof(final));
-            if (result == Result.None) throw new ArgumentException("the battle has not ended");
             if (start.Count != final.Count) throw new ArgumentException("start and final have a different number of units");
             if (start.Where((unit, i) => unit.UnitId != i || final[i].UnitId != i).Any()) throw new ArgumentException("unit ids must be the indices");
             if (speedOptions == null || speedOptions.Count == 0 || speedOptions.Any(option => option <= 0)) throw new ArgumentException("speedOptions must be positive");
