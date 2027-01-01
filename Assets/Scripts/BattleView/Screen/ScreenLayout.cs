@@ -258,6 +258,13 @@ namespace DungeonGO2.Battle.View.Screen
         }
 
         public const int StatusChipWidth = 12;
+
+        /// <summary>
+        /// 플레이어 HP 숫자(size 는 테두리까지 잰 글자 크기)의 자리. HP 줄 가운데에 두되, 왼쪽 끝이 HP 줄 왼쪽보다 나가지 않는다.
+        /// 긴 숫자는 오른쪽(적 쪽)으로 늘어나 왼쪽의 펫 자리를 침범하지 않는다.
+        /// </summary>
+        public static RectInt PlayerNumberOf(PlayerBlock block, Vector2Int size) =>
+            new RectInt(Math.Max(block.Number.x - size.x / 2, block.Hp.x), block.Number.y, size.x, size.y);
     }
 
     public readonly struct EnemyHead

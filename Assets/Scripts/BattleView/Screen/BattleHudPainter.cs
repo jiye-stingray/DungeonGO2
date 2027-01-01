@@ -207,7 +207,9 @@ namespace DungeonGO2.Battle.View.Screen
             _targets.Add(new HudTarget(new RectInt(block.Hp.x, block.Top.y, block.Hp.width, bottom - block.Top.y), HudButton.None, -1, null));
             if (block.Statuses.HasValue) StatusRow(block.Statuses.Value.x, block.Statuses.Value.y, statuses);
             PixelShapes.HpBar(_p, block.Hp.x, block.Hp.y, block.Hp.width, block.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
-            _p.Text(G7, $"{unit.Hp}/{unit.MaxHp}", block.Number.x, block.Number.y, Palette.White, OverlayOrder, TextAlign.Center, Palette.Outline);
+            var hpText = $"{unit.Hp}/{unit.MaxHp}";
+            var number = ScreenLayout.PlayerNumberOf(block, G7.Measure(hpText, outline: true));
+            _p.Text(G7, hpText, number.x, number.y, Palette.White, OverlayOrder, TextAlign.Left, Palette.Outline);
             if (hud?.Energy != null && hud.MaxEnergy > 0)
             {
                 PixelShapes.Cells(_p, block.Energy.x, block.Energy.y, hud.MaxEnergy, hud.Energy.Value, 9, 6, OverlayOrder);

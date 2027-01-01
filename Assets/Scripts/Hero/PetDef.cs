@@ -10,9 +10,9 @@ namespace DungeonGO2.Hero
     {
         public PetModifier(StatType stat, ModifierKind kind, StatNumber baseValue, StatNumber growthPerLevel)
         {
-            if (!Enum.IsDefined(typeof(StatType), stat)) throw new ArgumentException("pet modifier stat is unknown");
-            if (!Enum.IsDefined(typeof(ModifierKind), kind)) throw new ArgumentException("pet modifier kind is unknown");
             if (growthPerLevel.Tenths < 0) throw new ArgumentException("pet modifier growthPerLevel is negative");
+            // 스탯·종류·값의 규칙은 전투의 보정과 같다. 전투에 넣을 수 없는 보정은 정의를 읽을 때 거절한다.
+            ToModifier(stat, kind, baseValue, 0);
             Stat = stat;
             Kind = kind;
             BaseValue = baseValue;
@@ -23,6 +23,12 @@ namespace DungeonGO2.Hero
         public ModifierKind Kind { get; }
         public StatNumber BaseValue { get; }
         public StatNumber GrowthPerLevel { get; }
+
+        /// <summary>이 보정을 level 에서 slot 칸의 펫이 준 전투 보정으로.</summary>
+        public StatModifier At(int level, int slot) => ToModifier(Stat, Kind, ValueAt(level), slot);
+
+        private static StatModifier ToModifier(StatType stat, ModifierKind kind, StatNumber value, int slot) =>
+            new StatModifier(stat, kind, value, new StatSource(StatSourceKind.Pet, slot));
 
         /// <summary>value(level) = baseValue + growthPerLevel × (level - 1) (09 규칙 4-3).</summary>
         public StatNumber ValueAt(int level)

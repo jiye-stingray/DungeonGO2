@@ -43,10 +43,10 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
         public void UnitsAndTheirHeads_DoNotOverlapAndStayOnTheField(string normal, int count, int bossOrder)
         {
             var boxes = new SpriteBoxes(ScreenArt.spriteBoxes);
-            // 보스 HP 숫자와 플레이어 HP 글자는 가장 긴 값으로 잰다.
+            // 보스 HP 숫자와 플레이어 HP 글자는 긴 값으로 잰다. 플레이어 HP 는 다섯 자리(99999/99999)까지 잰다.
             var g7 = new PixelFont(ScreenArt.galmuri7.metrics, ScreenArt.galmuri7.atlas);
             var bossHp = g7.Measure("9999", outline: true);
-            var playerHp = g7.Measure("9999/9999", outline: true);
+            var playerHp = g7.Measure("99999/99999", outline: true);
             var units = new List<(string Name, RectInt[] Rects)>();
 
             var player = Frames(boxes, "player");
@@ -55,13 +55,13 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
             {
                 ScreenLayout.InkRect(ScreenLayout.PlayerFeet, player), new RectInt(block.Hp.x, block.Hp.y - 2, block.Hp.width, block.Hp.height + 2),
                 block.Energy, block.Statuses.Value,
-                new RectInt(block.Number.x - playerHp.x / 2, block.Number.y, playerHp.x, playerHp.y)
+                ScreenLayout.PlayerNumberOf(block, playerHp)
             }));
-            // 펫 셋. 칸마다 세 그림 중 어느 것이 서도 되게 세 그림을 합친 상자로 잰다.
+            // 펫 셋. 칸마다 세 그림 중 어느 것이 서도 되게 세 그림의 대기·달리기(돌진) 프레임을 합친 상자로 잰다.
             // 아군 표시는 발밑 그림자처럼 그림 아래 줄에 걸치므로, 그림과 표시를 합친 한 덩어리로 잰다.
             // 펫은 스킬을 쓸 때 오른쪽(적이나 플레이어 쪽)으로 돌진하므로 그 거리까지 잰다.
             var lunge = AssetDatabase.LoadAssetAtPath<BattlePlaybackSettings>("Assets/Data/BattlePlayback/BattlePlaybackSettings.asset").lungePx;
-            var pet = boxes.Union(new[] { "imp", "angel", "tiny_slug" }.SelectMany(key => PlaybackArt.units.First(unit => unit.sourceId == key).idle));
+            var pet = boxes.Union(new[] { "imp", "angel", "tiny_slug" }.Select(key => PlaybackArt.units.First(unit => unit.sourceId == key)).SelectMany(unit => unit.idle.Concat(unit.run)));
             for (var slot = 0; slot < 3; slot++)
             {
                 var feet = ScreenLayout.PetFeet(slot);

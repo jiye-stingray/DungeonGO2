@@ -149,9 +149,14 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             CollectionAssert.AreEqual(new[] { 0, 1, 2 }, fired, "펫 셋이 모두 발동했다");
             CollectionAssert.AreEqual(fired, lunged.Select(cue => cue.CompanionId.Value).Distinct().OrderBy(id => id), "발동한 펫마다 돌진이 있다");
-            var activations = events.Where(e => e.Type == EventType.TargetsResolved && e.SourceRef?.Kind == SourceKind.Companion && e.Origin?.Effect == null)
-                .Select(e => e.Origin.ActivationId).Distinct().Count();
-            Assert.AreEqual(activations, lunged.Length, "펫 발동 하나에 돌진은 한 번이다(공격 스킬의 자기 버프 효과는 따로 나가지 않는다)");
+            // 펫 발동 하나에 돌진은 한 번이다. 효과마다 대상을 따로 골라도(공격과 자기 버프) 더 나가지 않는다.
+            foreach (var pet in fired)
+            {
+                var activations = events.Where(e => e.Type == EventType.TargetsResolved && e.SourceRef?.Kind == SourceKind.Companion && e.SourceRef.Value.Id == pet)
+                    .Select(e => e.Origin.ActivationId).Distinct().Count();
+                Assert.AreEqual(activations, lunged.Count(cue => cue.CompanionId == pet), "펫 " + pet + " 의 발동 수와 돌진 수");
+            }
+
             var selfSkills = lunged.Where(cue => cue.TargetIds.All(id => units.Single(unit => unit.UnitId == id).Side == Side.Ally)).ToArray();
             Assert.IsNotEmpty(selfSkills, "아군에게 쓴 펫 스킬도 돌진으로 보인다");
         }

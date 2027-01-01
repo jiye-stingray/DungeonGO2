@@ -285,6 +285,7 @@ namespace DungeonGO2.Tests.EditMode.Hero
         [TestCase("\"battleSkillId\": \"pet_freya_battle\"", "\"battleSkillId\": \"nope\"", "pet pet_freya: unknown skill: nope")]
         [TestCase("\"baseValue\": 20,", "\"base\": 20,", "modifiers has an unknown field: base")]
         [TestCase("\"id\": \"pet_moss\"", "\"id\": \"pet_freya\"", "pet pet_freya is defined twice")]
+        [TestCase("{ \"stat\": \"Atk\", \"kind\": \"Flat\"", "{ \"stat\": \"CritRate\", \"kind\": \"Percent\"", "modifier kind of CritRate must be Flat")]
         public void Reader_RejectsBadPets(string from, string to, string word)
         {
             var text = Encoding.UTF8.GetString(BattleDataFile.Bytes("pets.json"));

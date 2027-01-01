@@ -610,18 +610,30 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
         /// 다시 하기는 같은 판을 처음부터 하고, 계속을 누르면 판 고르기 대신 Closed 가 알린다.
         /// </summary>
         [UnityTest]
-        public IEnumerator StartBattleWithASetup_EndsThroughEventsWithoutThePicker()
+        public IEnumerator StartBattleWithASetupMaker_EndsThroughEventsWithoutThePicker()
         {
             var reader = new BattleDataReader(_screen.skills.bytes, _screen.statuses.bytes, _screen.battleConfig.bytes);
             var bytes = _screen.battles[BattleIndex("pet-boss-battle")].bytes;
-            var setup = reader.Battle(bytes, 918273);
-            setup.Player.StartHp = 700;
+            var made = 0;
+            BattleSetup MakeSetup()
+            {
+                made++;
+                var setup = reader.Battle(bytes, 918273);
+                setup.Player.StartHp = 700;
+                return setup;
+            }
+
             ResultView ended = null;
             ResultView closed = null;
+            var closedCount = 0;
             _screen.Ended += view => ended = view;
-            _screen.Closed += view => closed = view;
+            _screen.Closed += view =>
+            {
+                closed = view;
+                closedCount++;
+            };
 
-            _screen.StartBattle(setup);
+            _screen.StartBattle(MakeSetup);
             yield return null;
             Assert.IsFalse(_screen.Picking);
             Assert.AreEqual(700, _screen.Battle.State.Units[0].CurrentHp, "넘긴 판의 시작 HP 로 시작한다");
@@ -643,6 +655,7 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
 
             _screen.Retry();
             yield return null;
+            Assert.AreEqual(2, made, "다시 하기는 판을 새로 만든다");
             Assert.IsNull(_screen.Result, "다시 하기는 같은 판을 처음부터");
             Assert.AreEqual(700, _screen.Battle.State.Units[0].CurrentHp);
             for (var frame = 0; frame < MaxFrames && _screen.Result == null; frame++)
@@ -655,7 +668,10 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             Assert.AreEqual(first, BattleLogText.Write(_screen.Battle.State), "같은 판이라 같은 결과다");
             Tap(HudButton.Continue);
             yield return null;
+            Tap(HudButton.Continue);
+            yield return null;
             Assert.IsNotNull(closed, "계속을 누르면 Closed 가 알린다");
+            Assert.AreEqual(1, closedCount, "Closed 는 판마다 한 번이다");
             Assert.IsFalse(_screen.Picking, "밖에서 시작한 판은 판 고르기를 열지 않는다");
         }
 

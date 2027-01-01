@@ -56,8 +56,10 @@ namespace DungeonGO2.Battle.View.Screen
         private HudTracker _tracker;
         private BattlePart _part;
         private int _battleIndex = -1;
-        /// <summary>StartBattle(BattleSetup) 로 받은 판. 다시 하기에 쓴다.</summary>
-        private BattleSetup _external;
+        /// <summary>StartBattle(Func) 로 받은 판 만들기. 다시 하기에 쓴다.</summary>
+        private Func<BattleSetup> _external;
+        /// <summary>이 판의 Closed 를 이미 알렸다.</summary>
+        private bool _closedSent;
         private int _speed;
         private bool _autoBattle;
         private bool _skipAll;
@@ -99,11 +101,22 @@ namespace DungeonGO2.Battle.View.Screen
         public HudScene LastScene { get; private set; }
         /// <summary>결과 창이 떴다.</summary>
         public event Action<ResultView> Ended;
-        /// <summary>StartBattle(BattleSetup) 로 시작한 판의 결과 창에서 계속이나 나가기를 눌렀다. 이때는 판 고르기를 열지 않는다.</summary>
+        /// <summary>밖에서 시작한 판(StartBattle(Func))의 결과 창에서 계속이나 나가기를 눌렀다. 판마다 한 번만 알리고, 판 고르기를 열지 않는다.</summary>
         public event Action<ResultView> Closed;
 
         private void Start()
         {
+            Prepare();
+            // 다른 컴포넌트가 먼저 판을 시작했으면 그 판을 둔다.
+            if (_live != null || _picking) return;
+            if (showPicker && battles.Length > 1) ShowPicker();
+            else if (battles.Length > 0) StartBattle(0);
+        }
+
+        /// <summary>읽기와 HUD 를 한 번 준비한다. Start 보다 먼저 판을 시작해도 된다.</summary>
+        private void Prepare()
+        {
+            if (_hud != null) return;
             _reader = new BattleDataReader(skills.bytes, statuses.bytes, battleConfig.bytes);
             if (pets != null) _pets = _reader.Pets(pets.bytes).ToDictionary(pet => pet.Id);
             var root = new GameObject("HUD Canvas");
@@ -116,9 +129,6 @@ namespace DungeonGO2.Battle.View.Screen
             director.Numbers = new ScreenNumbers(_hud, screenArt, HeadTop, TickStatus);
             director.GroupStarted += OnGroupStarted;
             _autoBattle = false;
-
-            if (showPicker && battles.Length > 1) ShowPicker();
-            else if (battles.Length > 0) StartBattle(0);
         }
 
         private void OnDestroy()
@@ -133,25 +143,31 @@ namespace DungeonGO2.Battle.View.Screen
         public void StartBattle(int index)
         {
             if (index < 0 || index >= battles.Length) throw new ArgumentOutOfRangeException(nameof(index));
+            Prepare();
             _battleIndex = index;
             _external = null;
             Begin(_reader.Battle(battles[index].bytes, seed));
         }
 
         /// <summary>
-        /// 밖에서 만든 판(런의 PrepareBattle 등)을 처음부터 시작한다. 판 고르기를 거치지 않는다. 다시 하기는 같은 판을 처음부터 한다.
-        /// 끝나면 <see cref="Ended"/> 가 결과를 알리고, 플레이어의 남은 HP 는 <see cref="Battle"/> 의 State 에서 읽는다.
-        /// 씬에 판 목록 없이 쓰려면 battles 를 비운다. 그러면 시작할 때 아무 판도 열지 않고 이 호출을 기다린다.
+        /// 밖에서 만드는 판(런의 PrepareBattle 등)을 처음부터 시작한다. 판 고르기를 거치지 않는다.
+        /// makeSetup 은 부를 때마다 같은 판을 새로 만들어야 한다. 시작할 때와 다시 하기 때 부르고, 받은 판은 화면이 자동전투·배속을 넣어 쓴다.
+        /// 끝나면 <see cref="Ended"/> 가 결과를 알리고, 플레이어의 남은 HP 는 <see cref="Battle"/> 의 State 에서 읽는다. 결과 창의 계속·나가기는 <see cref="Closed"/> 가 알린다.
+        /// 씬에 판 목록 없이 쓰려면 battles 를 비운다. 그러면 시작할 때 아무 판도 열지 않고 이 호출을 기다린다. Start 보다 먼저 불러도 된다.
         /// </summary>
-        public void StartBattle(BattleSetup setup)
+        public void StartBattle(Func<BattleSetup> makeSetup)
         {
+            _external = makeSetup ?? throw new ArgumentNullException(nameof(makeSetup));
+            Prepare();
             _battleIndex = -1;
-            _external = setup ?? throw new ArgumentNullException(nameof(setup));
-            Begin(setup);
+            Begin(NewExternalSetup());
         }
+
+        private BattleSetup NewExternalSetup() => _external() ?? throw new InvalidOperationException("makeSetup returned null");
 
         private void Begin(BattleSetup setup)
         {
+            _closedSent = false;
             setup.AutoBattle = _autoBattle;
             if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
 
@@ -269,7 +285,7 @@ namespace DungeonGO2.Battle.View.Screen
         /// <summary>결과 창의 "다시": 같은 판을 같은 시드로 처음부터.</summary>
         public void Retry()
         {
-            if (_external != null) Begin(_external);
+            if (_external != null) Begin(NewExternalSetup());
             else StartBattle(_battleIndex);
         }
 
@@ -535,8 +551,12 @@ namespace DungeonGO2.Battle.View.Screen
                 case HudButton.Retry: Retry(); break;
                 case HudButton.Continue:
                 case HudButton.Exit:
-                    if (_external != null) Closed?.Invoke(_result);
-                    else ShowPicker();
+                    if (_external == null) ShowPicker();
+                    else if (!_closedSent)
+                    {
+                        _closedSent = true;
+                        Closed?.Invoke(_result);
+                    }
                     break;
                 case HudButton.Pick: StartBattle(target.Index); break;
             }

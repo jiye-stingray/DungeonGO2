@@ -103,8 +103,7 @@ namespace DungeonGO2.Hero
                 SourceId = character.Id,
                 UnitType = UnitType.Player,
                 BaseStats = character.StatsAt(loadout.Level),
-                Modifiers = pets.SelectMany(pet => pet.Pet.Def.Modifiers.Select(modifier =>
-                        new StatModifier(modifier.Stat, modifier.Kind, modifier.ValueAt(pet.Pet.Level), new StatSource(StatSourceKind.Pet, pet.Slot))))
+                Modifiers = pets.SelectMany(pet => pet.Pet.Def.Modifiers.Select(modifier => modifier.At(pet.Pet.Level, pet.Slot)))
                     .Concat(runModifiers).ToList(),
                 InitialEnergy = character.InitialEnergy,
                 Skills = skills,
