@@ -318,9 +318,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>K 가 100 인 피해 설정.</summary>
         public static DamageConfig Damage(StatNumber variancePercent, int minDamage = 1) => new DamageConfig(100, minDamage, variancePercent);
 
-        public static AutoBattlePolicy Policy(SkillPriority priority = SkillPriority.HighestCost)
+        /// <summary>기본은 바로 쓰기이고 회복을 앞세우지 않는다. 전투 규칙 시험이 에너지를 모으는 규칙에 묶이지 않게 한다.</summary>
+        public static AutoBattlePolicy Policy(SkillPriority priority = SkillPriority.HighestCost, EnergyUse energyUse = EnergyUse.Immediate, bool healFirst = false)
         {
-            return new AutoBattlePolicy(priority, 50, 3);
+            return new AutoBattlePolicy(priority, 50, 3, energyUse, healFirst);
         }
 
         /// <summary>플레이어 1명과 슬라임 3마리. 편차는 데이터 파일과 같은 5 다.</summary>

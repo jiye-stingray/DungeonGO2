@@ -68,9 +68,9 @@ namespace DungeonGO2.BattleLabTests
         private static IEnumerable<ActionChosenPayload> PlayerActions(BattleSimulation battle) =>
             battle.State.Events.Where(e => e.Type == EventType.ActionChosen && e.ActorId == 0).Select(e => (ActionChosenPayload)e.Payload);
 
-        [TestCase("boss", 13, 303)]
-        [TestCase("damage", 12, 573)]
-        [TestCase("target", 9, 549)]
+        [TestCase("boss", 11, 293)]
+        [TestCase("damage", 10, 655)]
+        [TestCase("target", 7, 601)]
         public void Auto_EndsLikeTheBattleCli(string battle, int rounds, int hp)
         {
             var result = Play(new AutoStyle(), BattleFile(battle), 918273, out var simulation);
@@ -80,6 +80,61 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(result.PlayerHp, Is.EqualTo(hp));
             Assert.That(result.Decisions, Is.Zero);
             Assert.That(PlayerActions(simulation).All(action => action.ChosenBy == Chooser.AutoBattle));
+        }
+
+        /// <summary>바로 쓰기는 자동전투가 모았다 쓰기로 바뀌기 전의 BattleCli 결과와 같다.</summary>
+        [TestCase("boss", 13, 303)]
+        [TestCase("damage", 12, 573)]
+        [TestCase("target", 9, 549)]
+        public void Immediate_EndsLikeTheAutoBattleBeforeSaving(string battle, int rounds, int hp)
+        {
+            var result = Experiment.Run(Options(BattleFile(battle), 1, policy: "immediate", seed: 918273)).Summaries[0].Games[0];
+
+            Assert.That(result.Outcome, Is.EqualTo(Outcome.Win));
+            Assert.That(result.Rounds, Is.EqualTo(rounds));
+            Assert.That(result.PlayerHp, Is.EqualTo(hp));
+        }
+
+        /// <summary>회복 스킬이 없는 판에서 자동전투는 save 방식과 판마다 같은 결과다. 고른 주체만 다르다.</summary>
+        [Test]
+        public void Auto_WithoutHealSkills_IsTheSaveStyle()
+        {
+            var options = new Options { Games = 200, Config = Config, Threads = 4 };
+            var healing = new List<string>();
+            foreach (var name in AllBattles)
+            {
+                var simulation = BattleFiles.Load(Config, Statuses, Skills, BattleFile(name), 1);
+                if (simulation.State.Units[0].Skills.Any(skill => skill.Def.Heals)) healing.Add(name);
+                else options.Battles.Add(BattleFile(name));
+            }
+
+            Assert.That(healing, Is.EqualTo(new[] { "skill" }));
+            foreach (var policy in new[] { "auto", "save" })
+            {
+                PlayStyles.TryGet(policy, out var choice);
+                options.Policies.Add(choice);
+            }
+
+            var report = Experiment.Run(options);
+            foreach (var comparison in report.Comparisons)
+            {
+                var same = comparison.A.Games.Zip(comparison.B.Games, (a, b) =>
+                    a.Outcome == b.Outcome && a.Rounds == b.Rounds && a.PlayerHp == b.PlayerHp && a.EnemyHpLeft == b.EnemyHpLeft);
+                Assert.That(same.All(equal => equal), comparison.A.Battle);
+            }
+        }
+
+        [Test]
+        public void Heals_CountThePlayersHealSkills()
+        {
+            var result = Play(new AutoStyle(), BattleFile("skill"), 918273, out var simulation);
+            var player = simulation.State.Units[0];
+            var heals = PlayerActions(simulation).Count(action => action.SkillInstanceId != null &&
+                player.Skills.Single(skill => skill.InstanceId == action.SkillInstanceId).Def.Id == "skill_heal");
+
+            Assert.That(heals, Is.GreaterThan(0));
+            Assert.That(result.Heals, Is.EqualTo(heals));
+            Assert.That(Play(new AutoStyle(), BattleFile("boss"), 918273, out _).Heals, Is.Zero);
         }
 
         [Test]
@@ -226,7 +281,7 @@ namespace DungeonGO2.BattleLabTests
             var short2 = Path.Combine(_tmp, "two-rounds.json");
             File.WriteAllText(short2, config.ToJsonString());
 
-            var died = Experiment.Run(Options(five, 100));
+            var died = Experiment.Run(Options(five, 100, policy: "immediate"));
             Assert.That(died.Summaries[0].PlayerDied, Is.EqualTo(100 - died.Summaries[0].Wins - died.Summaries[0].RoundLimit));
             Assert.That(died.Summaries[0].PlayerDied, Is.GreaterThan(90));
 
@@ -236,12 +291,12 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(limited.Summaries[0].WinHpMean, Is.Null);
         }
 
-        private static Options Options(string battle, int games, string config = null)
+        private static Options Options(string battle, int games, string config = null, string policy = "auto", int seed = 1)
         {
-            var options = new Options { Games = games, Config = config ?? Config, Threads = 4 };
+            var options = new Options { Games = games, Config = config ?? Config, Threads = 4, Seed = seed };
             options.Battles.Add(battle);
-            PlayStyles.TryGet("auto", out var auto);
-            options.Policies.Add(auto);
+            PlayStyles.TryGet(policy, out var choice);
+            options.Policies.Add(choice);
             return options;
         }
 

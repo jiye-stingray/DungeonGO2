@@ -214,7 +214,7 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 195 Damaged actor=5 target=0 kind=Basic damage=26 hp=335 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.3
 196 RoundStarted round=8 queue=0,2,4,5
 197 TurnStarted actor=0
-198 ActionChosen actor=0 action=Skill skill=6:skill_cleave targets=2,4,5 energy=3->0 by=AutoBattle
+198 ActionChosen actor=0 action=Skill skill=6:skill_cleave targets=2,4,5 energy=3->0 by=Manual
 199 TargetsResolved actor=0 type=AllEnemies requested=2,4,5 resolved=2,4,5
 200 Damaged actor=0 target=2 kind=Skill skill=6:skill_cleave damage=122 hp=28 steps=base:100,defense:83.3,bonus:120.8,crit:120.8 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:101.7
 201 Damaged actor=0 target=4 kind=Skill skill=6:skill_cleave damage=125 hp=98 steps=base:100,defense:83.3,bonus:120.8,crit:120.8 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:104
@@ -235,7 +235,7 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 216 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
 217 Damaged actor=5 target=0 kind=Basic damage=26 absorbed=26 hpDamage=0 hp=283 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:100.6
 218 PassiveTriggered actor=0 source=Companion:0 skill=3:pet_freya_battle trigger=OnEveryNRounds
-219 TargetsResolved actor=0 source=Companion:0 type=SingleEnemy rule=Default requested=2 resolved=2
+219 TargetsResolved actor=0 source=Companion:0 type=SingleEnemy rule=Focus requested=2 resolved=2
 220 Damaged actor=0 target=2 source=Companion:0 kind=Skill skill=3:pet_freya_battle damage=252 hp=0 steps=base:200,defense:166.6,bonus:241.6,crit:241.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:104.3
 221 UnitDied actor=0 target=2 source=Companion:0
 222 FocusChanged from=2 to=4 reason=Default
@@ -243,8 +243,8 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 224 StatusApplied actor=0 target=0 source=Companion:0 status=0:status_stat_mod stacks=3 turns=- refreshed=True
 225 RoundStarted round=9 queue=0,4,5
 226 TurnStarted actor=0
-227 ActionChosen actor=0 action=BasicAttack targets=4 energy=0->0 by=AutoBattle
-228 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=4 resolved=4
+227 ActionChosen actor=0 action=BasicAttack targets=4 energy=0->0 by=Manual
+228 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=4 resolved=4
 229 Damaged actor=0 target=4 kind=Basic damage=82 hp=16 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:98.4
 230 EnergyChanged actor=0 target=0 amount=1 energy=1
 231 TurnStarted actor=4
@@ -261,8 +261,8 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 242 UnitDied actor=0 target=5
 243 RoundStarted round=10 queue=0,4
 244 TurnStarted actor=0
-245 ActionChosen actor=0 action=Skill skill=0:skill_smash targets=4 energy=1->0 by=AutoBattle
-246 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=4 resolved=4
+245 ActionChosen actor=0 action=Skill skill=0:skill_smash targets=4 energy=1->0 by=Manual
+246 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=4 resolved=4
 247 Damaged actor=0 target=4 kind=Skill skill=0:skill_smash damage=156 hp=0 steps=base:130,defense:108.3,bonus:157,crit:157 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:99.8
 248 UnitDied actor=0 target=4
 249 FocusChanged from=4 to=- reason=Default

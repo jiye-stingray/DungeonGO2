@@ -19,19 +19,21 @@ for battle in "$PWD"/Assets/Data/Battle/*-battle.json; do battles+=(--battle "$b
 
 # 스레드 수와 부른 폴더가 달라도 표, CSV, JSON 이 글자까지 같다.
 for format in table csv json; do
-  "$dotnet" "$lab" "${battles[@]}" --games 200 --policy auto,save,random --format "$format" --threads 1 >"$tmp/one" 2>/dev/null
-  (cd /tmp && "$dotnet" "$lab" "${battles[@]}" --games 200 --policy auto,save,random --format "$format" --threads 8 >"$tmp/many" 2>/dev/null)
+  "$dotnet" "$lab" "${battles[@]}" --games 200 --policy auto,immediate,save,random --format "$format" --threads 1 >"$tmp/one" 2>/dev/null
+  (cd /tmp && "$dotnet" "$lab" "${battles[@]}" --games 200 --policy auto,immediate,save,random --format "$format" --threads 8 >"$tmp/many" 2>/dev/null)
   diff "$tmp/one" "$tmp/many"
 done
 
-# 자동전투 한 판은 BattleCli 와 같은 결과다.
+# 자동전투 한 판은 BattleCli 와 같은 결과다. 바로 쓰기는 모았다 쓰기 전의 자동전투와 같다.
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --seed 918273 --games 1 --format csv 2>/dev/null | sed -n 2p \
-  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,13,303,1000,0,0,"
+  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,11,293,1000,0,0,0,"
+"$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --seed 918273 --games 1 --policy immediate --format csv 2>/dev/null | sed -n 2p \
+  | grep -Fx "boss-battle,immediate,918273,Win,EnemiesDefeated,13,303,1000,0,0,0,"
 
-# --statuses 로 준 파일이 쓰인다. 화상이 피해를 거의 주지 않으면 더 오래 걸린다.
+# --statuses 로 준 파일이 쓰인다. 화상이 피해를 거의 주지 않으면 더 오래 걸린다. 화염구를 쓰는 바로 쓰기로 본다.
 sed '/"status_burn"/,/"tickCoefPercent"/s/"tickCoefPercent": 30/"tickCoefPercent": 0.1/' Assets/Data/Battle/statuses.json >"$tmp/statuses.json"
-"$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --statuses "$tmp/statuses.json" --seed 918273 --games 1 --format csv 2>/dev/null | sed -n 2p \
-  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,15,157,1000,0,0,"
+"$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --statuses "$tmp/statuses.json" --seed 918273 --games 1 --policy immediate --format csv 2>/dev/null | sed -n 2p \
+  | grep -Fx "boss-battle,immediate,918273,Win,EnemiesDefeated,15,157,1000,0,0,0,"
 status=0
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --statuses "$tmp/missing.json" --games 1 >"$tmp/out" 2>"$tmp/err" || status=$?
 if [[ $status != 1 || -s "$tmp/out" || $(wc -l <"$tmp/err") -ne 1 ]] || ! grep -qF missing.json "$tmp/err"; then echo "FAIL: --statuses missing.json exit=$status $(cat "$tmp/err")"; exit 1; fi
