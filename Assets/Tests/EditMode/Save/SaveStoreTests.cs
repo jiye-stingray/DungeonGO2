@@ -469,7 +469,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         }
 
         /// <summary>
-        /// 지금 데이터로 잇지 못하는 런을 두 번 저장해도 이어지는 런이 든 칸을 지킨다. 그 뒤 쓰기가 일부만 되어도 이어지는 런이 남는다.
+        /// 그 읽기의 런 데이터로 잇지 못하는 런은 저장하지 않고 이유를 돌려준다. 그래서 그런 런을 거듭 저장해도 이어지는 런이 든 칸이 밀려나지 않는다.
         /// </summary>
         [Test]
         public void SavingARunThatDoesNotFitTwice_KeepsTheRunThatFits()
@@ -479,12 +479,19 @@ namespace DungeonGO2.Tests.EditMode.Save
             var load = LoadTrial(storage);
             Assert.IsNotNull(load.Run);
             var misfit = SaveFormat.Current.Read(Encoding.UTF8.GetBytes(WithHpMinusOne(Json(Third))));
-            Assert.IsTrue(load.Save(misfit).Succeeded);
-            Assert.IsTrue(load.Save(misfit.WithSettings(new GameSettings(2, false))).Succeeded);
-            // 세 칸을 읽고(1~3) 남은 save-0 에 쓸 때(4) 일부만 쓰인다.
+            var before = storage.Dump();
+            for (var i = 0; i < 2; i++)
+            {
+                var result = load.Save(misfit.WithSettings(new GameSettings(i + 1, false)));
+                Assert.IsFalse(result.Succeeded, "a run that does not resume is refused");
+                StringAssert.Contains("does not resume", result.Problem);
+            }
+
+            Assert.AreEqual(before, storage.Dump(), "nothing is written");
+            // 세 칸을 읽고(1~3) 빈 save-1 에 쓸 때(4) 일부만 쓰여도 이어지는 런이 남는다.
             storage.FaultAt = storage.Operations + 4;
             storage.FaultKind = Fault.Torn;
-            load.Save(misfit.WithSettings(new GameSettings(4, false)));
+            load.Save(load.Data.WithSettings(new GameSettings(4, false)));
             storage.FaultAt = null;
             Assert.IsNotNull(LoadTrial(storage).Run, "the run that fits survives");
         }
@@ -498,12 +505,12 @@ namespace DungeonGO2.Tests.EditMode.Save
             storage.Files[Slots[1]] = Encoding.UTF8.GetBytes("{one");
             storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{two");
             storage.Files[SaveStore.CopyPrefix + int.MaxValue + SaveStore.CopySuffix] = Encoding.UTF8.GetBytes("{last");
-            var load = LoadTrial(storage);
-            load.Save(Second);
-            load.Save(Second.WithSettings(new GameSettings(2, false)));
-            var copies = storage.Files.Where(file => file.Key.StartsWith(SaveStore.CopyPrefix, StringComparison.Ordinal)).Select(file => Encoding.UTF8.GetString(file.Value)).ToList();
-            Assert.Contains("{one", copies);
-            Assert.Contains("{last", copies);
+            var result = LoadTrial(storage).Save(Second);
+            Assert.IsFalse(result.Succeeded, "no copy can be kept, so no unreadable slot is overwritten");
+            Assert.AreEqual("{one", storage.Text(Slots[1]));
+            Assert.AreEqual("{two", storage.Text(Slots[2]));
+            Assert.AreEqual("{last", storage.Text(SaveStore.CopyPrefix + int.MaxValue + SaveStore.CopySuffix));
+            Assert.AreEqual(1, storage.Files.Keys.Count(name => name.StartsWith(SaveStore.CopyPrefix, StringComparison.Ordinal)));
         }
 
         /// <summary>읽기의 모든 동작에서 저장소가 실패해도 읽기는 예외를 내지 않고, 읽지 못한 칸을 알린다.</summary>
@@ -775,8 +782,8 @@ namespace DungeonGO2.Tests.EditMode.Save
         public void OlderSaveOfAnotherRun_IsNotRevived()
         {
             var storage = new MemoryStorage();
-            SaveOnce(storage, Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1))));
-            SaveOnce(storage, Third.WithRun(new SavedRun("old_run", Third.Run.State)));
+            Put(storage, Slots[0], Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1))), 1);
+            Put(storage, Slots[1], Third.WithRun(new SavedRun("old_run", Third.Run.State)), 2);
 
             var load = LoadTrial(storage);
             Assert.IsNull(load.Run);

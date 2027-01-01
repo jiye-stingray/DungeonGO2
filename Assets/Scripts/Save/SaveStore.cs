@@ -91,7 +91,7 @@ namespace DungeonGO2.Save
     /// <summary>
     /// 저장을 읽은 결과이고, 저장하는 유일한 창구다. 그래서 읽기 없이는 저장할 수 없다.
     /// 지금 상태가 나온 칸(런 밖 상태를 읽은 칸, 런을 되살린 칸)과, 그 뒤로는 마지막으로 새 저장이 된 칸을 건드리지 않고 나머지 칸에 쓴다.
-    /// 앱이 켜져 있는 동안 이것 하나로 저장한다.
+    /// 앱이 켜져 있는 동안 이것 하나로 저장한다. 같은 <see cref="SaveStore"/> 에서 다시 읽으면 이것으로는 더 저장할 수 없다.
     /// </summary>
     public sealed class SaveLoad
     {
@@ -138,6 +138,8 @@ namespace DungeonGO2.Save
     /// 저장 칸 셋(save-0.json, save-1.json, save-2.json)을 돌려 쓴다. 엔진을 쓰지 않는다. 이름 바꾸기와 임시 파일을 쓰지 않는다.
     /// 칸마다 늘어나는 순번이 있고, 온전히 읽히는 칸 가운데 순번이 가장 큰 것이 가장 새 저장이다.
     /// 읽기는 읽기만 하고 아무것도 쓰지 않는다. 쓰기는 지금 상태가 나온 칸을 건드리지 않으므로, 쓰다 꺼지거나 실패해도 시도하기 전의 저장이 남는다.
+    /// 한 앱에 하나만 만든다. 살아 있는 읽기 결과는 마지막 <see cref="Load"/> 가 돌려준 것 하나이고, 그 앞의 것으로는 저장할 수 없다.
+    /// 두 앱이나 두 SaveStore 가 같은 폴더에 함께 쓰는 것은 지키지 않는다.
     /// </summary>
     public sealed class SaveStore
     {
@@ -149,6 +151,8 @@ namespace DungeonGO2.Save
 
         private readonly ISaveStorage _storage;
         private readonly SaveFormat _format;
+        /// <summary>마지막 읽기의 상태. 이것만 저장할 수 있다.</summary>
+        private WriteState _live;
 
         public SaveStore(ISaveStorage storage) : this(storage, SaveFormat.Current) { }
 
@@ -176,7 +180,8 @@ namespace DungeonGO2.Save
             if (readable.Count == 0)
             {
                 if (unreadable.Count > 0) notices.Add(new SaveNotice(SaveNoticeKind.StartedOver, Describe(unreadable)));
-                return new SaveLoad(this, new WriteState(CanSaveAfter(runData, slots), Array.Empty<string>(), 0), null, null, null, notices, unreadable);
+                _live = new WriteState(CanSaveAfter(runData, slots), runData, Array.Empty<string>(), 0);
+                return new SaveLoad(this, _live, null, null, null, notices, unreadable);
             }
 
             var newest = readable[0];
@@ -215,8 +220,8 @@ namespace DungeonGO2.Save
             var data = misfit == null ? newest.File.Data : newest.File.Data.WithRun(fitting);
             var keep = new List<string> { newest.Name };
             if (runFrom != null) keep.Add(runFrom);
-            var state = new WriteState(CanSaveAfter(runData, slots), keep, newest.File.Seq);
-            return new SaveLoad(this, state, data, session, newest.Name, notices, unreadable.Concat(misfits));
+            _live = new WriteState(CanSaveAfter(runData, slots), runData, keep, newest.File.Seq);
+            return new SaveLoad(this, _live, data, session, newest.Name, notices, unreadable.Concat(misfits));
         }
 
         /// <summary>
@@ -229,20 +234,23 @@ namespace DungeonGO2.Save
         /// <summary>읽은 뒤 저장이 알아야 하는 것. 읽기 하나에 하나다. 지키는 칸과 아는 순번은 확인까지 끝난 저장에서만 바뀐다.</summary>
         internal sealed class WriteState
         {
-            internal WriteState(bool canSave, IEnumerable<string> keep, int knownSeq)
+            internal WriteState(bool canSave, RunData runData, IEnumerable<string> keep, int knownSeq)
             {
                 CanSave = canSave;
+                RunData = runData;
                 Keep = new HashSet<string>(keep);
                 KnownSeq = knownSeq;
             }
 
             public readonly bool CanSave;
+            /// <summary>읽을 때의 런 데이터. 저장할 런이 이것으로 이어지는지 본다.</summary>
+            public readonly RunData RunData;
             /// <summary>지금 상태가 나온 칸(가장 새 온전한 저장, 런의 출처). 건드리지 않는다.</summary>
             public HashSet<string> Keep;
             /// <summary>이 읽기가 아는 가장 큰 순번. 디스크에 이보다 큰 남의 저장이 있으면 쓰지 않는다.</summary>
             public int KnownSeq;
-            /// <summary>확인까지 끝내지 못한 이 읽기의 시도들. 디스크에서 이 바이트 그대로인 칸은 남의 저장이 아니지만 믿지도 않는다.</summary>
-            public readonly List<byte[]> Unconfirmed = new List<byte[]>();
+            /// <summary>확인까지 끝내지 못한 이 읽기의 시도. 칸마다 마지막 것 하나다. 그 칸이 이 바이트 그대로면 남의 저장이 아니지만 믿지도 않는다.</summary>
+            public readonly Dictionary<string, byte[]> Unconfirmed = new Dictionary<string, byte[]>();
         }
 
         /// <summary>
@@ -256,10 +264,20 @@ namespace DungeonGO2.Save
         internal SaveResult Write(SaveData data, WriteState state)
         {
             var kept = new List<string>();
+            if (state != _live) return SaveResult.Failed("this store was loaded again after this load; save with the newest load, or load again", kept);
             if (!state.CanSave) return SaveResult.Failed("this load cannot save: it had no run data or a slot could not be read; load again", kept);
+            if (data.Run != null)
+            {
+                var resume = data.Run.Resume(state.RunData);
+                if (!resume.Succeeded) return SaveResult.Failed("the run to save does not resume with this load's run data: " + resume.Problem, kept);
+            }
+
             var slots = ReadSlots();
+            var lost = slots.FirstOrDefault(slot => slot.Unreadable?.Problem == SaveProblem.CannotRead);
+            // 저장소가 읽지 못한 칸은 순번을 몰라, 그보다 작은 순번으로 쓰면 더 새 저장이 묻힐 수 있다.
+            if (lost != null) return SaveResult.Failed("cannot read " + lost.Name + " now, so its save number is unknown: " + lost.Unreadable.Detail, kept);
             var readable = Newest(slots);
-            bool Unconfirmed(Slot slot) => state.Unconfirmed.Any(attempt => attempt.SequenceEqual(slot.Bytes));
+            bool Unconfirmed(Slot slot) => state.Unconfirmed.TryGetValue(slot.Name, out var attempt) && attempt.SequenceEqual(slot.Bytes);
             var foreign = readable.FirstOrDefault(slot => slot.File.Seq > state.KnownSeq && !Unconfirmed(slot));
             if (foreign != null) return SaveResult.Failed(foreign.Name + " holds a newer save (" + foreign.File.Seq + ") than this load knows (" + state.KnownSeq + "); load again", kept);
 
@@ -286,7 +304,7 @@ namespace DungeonGO2.Save
             var untouchable = new HashSet<string>(state.Keep);
             if (readable.Count > 0) untouchable.Add(readable[0].Name);
             foreach (var slot in readable.Where(Unconfirmed)) untouchable.Add(slot.Name);
-            var candidates = slots.Where(slot => !untouchable.Contains(slot.Name) && slot.Unreadable?.Problem != SaveProblem.CannotRead)
+            var candidates = slots.Where(slot => !untouchable.Contains(slot.Name))
                 .OrderBy(slot => IsEmpty(slot) ? 0 : slot.File == null ? 1 : 2)
                 .ThenBy(slot => slot.File?.Seq ?? 0)
                 .ToList();
@@ -301,7 +319,7 @@ namespace DungeonGO2.Save
                     kept.Add(copy);
                 }
 
-                state.Unconfirmed.Add(bytes);
+                state.Unconfirmed[slot.Name] = bytes;
                 try
                 {
                     _storage.WriteDurably(slot.Name, bytes);
@@ -319,7 +337,7 @@ namespace DungeonGO2.Save
                 return SaveResult.Saved(slot.Name, kept);
             }
 
-            return SaveResult.Failed("no slot can be written: every other slot is kept, unconfirmed, unreadable by the storage, or could not be kept aside", kept);
+            return SaveResult.Failed("no slot can be written: every other slot is kept, unconfirmed, or could not be kept aside; load again", kept);
         }
 
         internal sealed class Slot
@@ -349,7 +367,8 @@ namespace DungeonGO2.Save
                     continue;
                 }
 
-                if (slot.Bytes == null) continue;
+                // 0 바이트 칸은 잃을 내용이 없어 빈칸으로 본다.
+                if (slot.Bytes == null || slot.Bytes.Length == 0) continue;
                 try
                 {
                     slot.File = _format.ReadFile(slot.Bytes);
@@ -377,7 +396,10 @@ namespace DungeonGO2.Save
             {
                 var copies = Copies();
                 foreach (var old in copies.OrderByDescending(copy => copy.Number).Skip(KeptCopies - 1)) _storage.Delete(old.Name);
-                var name = CopyName((copies.Count == 0 ? 0 : copies.Max(copy => copy.Number)) + 1);
+                var last = copies.Count == 0 ? 0 : copies.Max(copy => copy.Number);
+                // 번호가 끝에 닿으면 남길 이름이 없다. 남기지 못한 것으로 본다.
+                if (last == int.MaxValue) return null;
+                var name = CopyName(last + 1);
                 _storage.WriteDurably(name, bytes);
                 var written = _storage.Read(name);
                 return written != null && written.SequenceEqual(bytes) ? name : null;

@@ -116,7 +116,8 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var run = RunFixture.WinAll(RunFixture.Trial, 7, untilBattle: 2);
             var storage = new MemoryStorage();
-            SaveOnce(storage, Meta().WithRun(new SavedRun("chapter_1", run.State)));
+            // 지금 런 데이터로 잇지 못하는 런은 저장되지 않으므로, 다른 런 순서로 저장한 파일을 바로 둔다.
+            Put(storage, SaveStore.SlotNames[0], Meta().WithRun(new SavedRun("chapter_1", run.State)), 1);
 
             var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.IsNull(load.Run);
@@ -216,7 +217,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                     SaveData data;
                     try
                     {
-                        data = SaveFormat.Current.Read(System.Text.Encoding.UTF8.GetBytes(changed));
+                        data = SaveFormat.Current.Read(System.Text.Encoding.UTF8.GetBytes(Reseal(changed)));
                     }
                     catch (SaveFormatException)
                     {

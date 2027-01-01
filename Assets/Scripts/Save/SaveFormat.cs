@@ -188,8 +188,19 @@ namespace DungeonGO2.Save
             }
 
             // 옛 버전에서 옮긴 파일은 지금 형식으로 다시 쓴 바이트가 원래 파일과 달라 견줄 수 없다. 옛 검사합은 그 버전의 옮기기가 본다.
-            if (!migrated && checksum != Checksum(file.Data, file.Seq))
-                throw new SaveFormatException(SaveProblem.ChecksumMismatch, "the checksum does not match the content");
+            if (migrated) return file;
+            string expected;
+            try
+            {
+                expected = Checksum(file.Data, file.Seq);
+            }
+            catch (ArgumentException e)
+            {
+                // UTF-8 로 적을 수 없는 글자(짝 없는 서로게이트)는 이 형식이 쓴 적이 없는 글이다.
+                throw Bad("the content cannot be written as UTF-8: " + e.Message);
+            }
+
+            if (checksum != expected) throw new SaveFormatException(SaveProblem.ChecksumMismatch, "the checksum does not match the content");
             return file;
         }
 
