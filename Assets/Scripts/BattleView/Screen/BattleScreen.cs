@@ -56,6 +56,8 @@ namespace DungeonGO2.Battle.View.Screen
         private HudTracker _tracker;
         private BattlePart _part;
         private int _battleIndex = -1;
+        /// <summary>StartBattle(BattleSetup) 로 받은 판. 다시 하기에 쓴다.</summary>
+        private BattleSetup _external;
         private int _speed;
         private bool _autoBattle;
         private bool _skipAll;
@@ -97,6 +99,8 @@ namespace DungeonGO2.Battle.View.Screen
         public HudScene LastScene { get; private set; }
         /// <summary>결과 창이 떴다.</summary>
         public event Action<ResultView> Ended;
+        /// <summary>StartBattle(BattleSetup) 로 시작한 판의 결과 창에서 계속이나 나가기를 눌렀다. 이때는 판 고르기를 열지 않는다.</summary>
+        public event Action<ResultView> Closed;
 
         private void Start()
         {
@@ -114,7 +118,7 @@ namespace DungeonGO2.Battle.View.Screen
             _autoBattle = false;
 
             if (showPicker && battles.Length > 1) ShowPicker();
-            else StartBattle(0);
+            else if (battles.Length > 0) StartBattle(0);
         }
 
         private void OnDestroy()
@@ -129,11 +133,28 @@ namespace DungeonGO2.Battle.View.Screen
         public void StartBattle(int index)
         {
             if (index < 0 || index >= battles.Length) throw new ArgumentOutOfRangeException(nameof(index));
-            var setup = _reader.Battle(battles[index].bytes, seed);
+            _battleIndex = index;
+            _external = null;
+            Begin(_reader.Battle(battles[index].bytes, seed));
+        }
+
+        /// <summary>
+        /// 밖에서 만든 판(런의 PrepareBattle 등)을 처음부터 시작한다. 판 고르기를 거치지 않는다. 다시 하기는 같은 판을 처음부터 한다.
+        /// 끝나면 <see cref="Ended"/> 가 결과를 알리고, 플레이어의 남은 HP 는 <see cref="Battle"/> 의 State 에서 읽는다.
+        /// 씬에 판 목록 없이 쓰려면 battles 를 비운다. 그러면 시작할 때 아무 판도 열지 않고 이 호출을 기다린다.
+        /// </summary>
+        public void StartBattle(BattleSetup setup)
+        {
+            _battleIndex = -1;
+            _external = setup ?? throw new ArgumentNullException(nameof(setup));
+            Begin(setup);
+        }
+
+        private void Begin(BattleSetup setup)
+        {
             setup.AutoBattle = _autoBattle;
             if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
 
-            _battleIndex = index;
             _live = new LiveBattle(setup, new TemporaryBattleRules());
             _speed = _live.State.Speed;
             _speedAt = Math.Max(0, _live.SpeedOptions.ToList().IndexOf(_speed));
@@ -170,7 +191,7 @@ namespace DungeonGO2.Battle.View.Screen
                 _companionSprites[companion.CompanionId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
             }
 
-            Debug.Log($"전투 화면: {setup.BattleId} seed={seed}");
+            Debug.Log($"전투 화면: {setup.BattleId}");
         }
 
         public void ShowPicker()
@@ -246,7 +267,11 @@ namespace DungeonGO2.Battle.View.Screen
         }
 
         /// <summary>결과 창의 "다시": 같은 판을 같은 시드로 처음부터.</summary>
-        public void Retry() => StartBattle(_battleIndex);
+        public void Retry()
+        {
+            if (_external != null) Begin(_external);
+            else StartBattle(_battleIndex);
+        }
 
         private void Update()
         {
@@ -509,7 +534,10 @@ namespace DungeonGO2.Battle.View.Screen
                 case HudButton.Auto: ToggleAuto(); break;
                 case HudButton.Retry: Retry(); break;
                 case HudButton.Continue:
-                case HudButton.Exit: ShowPicker(); break;
+                case HudButton.Exit:
+                    if (_external != null) Closed?.Invoke(_result);
+                    else ShowPicker();
+                    break;
                 case HudButton.Pick: StartBattle(target.Index); break;
             }
         }

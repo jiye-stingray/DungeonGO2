@@ -606,6 +606,60 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
         }
 
         /// <summary>
+        /// 밖에서 만든 판(런이 준비한 판 등)을 넘겨 시작한다. 판 고르기를 거치지 않고, 끝나면 Ended 가 알리며 플레이어의 남은 HP 를 읽을 수 있다.
+        /// 다시 하기는 같은 판을 처음부터 하고, 계속을 누르면 판 고르기 대신 Closed 가 알린다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StartBattleWithASetup_EndsThroughEventsWithoutThePicker()
+        {
+            var reader = new BattleDataReader(_screen.skills.bytes, _screen.statuses.bytes, _screen.battleConfig.bytes);
+            var bytes = _screen.battles[BattleIndex("pet-boss-battle")].bytes;
+            var setup = reader.Battle(bytes, 918273);
+            setup.Player.StartHp = 700;
+            ResultView ended = null;
+            ResultView closed = null;
+            _screen.Ended += view => ended = view;
+            _screen.Closed += view => closed = view;
+
+            _screen.StartBattle(setup);
+            yield return null;
+            Assert.IsFalse(_screen.Picking);
+            Assert.AreEqual(700, _screen.Battle.State.Units[0].CurrentHp, "넘긴 판의 시작 HP 로 시작한다");
+            Assert.AreEqual(3, _screen.director.CompanionViews.Count(), "넘긴 판의 펫이 선다");
+
+            Tap(HudButton.Auto);
+            yield return SetSpeedByTaps(_screen.Battle.SpeedOptions.Max());
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null; frame++)
+            {
+                if (_screen.Playing) _screen.Skip();
+                yield return null;
+            }
+
+            yield return null;
+            Assert.IsNotNull(ended, "Ended 가 알렸다");
+            Assert.AreEqual(Result.Win, ended.Result);
+            var first = BattleLogText.Write(_screen.Battle.State);
+            Assert.Greater(_screen.Battle.State.Units[0].CurrentHp, 0, "남은 HP 를 읽는다");
+
+            _screen.Retry();
+            yield return null;
+            Assert.IsNull(_screen.Result, "다시 하기는 같은 판을 처음부터");
+            Assert.AreEqual(700, _screen.Battle.State.Units[0].CurrentHp);
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null; frame++)
+            {
+                if (_screen.Playing) _screen.Skip();
+                yield return null;
+            }
+
+            yield return null;
+            Assert.AreEqual(first, BattleLogText.Write(_screen.Battle.State), "같은 판이라 같은 결과다");
+            Tap(HudButton.Continue);
+            yield return null;
+            Assert.IsNotNull(closed, "계속을 누르면 Closed 가 알린다");
+            Assert.IsFalse(_screen.Picking, "밖에서 시작한 판은 판 고르기를 열지 않는다");
+        }
+
+        /// <summary>
         /// 펫 셋이 플레이어 왼쪽 칸 자리에 서고, 타겟이 되지 않으며, 패시브 칸이 다음 발동까지 남은 라운드를 보이고,
         /// 배틀 스킬이 그 펫 자리에서 돌진해 나간다. 그래픽 장치가 있으면 처음과 돌진 순간을 찍는다.
         /// </summary>
