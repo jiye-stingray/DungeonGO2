@@ -147,17 +147,22 @@ namespace DungeonGO2.BattleLab
         /// </summary>
         internal static void MarkGaps(IReadOnlyList<EncounterRow> rows, double gapPoints)
         {
+            var gapped = Gapped(rows, gapPoints);
+            foreach (var row in rows) row.Gap = gapped.Contains(row);
+        }
+
+        /// <summary>같은 유물·진행도·노드 안에서 승률이나 잃은 HP 의 차이가 기준을 넘는 묶음의 줄. 주어진 줄끼리만 비교한다.</summary>
+        private static HashSet<EncounterRow> Gapped(IEnumerable<EncounterRow> rows, double gapPoints)
+        {
             bool Spread(IEnumerable<double?> values)
             {
                 var known = values.Where(value => value.HasValue).Select(value => value.Value).ToArray();
                 return known.Length > 1 && known.Max() - known.Min() > gapPoints;
             }
 
-            foreach (var group in rows.GroupBy(row => (row.Relic, row.Depth, row.Node)))
-            {
-                var gap = Spread(group.Select(row => row.WinPercent)) || Spread(group.Select(row => row.HpLostPercent));
-                foreach (var row in group) row.Gap = gap;
-            }
+            return new HashSet<EncounterRow>(rows.GroupBy(row => (row.Relic, row.Depth, row.Node))
+                .Where(group => Spread(group.Select(row => row.WinPercent)) || Spread(group.Select(row => row.HpLostPercent)))
+                .SelectMany(group => group));
         }
 
         private static void Play(EncounterOptions options, Func<PlayStyle> style, EncounterRow row, Func<int, BattleSetup> make)
@@ -184,15 +189,21 @@ namespace DungeonGO2.BattleLab
         /// </summary>
         internal static IReadOnlyList<RelicLine> RelicLines(EncounterReport report)
         {
-            RelicLine Line(string relic, IReadOnlyList<EncounterRow> rows, RelicLine baseline) => new RelicLine
+            RelicLine Line(string relic, IReadOnlyList<EncounterRow> rows, RelicLine baseline)
             {
-                Relic = relic,
-                WinPercent = rows.Average(row => row.WinPercent),
-                HpLostPercent = rows.Average(row => row.HpLostPercent),
-                WinDiff = rows.Average(row => row.WinPercent) - (baseline?.WinPercent ?? rows.Average(row => row.WinPercent)),
-                HpLostDiff = rows.Average(row => row.HpLostPercent) - (baseline?.HpLostPercent ?? rows.Average(row => row.HpLostPercent)),
-                Gaps = rows.Count(row => row.Gap)
-            };
+                var win = rows.Average(row => row.WinPercent);
+                var hpLost = rows.Average(row => row.HpLostPercent);
+                // 유물 없음 줄은 자기 자신이 기준이다. 기준에 값이 없으면 차이도 값이 없다.
+                return new RelicLine
+                {
+                    Relic = relic,
+                    WinPercent = win,
+                    HpLostPercent = hpLost,
+                    WinDiff = win - (baseline == null ? win : baseline.WinPercent),
+                    HpLostDiff = hpLost - (baseline == null ? hpLost : baseline.HpLostPercent),
+                    Gaps = Gapped(rows, report.Options.GapPoints).Count
+                };
+            }
 
             var none = Line(null, report.Rows.Where(row => row.Trait == null).ToArray(), null);
             return report.RelicRows.GroupBy(row => row.Relic).Select(group => Line(group.Key, group.ToArray(), none)).Prepend(none).ToArray();
@@ -246,20 +257,29 @@ namespace DungeonGO2.BattleLab
             }
 
             if (options.Chapter < 1) throw new ArgumentException("--chapter must be 1 or more");
-            var reader = new BattleDataReader(Bytes("skills.json"), Bytes("statuses.json"), Bytes("battle-config.json"));
-            var book = reader.Monsters(Bytes("Monster", "monsters.json"), Bytes("Monster", "patterns.json"), Bytes("Monster", "encounters.json"),
-                Bytes("Monster", "elite-traits.json"));
-            book.Table(options.Table);
-            return new LabData
+            try
             {
-                Reader = reader,
-                BaseBattle = Bytes(BaseBattle),
-                Book = book,
-                Relics = reader.Relics(Bytes("Relic", "relics.json")),
-                Character = reader.Characters(Bytes("characters.json")).Single(character => character.Id == Character),
-                Weapon = reader.Skills.Single(skill => skill.Id == Weapon),
-                Pets = reader.Pets(Bytes("pets.json")).Take(BattleSetup.MaxCompanions).ToArray()
-            };
+                var reader = new BattleDataReader(Bytes("skills.json"), Bytes("statuses.json"), Bytes("battle-config.json"));
+                var book = reader.Monsters(Bytes("Monster", "monsters.json"), Bytes("Monster", "patterns.json"), Bytes("Monster", "encounters.json"),
+                    Bytes("Monster", "elite-traits.json"));
+                book.Table(options.Table);
+                return new LabData
+                {
+                    Reader = reader,
+                    BaseBattle = Bytes(BaseBattle),
+                    Book = book,
+                    Relics = reader.Relics(Bytes("Relic", "relics.json")),
+                    Character = reader.Characters(Bytes("characters.json")).FirstOrDefault(character => character.Id == Character)
+                        ?? throw new ArgumentException("characters.json has no " + Character),
+                    Weapon = reader.Skills.FirstOrDefault(skill => skill.Id == Weapon) ?? throw new ArgumentException("skills.json has no " + Weapon),
+                    Pets = reader.Pets(Bytes("pets.json")).Take(BattleSetup.MaxCompanions).ToArray()
+                };
+            }
+            catch (Exception e) when (e is System.Xml.XmlException || e is FormatException || e is OverflowException || e is InvalidOperationException)
+            {
+                // 읽기가 ArgumentException 이 아닌 것으로 거절한 데이터도 터미널에는 한 줄 오류로 보인다.
+                throw new ArgumentException(options.Data + ": " + e.Message);
+            }
         }
     }
 }

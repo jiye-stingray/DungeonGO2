@@ -113,6 +113,63 @@ namespace DungeonGO2.BattleLabTests
             Assert.IsNull(lines[1].WinDiff);
         }
 
+        /// <summary>유물 없음 쪽이 값이 없으면 유물의 차이도 값이 없다. 자기 자신과 비교해 0 으로 만들지 않는다.</summary>
+        [Test]
+        public void RelicDiff_IsMissingWhenTheBaselineIsMissing()
+        {
+            var baseline = new EncounterRow { Depth = 2, Node = EncounterNode.Battle, Games = 10 };
+            var report = new EncounterReport(new EncounterOptions(), new[] { baseline }, new[] { Row(2, EncounterNode.Battle, 50, 10, "relic_glass_sword") });
+
+            var glass = EncounterLab.RelicLines(report)[1];
+
+            Assert.AreEqual(50.0, glass.WinPercent);
+            Assert.IsNull(glass.WinDiff);
+            Assert.IsNull(glass.HpLostDiff);
+        }
+
+        /// <summary>유물 없음 줄의 GAP 개수는 유물 줄과 같은 집단(특성 없는 줄)끼리 비교해 센다. 특성 줄과의 차이는 세지 않는다.</summary>
+        [Test]
+        public void BaselineGaps_CompareOnlyRowsWithoutATrait()
+        {
+            var plain = Row(4, EncounterNode.Elite, 100, 5);
+            var traited = Row(4, EncounterNode.Elite, 100, 40);
+            traited.Trait = "trait_tough";
+            var rows = new[] { plain, traited };
+            var report = new EncounterReport(new EncounterOptions { GapPoints = 20 }, rows, new EncounterRow[0]);
+            EncounterLab.MarkGaps(rows, 20);
+
+            Assert.IsTrue(plain.Gap);
+            Assert.AreEqual(0, EncounterLab.RelicLines(report)[0].Gaps);
+        }
+
+        /// <summary>데이터 폴더가 잘못되면(깨진 JSON, 기사 없음) 예외로 끝나지 않고 한 줄 오류다.</summary>
+        [TestCase("skills.json", "{")]
+        [TestCase("characters.json", "[]")]
+        public void BrokenDataFolder_IsRejectedInOneLine(string file, string text)
+        {
+            var folder = Directory.CreateTempSubdirectory("encounterlab-");
+            try
+            {
+                foreach (var source in Directory.GetFiles(System.AppContext.BaseDirectory, "*.json", SearchOption.AllDirectories))
+                {
+                    var target = Path.Combine(folder.FullName, Path.GetRelativePath(System.AppContext.BaseDirectory, source));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.Copy(source, target);
+                }
+
+                File.WriteAllText(Path.Combine(folder.FullName, file), text);
+                var (code, output, error) = Cli("--encounters", "enc_chapter_1", "--games", "1", "--data", folder.FullName);
+
+                Assert.AreEqual(1, code);
+                Assert.IsEmpty(output);
+                Assert.AreEqual(1, error.Trim().Split('\n').Length, error);
+            }
+            finally
+            {
+                folder.Delete(true);
+            }
+        }
+
         /// <summary>판을 만들 수 없는 입력은 병렬 실행 전에 한 줄 오류로 거절한다.</summary>
         [Test]
         public void ChapterTooLargeForTheStats_IsRejectedCleanly()

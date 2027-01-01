@@ -215,9 +215,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void StatsOutsideTheLimits_AreRejected()
         {
-            Rejects("monsters.json", text => Once(text, "\"critRate\": 0", "\"critRate\": 101"), "monster mon_slime_01: ");
-            Rejects("monsters.json", text => Once(text, "\"atk\": 40", "\"atk\": 0"), "monster mon_slime_01: ");
-            Rejects("elite-traits.json", text => Once(text, "\"dodge\": 10", "\"dodge\": 70"), "monster mon_orc_warrior with trait_swift: ");
+            Rejects("monsters.json", text => Once(text, "\"critRate\": 0", "\"critRate\": 101"), "monster mon_slime_01 at depth 4: ");
+            Rejects("monsters.json", text => Once(text, "\"atk\": 40", "\"atk\": 0"), "monster mon_slime_01 at depth 4: ");
+            Rejects("elite-traits.json", text => Once(text, "\"dodge\": 10", "\"dodge\": 70"), "monster mon_orc_warrior at depth 13 with trait_swift: ");
         }
 
         /// <summary>에너지는 정수로 충전되므로 0.5 는 충전이 아니다. 그 패턴은 스킬 자리에서 영영 멈춘다.</summary>
@@ -247,6 +247,21 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void TraitChangingEnergy_IsRejected()
         {
             Rejects("elite-traits.json", text => Once(text, "\"spd\": 5", "\"energyMax\": -2"), "elite trait trait_swift: energy stats cannot change");
+        }
+
+        /// <summary>어느 몬스터도 쓰지 않는 패턴은 스킬 참조를 검사할 몬스터가 없다. 그런 패턴은 두지 않는다.</summary>
+        [Test]
+        public void UnusedPattern_IsRejected()
+        {
+            Rejects("patterns.json", text => Once(text, "[\n", "[\n    {\"id\": \"pattern_spare\", \"phases\": [{\"hpBelowPercent\": 100, \"actions\": [\"skill_nothing\"]}]},\n"),
+                "pattern pattern_spare is not used by any monster");
+        }
+
+        /// <summary>배율을 곱한 스탯은 그 구성이 나오는 가장 깊은 진행도(챕터 1)까지 전투의 한도 안이어야 한다.</summary>
+        [Test]
+        public void ScalingPastTheStatRange_IsRejected()
+        {
+            Rejects("encounters.json", text => Once(text, "\"depthHpPercent\": 6", "\"depthHpPercent\": 2147483647"), "at depth 4");
         }
 
         [Test]
