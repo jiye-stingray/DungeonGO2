@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using DungeonGO2.Adventure;
 using DungeonGO2.Run;
 
 namespace DungeonGO2.Save
@@ -98,13 +99,14 @@ namespace DungeonGO2.Save
         private readonly SaveStore _store;
         private readonly SaveStore.WriteState _state;
 
-        internal SaveLoad(SaveStore store, SaveStore.WriteState state, SaveData data, RunSession run, string source,
+        internal SaveLoad(SaveStore store, SaveStore.WriteState state, SaveData data, RunSession run, AdventureSession adventure, string source,
             IEnumerable<SaveNotice> notices, IEnumerable<UnreadableSave> unreadable)
         {
             _store = store;
             _state = state;
             Data = data;
             Run = run;
+            Adventure = adventure;
             Source = source;
             Notices = new ReadOnlyCollection<SaveNotice>(notices.ToList());
             Unreadable = new ReadOnlyCollection<UnreadableSave>(unreadable.ToList());
@@ -114,6 +116,8 @@ namespace DungeonGO2.Save
         public SaveData Data { get; }
         /// <summary>이은 런. 저장에 런이 없었거나, 잇지 못했거나, 런 데이터 없이 읽었으면 null 이다.</summary>
         public RunSession Run { get; }
+        /// <summary>이은 모험. 저장에 모험이 없었거나, 잇지 못했거나, 모험 데이터 없이 읽었으면 null 이다.</summary>
+        public AdventureSession Adventure { get; }
         /// <summary>런 밖 상태를 읽은 칸. 없으면 null 이다.</summary>
         public string Source { get; }
         /// <summary>플레이어에게 알릴 일. 없으면 비어 있다.</summary>
@@ -164,30 +168,30 @@ namespace DungeonGO2.Save
 
         /// <summary>
         /// 저장을 읽고 런을 잇는다. 파일을 쓰거나 지우지 않으며, 저장소가 실패해도 예외를 내지 않는다(그 칸을 읽지 못한 것으로 본다).
-        /// 무엇이 나오는지는 <see cref="Resolve"/> 한 곳이 정한다. runData 가 null 이면 런을 잇지 않고 저장한 런을 그대로 둔다.
-        /// 이것을 부르면 앞서 돌려준 읽기 결과로는 더 저장할 수 없다.
+        /// 무엇이 나오는지는 <see cref="Resolve"/> 한 곳이 정한다. 저장한 런의 종류(시험 런, 모험)에 맞는 데이터가 null 이면 런을 잇지 않고 저장한 런을 그대로 두며,
+        /// 그 읽기로는 저장할 수 없다. 이것을 부르면 앞서 돌려준 읽기 결과로는 더 저장할 수 없다.
         /// </summary>
-        public SaveLoad Load(RunData runData)
+        public SaveLoad Load(RunData runData, AdventureData adventureData = null)
         {
             var notices = new List<SaveNotice>();
             var slots = ReadSlots();
             var unreadable = slots.Where(slot => slot.Unreadable != null).Select(slot => slot.Unreadable).ToList();
-            var resolved = Resolve(slots, runData, NoSlots, new Dictionary<string, RunResume>());
+            var resolved = Resolve(slots, runData, adventureData, NoSlots, new Dictionary<string, RunResume>());
             if (resolved.Meta == null)
             {
                 if (unreadable.Count > 0) notices.Add(new SaveNotice(SaveNoticeKind.StartedOver, Describe(unreadable)));
-                _live = new WriteState(CanSaveAfter(runData, slots), runData, 0);
-                return new SaveLoad(this, _live, null, null, null, notices, unreadable);
+                _live = new WriteState(CanSaveAfter(runData, adventureData, resolved, slots), runData, adventureData, 0);
+                return new SaveLoad(this, _live, null, null, null, null, notices, unreadable);
             }
 
             var newest = resolved.Meta;
             // 읽지 못한 칸은 순번을 모르므로, 그것이 더 새 저장이었을 수 있다.
             if (unreadable.Count > 0 || (resolved.RunFrom != null && resolved.RunFrom != newest))
                 notices.Add(new SaveNotice(SaveNoticeKind.RestoredPrevious, Describe(unreadable.Concat(resolved.Misfits))));
-            if (resolved.Misfit != null && resolved.Session == null) notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, resolved.Misfit));
+            if (resolved.Misfit != null && resolved.Session == null && resolved.Adventure == null) notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, resolved.Misfit));
 
-            _live = new WriteState(CanSaveAfter(runData, slots), runData, newest.File.Seq);
-            return new SaveLoad(this, _live, resolved.Data, resolved.Session, newest.Name, notices, unreadable.Concat(resolved.Misfits));
+            _live = new WriteState(CanSaveAfter(runData, adventureData, resolved, slots), runData, adventureData, newest.File.Seq);
+            return new SaveLoad(this, _live, resolved.Data, resolved.Session, resolved.Adventure, newest.Name, notices, unreadable.Concat(resolved.Misfits));
         }
 
         private static readonly IReadOnlyCollection<string> NoSlots = Array.Empty<string>();
@@ -200,6 +204,9 @@ namespace DungeonGO2.Save
             /// <summary>런을 되살린 칸. 없으면 null 이다.</summary>
             public Slot RunFrom;
             public RunSession Session;
+            public AdventureSession Adventure;
+            /// <summary>가장 새 런의 종류에 맞는 데이터가 없어 잇지 않았다.</summary>
+            public bool NoData;
             /// <summary>런 밖 상태에 이어지는 런(또는 런 없음)을 합친 것.</summary>
             public SaveData Data;
             /// <summary>가장 새 런을 잇지 못한 첫 이유. 없으면 null 이다.</summary>
@@ -213,12 +220,13 @@ namespace DungeonGO2.Save
         /// 칸들을 읽으면 무엇이 나오는가. 읽기 규칙은 여기 한 곳에만 있다. broken 에 든 칸은 읽지 못하는 칸으로 친다.
         /// <list type="bullet">
         /// <item>런 밖 상태(설정, 캐릭터, 펫)는 온전히 읽히는 칸 가운데 순번이 가장 큰 것에서 온다.</item>
-        /// <item>그 칸의 런을 잇지 못하면(손상, 게임 데이터 변경) 순번이 큰 것부터 같은 런(같은 런 순서, 같은 런 시드)을 찾아 이어지는 것을 쓴다.
+        /// <item>그 칸의 런을 잇지 못하면(손상, 게임 데이터 변경) 순번이 큰 것부터 같은 런(같은 종류, 같은 런 순서·챕터, 같은 런 시드)을 찾아 이어지는 것을 쓴다.
         /// 다른 런을 만나면 멈춘다. 어느 것도 잇지 못하면 런만 버린다.</item>
         /// </list>
         /// resumed 는 칸 이름별로 런을 이어 본 결과를 모아 두는 곳이다. 같은 바이트의 칸들로 여러 번 부를 때 다시 잇지 않는다.
         /// </summary>
-        internal static Resolution Resolve(IEnumerable<Slot> slots, RunData runData, IReadOnlyCollection<string> broken, Dictionary<string, RunResume> resumed)
+        internal static Resolution Resolve(IEnumerable<Slot> slots, RunData runData, AdventureData adventureData, IReadOnlyCollection<string> broken,
+            Dictionary<string, RunResume> resumed)
         {
             var result = new Resolution();
             var readable = Newest(slots.Where(slot => !broken.Contains(slot.Name)));
@@ -226,19 +234,25 @@ namespace DungeonGO2.Save
             var newest = readable[0];
             result.Meta = newest;
             result.Data = newest.File.Data;
-            if (runData == null || newest.File.Data.Run == null) return result;
-
             var run = newest.File.Data.Run;
+            if (run == null) return result;
+            if (run.IsAdventure ? adventureData == null : runData == null)
+            {
+                result.NoData = true;
+                return result;
+            }
+
             foreach (var slot in readable)
             {
                 var candidate = slot.File.Data.Run;
                 // 더 오래된 저장에 같은 런이 없다. 다른 런(앞서 끝낸 런)을 되살리지 않는다.
-                if (candidate == null || candidate.RunId != run.RunId || candidate.State.RunSeed != run.State.RunSeed) break;
-                if (!resumed.TryGetValue(slot.Name, out var resume)) resumed[slot.Name] = resume = candidate.Resume(runData);
+                if (!run.SameRunAs(candidate)) break;
+                if (!resumed.TryGetValue(slot.Name, out var resume)) resumed[slot.Name] = resume = candidate.Resume(runData, adventureData);
                 if (resume.Succeeded)
                 {
                     result.RunFrom = slot;
                     result.Session = resume.Session;
+                    result.Adventure = resume.Adventure;
                     if (result.Misfit != null) result.Data = newest.File.Data.WithRun(candidate);
                     return result;
                 }
@@ -252,25 +266,28 @@ namespace DungeonGO2.Save
         }
 
         /// <summary>
-        /// 이 읽기로 저장할 수 있는가. 런 데이터 없이 읽었으면 저장할 런이 이어지는지 볼 수 없다.
-        /// 읽을 때 저장소가 읽지 못한 칸이 있었으면 그 칸의 순번을 몰라, 이 읽기가 아는 상태가 가장 새 것인지 모른다. 둘 다 다시 읽어야 한다.
+        /// 이 읽기로 저장할 수 있는가. 런 데이터 없이 읽었거나 저장한 런의 종류에 맞는 데이터 없이 읽었으면 저장할 런이 이어지는지 볼 수 없다.
+        /// 읽을 때 저장소가 읽지 못한 칸이 있었으면 그 칸의 순번을 몰라, 이 읽기가 아는 상태가 가장 새 것인지 모른다. 모두 다시 읽어야 한다.
         /// </summary>
-        private static bool CanSaveAfter(RunData runData, IEnumerable<Slot> slots) =>
-            runData != null && slots.All(slot => slot.Unreadable?.Problem != SaveProblem.CannotRead);
+        private static bool CanSaveAfter(RunData runData, AdventureData adventureData, Resolution resolved, IEnumerable<Slot> slots) =>
+            (runData != null || adventureData != null) && !resolved.NoData && slots.All(slot => slot.Unreadable?.Problem != SaveProblem.CannotRead);
 
         /// <summary>읽은 뒤 저장이 알아야 하는 것. 읽기 하나에 하나다. 아는 순번은 확인까지 끝난 저장에서만 바뀐다.</summary>
         internal sealed class WriteState
         {
-            internal WriteState(bool canSave, RunData runData, int knownSeq)
+            internal WriteState(bool canSave, RunData runData, AdventureData adventureData, int knownSeq)
             {
                 CanSave = canSave;
                 RunData = runData;
+                AdventureData = adventureData;
                 KnownSeq = knownSeq;
             }
 
             public readonly bool CanSave;
             /// <summary>읽을 때의 런 데이터. 저장할 런이 이어지는지, 지금 읽으면 무엇이 나오는지 본다.</summary>
             public readonly RunData RunData;
+            /// <summary>읽을 때의 모험 데이터.</summary>
+            public readonly AdventureData AdventureData;
             /// <summary>이 읽기가 아는 가장 큰 순번. 디스크에 이보다 큰 남의 저장이 있으면 쓰지 않는다.</summary>
             public int KnownSeq;
             /// <summary>확인까지 끝내지 못한 이 읽기의 시도. 칸마다 마지막 것 하나다. 그 칸이 이 바이트 그대로면 남의 저장이 아니지만 믿지도 않는다.</summary>
@@ -293,7 +310,7 @@ namespace DungeonGO2.Save
             if (!state.CanSave) return SaveResult.Failed("this load cannot save: it had no run data or a slot could not be read; load again", kept);
             if (data.Run != null)
             {
-                var resume = data.Run.Resume(state.RunData);
+                var resume = data.Run.Resume(state.RunData, state.AdventureData);
                 if (!resume.Succeeded) return SaveResult.Failed("the run to save does not resume with this load's run data: " + resume.Problem, kept);
             }
 
@@ -328,11 +345,11 @@ namespace DungeonGO2.Save
 
             var resumed = new Dictionary<string, RunResume>();
             var distrusted = slots.Where(slot => slot.File != null && Unconfirmed(slot)).Select(slot => slot.Name).ToList();
-            var now = Resolve(slots, state.RunData, NoSlots, resumed);
-            var nowDistrusted = Resolve(slots, state.RunData, distrusted, resumed);
+            var now = Resolve(slots, state.RunData, state.AdventureData, NoSlots, resumed);
+            var nowDistrusted = Resolve(slots, state.RunData, state.AdventureData, distrusted, resumed);
             bool Safe(Slot slot) =>
-                Resolve(slots, state.RunData, new[] { slot.Name }, resumed).SameAs(now) &&
-                Resolve(slots, state.RunData, distrusted.Append(slot.Name).Distinct().ToList(), resumed).SameAs(nowDistrusted);
+                Resolve(slots, state.RunData, state.AdventureData, new[] { slot.Name }, resumed).SameAs(now) &&
+                Resolve(slots, state.RunData, state.AdventureData, distrusted.Append(slot.Name).Distinct().ToList(), resumed).SameAs(nowDistrusted);
             var candidates = slots.Where(Safe)
                 .OrderBy(slot => IsEmpty(slot) ? 0 : slot.File == null ? 1 : 2)
                 .ThenBy(slot => slot.File?.Seq ?? 0)

@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DungeonGO2.Battle;
+using DungeonGO2.Battle.Monsters;
+using DungeonGO2.Battle.Relics;
+using DungeonGO2.Hero;
+using DungeonGO2.Run;
+
+namespace DungeonGO2.Adventure
+{
+    /// <summary>
+    /// 모험의 조립(파티, 최대 HP)과 저장한 상태의 확인. 방·문·이벤트 결과·3택·유물은 시드에서 다시 뽑아 같은지 보므로,
+    /// 데이터가 바뀌어 같은 시드로 다른 모험이 되면 잇지 않는다.
+    /// </summary>
+    internal static class AdventureCheck
+    {
+        public static Party Assemble(AdventureData data, AugmentRules rules, AdventureStart start, AdventureHand hand, int? startHp)
+        {
+            var loadout = data.Loadout(start);
+            loadout.RunSkills = hand.Skills(rules);
+            loadout.RunModifiers = hand.RunModifiers(rules);
+            loadout.StartHp = startHp;
+            return PartyAssembler.Assemble(loadout);
+        }
+
+        /// <summary>전투 밖의 최대 HP. 펫·카드·유물·이벤트 보정을 모두 얹은 값이다.</summary>
+        public static int MaxHp(AdventureData data, AugmentRules rules, AdventureStart start, AdventureHand hand)
+        {
+            var player = Assemble(data, rules, start, hand, null).Player;
+            return new StatSheet(player.BaseStats, player.Modifiers, data.StatLimits).Final[StatType.Hp].Whole;
+        }
+
+        /// <summary>저장한 상태가 데이터·시드와 맞는지 본다. 맞으면 카드 규칙, 얹은 결과, 최대 HP 를 준다. 아니면 ArgumentException 이다.</summary>
+        public static (AugmentRules Rules, AdventureHand Hand, int MaxHp) Check(AdventureData data, AdventureState s)
+        {
+            var chapter = data.Chapter;
+            if (s.ChapterId != chapter.Id) throw new ArgumentException("chapter " + s.ChapterId + " is not " + chapter.Id);
+            if (!Enum.IsDefined(typeof(AdventurePhase), s.Phase)) throw new ArgumentException("phase is unknown");
+            data.CheckStart(s.Start);
+            var rules = data.Rules(s.Start);
+            var rooms = s.Rooms;
+            if (rooms.Count == 0 || rooms.Count > chapter.RoomCount) throw new ArgumentException("rooms must have 1 to " + chapter.RoomCount + " rooms");
+
+            for (var i = 0; i < rooms.Count; i++) CheckRoom(data, s, i);
+            var last = rooms.Count - 1;
+            var open = s.Phase == AdventurePhase.Crossroad ? -1 : last;
+            if (rooms.Take(rooms.Count - 1).Any(room => room.Kind == RoomKind.Event && room.Option == null)) throw new ArgumentException("a passed event room has no option");
+            if (rooms[last].Kind == RoomKind.Event && rooms[last].Option == null && s.Phase != AdventurePhase.Event && s.Phase != AdventurePhase.Lost)
+            {
+                throw new ArgumentException("an event room waits for an option");
+            }
+
+            CheckGains(data, s, open);
+            var hand = AdventureHand.Build(data, rules, s.Gains, true);
+            var maxHp = MaxHp(data, rules, s.Start, hand);
+            if (s.Hp < 0 || s.Hp > maxHp) throw new ArgumentException("hp is out of range");
+            if ((s.Phase == AdventurePhase.Lost) != (s.Hp == 0)) throw new ArgumentException("only a lost adventure has hp 0");
+            if (s.Coins < 0) throw new ArgumentException("coins is negative");
+
+            CheckPhase(data, rules, s, hand);
+            return (rules, hand, maxHp);
+        }
+
+        /// <summary>i 번째 방이 그 자리에서 시드로 나올 수 있는 방인지 본다.</summary>
+        private static void CheckRoom(AdventureData data, AdventureState s, int i)
+        {
+            var chapter = data.Chapter;
+            var room = s.Rooms[i];
+            if (room.Depth != i) throw new ArgumentException("room " + i + " has depth " + room.Depth);
+            var before = s.Rooms.Take(i).ToList();
+            if (chapter.SlotAt(i) != RoomSlot.Crossroad)
+            {
+                if (!room.Equals(Doors.FixedRoom(data, s.RunSeed, s.Challenge, before, i))) throw new ArgumentException("room " + i + " does not match the seed");
+                return;
+            }
+
+            var doors = Doors.Draw(data, s.RunSeed, s.Challenge, before, i);
+            if (room.Kind != RoomKind.Event)
+            {
+                if (room.EventId != null || room.Option != null || room.Branch != null) throw new ArgumentException("room " + i + " is not an event");
+                if (!doors.Contains(new Door(room.Kind, room.EncounterId, room.TraitId))) throw new ArgumentException("room " + i + " was not a door");
+                return;
+            }
+
+            if (doors.All(door => door.Kind != RoomKind.Event)) throw new ArgumentException("room " + i + " was not a door");
+            var left = Doors.RemainingEvents(data, before);
+            var eventId = left[RunSeeds.Event(s.RunSeed, i).Range(0, left.Count - 1)];
+            if (room.EventId != eventId || room.TraitId != null) throw new ArgumentException("event room " + i + " does not match the seed");
+            if (room.Option == null)
+            {
+                if (room.Branch != null || room.EncounterId != null) throw new ArgumentException("event room " + i + " has a result before an option");
+                return;
+            }
+
+            var def = data.Event(eventId);
+            if (room.Option < 0 || room.Option >= def.Options.Count) throw new ArgumentException("event room " + i + " option is out of range");
+            var option = def.Options[room.Option.Value];
+            var random = RunSeeds.EventRoll(s.RunSeed, i);
+            var roll = random.Range(1, 100);
+            var branch = 0;
+            while ((roll -= option.Branches[branch].Chance) > 0) branch++;
+            var encounter = option.Branches[branch].Fights
+                ? EncounterDraw.Encounter(data.Monsters, chapter.EncounterTableId, EncounterNode.Battle, i, Doors.PreviousEncounter(before), null, random).Id
+                : null;
+            if (room.Branch != branch || room.EncounterId != encounter) throw new ArgumentException("event room " + i + " result does not match the seed");
+        }
+
+        /// <summary>
+        /// 얻은 것 기록이 방과 맞는지 본다: 카드는 이긴 전투 방마다 하나(보스 제외), 유물은 엘리트 방에 하나까지, 단련은 쉼터에 하나까지,
+        /// 보정은 그 이벤트 갈래의 것. open 은 아직 끝나지 않은 방(없으면 -1)이다.
+        /// </summary>
+        private static void CheckGains(AdventureData data, AdventureState s, int open)
+        {
+            var rooms = s.Rooms;
+            var gains = s.Gains;
+            for (var g = 0; g < gains.Count; g++)
+            {
+                if (gains[g].Depth >= rooms.Count) throw new ArgumentException("gain " + g + " is in a room not entered");
+                if (g > 0 && gains[g].Depth < gains[g - 1].Depth) throw new ArgumentException("gains are not in room order");
+            }
+
+            var lost = s.Phase == AdventurePhase.Lost;
+            for (var i = 0; i < rooms.Count; i++)
+            {
+                var room = rooms[i];
+                var here = gains.Where(gain => gain.Depth == i).ToList();
+                int Count(AdventureGainKind kind) => here.Count(gain => gain.Kind == kind);
+                var node = room.Node;
+                var isOpen = i == open;
+                // 포기한 모험의 마지막 방은 끝났는지 알 수 없어 둘 다 받는다.
+                var either = lost && i == rooms.Count - 1;
+
+                var cards = Count(AdventureGainKind.Card);
+                var wantsCard = node != null && node != EncounterNode.Boss && !isOpen;
+                if (either ? cards > 1 || (cards == 1 && node == null) : cards != (wantsCard ? 1 : 0)) throw new ArgumentException("room " + i + " has " + cards + " card gains");
+                if (here.Any(gain => gain.Kind == AdventureGainKind.Card) && here.Last(gain => gain.Kind == AdventureGainKind.Card) != here.Last())
+                {
+                    throw new ArgumentException("room " + i + " gains something after its card");
+                }
+
+                var relics = Count(AdventureGainKind.Relic);
+                if (relics > 1 || (relics == 1 && node != EncounterNode.Elite)) throw new ArgumentException("room " + i + " has " + relics + " relic gains");
+                if (relics == 1 && isOpen && s.Phase != AdventurePhase.Offer && s.Phase != AdventurePhase.Replace && !lost)
+                {
+                    throw new ArgumentException("room " + i + " took a relic before its relic choice");
+                }
+
+                var trains = Count(AdventureGainKind.Train);
+                if (trains > 1 || (trains == 1 && (room.Kind != RoomKind.Rest || (isOpen && !lost)))) throw new ArgumentException("room " + i + " has " + trains + " train gains");
+
+                var modifiers = here.Where(gain => gain.Kind == AdventureGainKind.Modifier).Select(gain => gain.Change).ToList();
+                var applied = room.Kind == RoomKind.Event && room.Option != null &&
+                              !(isOpen && (s.Phase == AdventurePhase.Event || s.Phase == AdventurePhase.EventResult));
+                var expected = applied ? data.Event(room.EventId).Options[room.Option.Value].Branches[room.Branch.Value].Modifiers : Array.Empty<StatChange>();
+                if (!SameChanges(modifiers, expected)) throw new ArgumentException("room " + i + " modifiers do not match its event result");
+            }
+        }
+
+        private static bool SameChanges(IReadOnlyList<StatChange> a, IReadOnlyList<StatChange> b) =>
+            a.Count == b.Count && a.Zip(b, (x, y) => x.Stat == y.Stat && x.Kind == y.Kind && x.Value.Tenths == y.Value.Tenths).All(same => same);
+
+        /// <summary>차례마다 있어야 할 것(문, 3택, 유물, 지금 방의 종류)이 있고, 떠 있는 것이 시드로 다시 뽑은 것과 같은지 본다.</summary>
+        private static void CheckPhase(AdventureData data, AugmentRules rules, AdventureState s, AdventureHand hand)
+        {
+            var chapter = data.Chapter;
+            var phase = s.Phase;
+            var room = s.Rooms[s.Rooms.Count - 1];
+            if ((phase == AdventurePhase.Crossroad) != (s.Doors.Count > 0)) throw new ArgumentException("doors are only for Crossroad");
+            var offering = phase == AdventurePhase.Offer || phase == AdventurePhase.Replace;
+            if (offering != (s.Offer != null)) throw new ArgumentException("offer is only for Offer and Replace");
+            if ((phase == AdventurePhase.Replace) != s.PendingPick.HasValue) throw new ArgumentException("pendingPick is only for Replace");
+            if ((phase == AdventurePhase.Relic) != (s.RelicOffer.Count > 0)) throw new ArgumentException("relicOffer is only for Relic");
+
+            switch (phase)
+            {
+                case AdventurePhase.Crossroad:
+                {
+                    var depth = s.Rooms.Count;
+                    if (depth > chapter.LastDepth || chapter.SlotAt(depth) != RoomSlot.Crossroad) throw new ArgumentException("depth " + depth + " is not a crossroad");
+                    Doors.Check(data, s.Challenge, s.Rooms, depth, s.Doors);
+                    if (!s.Doors.SequenceEqual(Doors.Draw(data, s.RunSeed, s.Challenge, s.Rooms, depth))) throw new ArgumentException("doors do not match the seed");
+                    break;
+                }
+                case AdventurePhase.Battle:
+                    if (room.Node == null) throw new ArgumentException("the room has no battle");
+                    if (room.Kind == RoomKind.Event && room.Option == null) throw new ArgumentException("the event has no result yet");
+                    break;
+                case AdventurePhase.Relic:
+                {
+                    if (room.Node != EncounterNode.Elite) throw new ArgumentException("only an elite gives a relic");
+                    var expected = RelicDraw.Offer(data.Relics, hand.Relics.Select(own => own.Relic.Id).ToList(), Array.Empty<string>(), RunSeeds.Relic(s.RunSeed, room.Depth));
+                    if (!s.RelicOffer.SequenceEqual(expected)) throw new ArgumentException("relicOffer does not match the seed");
+                    break;
+                }
+                case AdventurePhase.Offer:
+                case AdventurePhase.Replace:
+                {
+                    if (room.Node == null || room.Node == EncounterNode.Boss) throw new ArgumentException("the room gives no offer");
+                    var rare = room.Node == EncounterNode.Elite;
+                    var expected = rules.Draw(hand.OfferCount, RunSeeds.Offer(s.RunSeed, hand.OfferCount), hand.Owned, rare);
+                    if (s.Offer.OfferIndex != expected.OfferIndex || s.Offer.GuaranteeRare != expected.GuaranteeRare || !s.Offer.AugmentIds.SequenceEqual(expected.AugmentIds))
+                    {
+                        throw new ArgumentException("offer does not match the seed");
+                    }
+
+                    if (phase == AdventurePhase.Replace) rules.CheckReplace(s.Offer, s.PendingPick.Value, hand.Owned);
+                    break;
+                }
+                case AdventurePhase.Event:
+                    if (room.Kind != RoomKind.Event || room.Option != null) throw new ArgumentException("the room is not an open event");
+                    break;
+                case AdventurePhase.EventResult:
+                    if (room.Kind != RoomKind.Event || room.Option == null) throw new ArgumentException("the room has no event result");
+                    break;
+                case AdventurePhase.Treasure:
+                    if (room.Kind != RoomKind.Treasure) throw new ArgumentException("the room is not a treasure");
+                    break;
+                case AdventurePhase.Rest:
+                    if (room.Kind != RoomKind.Rest) throw new ArgumentException("the room is not a rest");
+                    break;
+                case AdventurePhase.Won:
+                    if (s.Rooms.Count != chapter.RoomCount || room.Kind != RoomKind.Boss) throw new ArgumentException("a won adventure ends at the boss");
+                    break;
+            }
+        }
+    }
+}

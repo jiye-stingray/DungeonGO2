@@ -15,6 +15,8 @@ namespace DungeonGO2.Tests.EditMode.Save
     /// <summary>저장 파일의 모양, 쓰기·읽기, 읽지 못하는 파일의 이유, 옛 버전 옮기기.</summary>
     public sealed class SaveFormatTests
     {
+        private static string Version(int version) => "\"version\": " + version + ",";
+
         private static SaveData WithRun()
         {
             var run = new RunSession(RunFixture.TrialWithoutPetsData, 42);
@@ -63,7 +65,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var lines = text.Split('\n');
             Assert.AreEqual("{", lines[0]);
             Assert.AreEqual("  \"format\": \"dungeongo2-save\",", lines[1]);
-            Assert.AreEqual("  \"version\": 1,", lines[2]);
+            Assert.AreEqual("  \"version\": " + SaveFormat.LatestVersion + ",", lines[2]);
             Assert.IsTrue(text.EndsWith("}\n", StringComparison.Ordinal));
             StringAssert.Contains("\"characterId\": \"기사\"", text);
             StringAssert.Contains("\"phase\": \"Offer\"", text);
@@ -196,7 +198,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void NewerVersion_IsNewerVersion()
         {
-            var json = Json(Meta()).Replace("\"version\": 1,", "\"version\": 2,");
+            var json = Json(Meta()).Replace(Version(SaveFormat.LatestVersion), Version(SaveFormat.LatestVersion + 1));
             Assert.AreEqual(SaveProblem.NewerVersion, ProblemOf(json));
         }
 
@@ -204,7 +206,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [TestCase(-3)]
         public void OlderVersionWithoutMigration_IsUnsupported(int version)
         {
-            var json = Json(Meta()).Replace("\"version\": 1,", "\"version\": " + version + ",");
+            var json = Json(Meta()).Replace(Version(SaveFormat.LatestVersion), Version(version));
             Assert.AreEqual(SaveProblem.UnsupportedVersion, ProblemOf(json));
         }
 
@@ -226,7 +228,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [TestCase("\"evolution\": 1", "\"evolution\": 3", "evolution must be between 0 and 2")]
         [TestCase("\"phase\": \"Offer\"", "\"phase\": \"Shop\"", "run.state.phase is unknown: Shop")]
         [TestCase("\"phase\": \"Offer\"", "\"phase\": \"1\"", "run.state.phase is unknown: 1")]
-        [TestCase("\"adventure\": null", "\"adventure\": {}", "run.adventure must be null")]
+        [TestCase("\"adventure\": null", "\"adventure\": {}", "run holds exactly one of state and adventure")]
         [TestCase("\"runId\": \"trial\"", "\"runId\": \"\"", "run.runId must be a non-empty string")]
         [TestCase("\"pendingPick\": null,", "", "run.state needs the key pendingPick")]
         [TestCase("\"guaranteeRare\": false", "\"guaranteeRare\": null", "guaranteeRare must be true or false")]
@@ -273,12 +275,12 @@ namespace DungeonGO2.Tests.EditMode.Save
         }
 
         /// <summary>
-        /// 옛 버전 옮기기. 지금 게임에는 옛 버전이 없어, 버전 0 을 꾸며(설정이 맨 위에 흩어져 있고 펫이 없던 모양) 옮기기 단계가 차례로 도는지 본다.
+        /// 옛 버전 옮기기. 버전 0 을 꾸며(설정이 맨 위에 흩어져 있고 펫이 없던 모양) 버전 1 형식으로 옮기기 단계가 도는지 본다.
         /// </summary>
         [Test]
         public void OldVersion_IsMigratedStepByStep()
         {
-            var format = new SaveFormat(SaveFormat.LatestVersion, new[] { new SaveMigration(0, VersionZeroToOne) });
+            var format = new SaveFormat(1, new[] { new SaveMigration(0, VersionZeroToOne) });
             var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"speed\": 2, \"autoBattle\": true, \"characters\": {\"owned\": [{\"characterId\": \"char_knight\", \"level\": 5}], \"selectedId\": \"char_knight\"}, \"run\": null}";
 
             var data = format.Read(Encoding.UTF8.GetBytes(old));
@@ -292,7 +294,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void MigrationThatFails_IsBadShape()
         {
-            var format = new SaveFormat(SaveFormat.LatestVersion, new[] { new SaveMigration(0, VersionZeroToOne) });
+            var format = new SaveFormat(1, new[] { new SaveMigration(0, VersionZeroToOne) });
             var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"characters\": {\"owned\": [], \"selectedId\": null}, \"run\": null}";
             Assert.AreEqual(SaveProblem.BadShape, Assert.Throws<SaveFormatException>(() => format.Read(Encoding.UTF8.GetBytes(old))).Problem);
         }

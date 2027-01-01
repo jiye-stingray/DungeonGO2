@@ -5,6 +5,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
+using DungeonGO2.Adventure;
+using DungeonGO2.Battle;
 using DungeonGO2.Run;
 using static DungeonGO2.Save.SaveJsonReader;
 
@@ -77,10 +79,35 @@ namespace DungeonGO2.Save
     {
         public const string FormatName = "dungeongo2-save";
         /// <summary>지금 형식 버전. 모양을 바꾸면 올리고 <see cref="Migrations"/> 에 옛 버전에서 오는 단계를 더한다.</summary>
-        public const int LatestVersion = 1;
+        public const int LatestVersion = 2;
 
-        /// <summary>게임이 쓰는 형식. 지금은 버전 1 뿐이라 옮기기 단계가 없다.</summary>
-        public static SaveFormat Current { get; } = new SaveFormat(LatestVersion, System.Array.Empty<SaveMigration>());
+        /// <summary>
+        /// 버전 1 → 2. 모양은 그대로이고 run.adventure 는 null 이어야 한다. 내용을 버전 1 로 다시 쓴 바이트의 검사합이 파일의 것과 같은지 본다.
+        /// </summary>
+        public static SaveMigration FromVersion1 { get; } = new SaveMigration(1, root =>
+        {
+            var run = root.Elements().FirstOrDefault(child => Name(child) == "run");
+            if (run != null && !IsNull(run))
+            {
+                var adventure = run.Elements().FirstOrDefault(child => Name(child) == "adventure");
+                if (adventure != null && !IsNull(adventure)) throw new ArgumentException("run.adventure must be null in version 1");
+            }
+
+            var file = ReadLatest(root, out var checksum);
+            if (file.Data.Run != null && file.Data.Run.IsAdventure) throw new ArgumentException("version 1 has no adventure");
+            if (new SaveFormat(1, System.Array.Empty<SaveMigration>()).Checksum(file.Data, file.Seq) != checksum)
+            {
+                throw new SaveFormatException(SaveProblem.ChecksumMismatch, "the version 1 checksum does not match the content");
+            }
+
+            return root;
+        });
+
+        /// <summary>
+        /// 게임이 쓰는 형식. 버전 2 는 run.adventure 에 모험을 담는다. 버전 1 은 run.adventure 가 늘 null 이라 모양이 같고,
+        /// 옮기기(<see cref="FromVersion1"/>)가 버전 1 의 검사합을 본다.
+        /// </summary>
+        public static SaveFormat Current { get; } = new SaveFormat(LatestVersion, new[] { FromVersion1 });
 
         private readonly Dictionary<int, SaveMigration> _migrations;
 
@@ -271,6 +298,7 @@ namespace DungeonGO2.Save
 
         private static JsonNode Run(SavedRun run)
         {
+            if (run.IsAdventure) return new JsonObject().Add("runId", JsonNode.Of(run.RunId)).Add("state", JsonLiteral.Null).Add("adventure", Adventure(run.Adventure));
             var s = run.State;
             var state = new JsonObject()
                 .Add("runSeed", JsonNode.Of(s.RunSeed))
@@ -284,25 +312,25 @@ namespace DungeonGO2.Save
                     .Add("level", JsonNode.Of(card.Level))
                     .Add("order", JsonNode.Of(card.Order))
                     .Add("slotIndex", JsonNode.Of(card.SlotIndex)))))
-                .Add("offer", s.Offer == null ? JsonLiteral.Null : new JsonObject()
-                    .Add("offerIndex", JsonNode.Of(s.Offer.OfferIndex))
-                    .Add("augmentIds", new JsonArray(s.Offer.AugmentIds.Select(JsonNode.Of)))
-                    .Add("guaranteeRare", JsonNode.Of(s.Offer.GuaranteeRare)))
+                .Add("offer", Offer(s.Offer))
                 .Add("pendingPick", JsonNode.Of(s.PendingPick))
                 .Add("picks", new JsonArray(s.Picks.Select(pick => new JsonObject()
                     .Add("offerIndex", JsonNode.Of(pick.OfferIndex))
                     .Add("augmentId", JsonNode.Of(pick.AugmentId))
                     .Add("level", JsonNode.Of(pick.Level))
                     .Add("replacedAugmentId", JsonNode.Of(pick.ReplacedAugmentId)))));
-            // adventure 는 11 의 모험 상태(갈림길, 진행도, 코인 등)가 들어올 자리다. 버전 1 에서는 늘 null 이다.
+            // 시험 런은 state, 모험은 adventure 에 담고 다른 하나는 null 이다.
             return new JsonObject().Add("runId", JsonNode.Of(run.RunId)).Add("state", state).Add("adventure", JsonLiteral.Null);
         }
 
         private static SavedRun ReadRun(XElement element)
         {
             Object(element, "run", "runId", "state", "adventure");
-            if (!IsNull(Field(element, "adventure"))) throw Bad("run.adventure must be null in version " + LatestVersion);
-            var s = Object(Field(element, "state"), "run.state", "runSeed", "phase", "battleIndex", "hp", "maxHp", "nextOrder", "owned", "offer", "pendingPick", "picks");
+            var adventureField = Field(element, "adventure");
+            var stateField = Field(element, "state");
+            if (IsNull(stateField) == IsNull(adventureField)) throw Bad("run holds exactly one of state and adventure");
+            if (!IsNull(adventureField)) return new SavedRun(Text(Field(element, "runId"), "run.runId"), ReadAdventure(adventureField));
+            var s = Object(stateField, "run.state", "runSeed", "phase", "battleIndex", "hp", "maxHp", "nextOrder", "owned", "offer", "pendingPick", "picks");
             var owned = Array(Field(s, "owned"), "run.state.owned").Select((card, i) =>
             {
                 var what = "run.state.owned[" + i + "]";
@@ -310,15 +338,7 @@ namespace DungeonGO2.Save
                 return new OwnedAugment(Text(Field(card, "augmentId"), what + ".augmentId"), Whole(Field(card, "level"), what + ".level"),
                     Whole(Field(card, "order"), what + ".order"), WholeOrNull(Field(card, "slotIndex"), what + ".slotIndex"));
             }).ToList();
-            var offerField = Field(s, "offer");
-            AugmentOffer offer = null;
-            if (!IsNull(offerField))
-            {
-                Object(offerField, "run.state.offer", "offerIndex", "augmentIds", "guaranteeRare");
-                offer = new AugmentOffer(Whole(Field(offerField, "offerIndex"), "run.state.offer.offerIndex"),
-                    Array(Field(offerField, "augmentIds"), "run.state.offer.augmentIds").Select((id, i) => Text(id, "run.state.offer.augmentIds[" + i + "]")).ToList(),
-                    Bool(Field(offerField, "guaranteeRare"), "run.state.offer.guaranteeRare"));
-            }
+            var offer = ReadOffer(Field(s, "offer"), "run.state.offer");
 
             var picks = Array(Field(s, "picks"), "run.state.picks").Select((pick, i) =>
             {
@@ -332,6 +352,138 @@ namespace DungeonGO2.Save
                 Whole(Field(s, "battleIndex"), "run.state.battleIndex"), Whole(Field(s, "hp"), "run.state.hp"), Whole(Field(s, "maxHp"), "run.state.maxHp"),
                 Whole(Field(s, "nextOrder"), "run.state.nextOrder"), owned, offer, WholeOrNull(Field(s, "pendingPick"), "run.state.pendingPick"), picks);
             return new SavedRun(Text(Field(element, "runId"), "run.runId"), state);
+        }
+
+        private static JsonNode Offer(AugmentOffer offer) => offer == null ? (JsonNode)JsonLiteral.Null : new JsonObject()
+            .Add("offerIndex", JsonNode.Of(offer.OfferIndex))
+            .Add("augmentIds", new JsonArray(offer.AugmentIds.Select(JsonNode.Of)))
+            .Add("guaranteeRare", JsonNode.Of(offer.GuaranteeRare));
+
+        private static AugmentOffer ReadOffer(XElement element, string what)
+        {
+            if (IsNull(element)) return null;
+            Object(element, what, "offerIndex", "augmentIds", "guaranteeRare");
+            return new AugmentOffer(Whole(Field(element, "offerIndex"), what + ".offerIndex"),
+                Array(Field(element, "augmentIds"), what + ".augmentIds").Select((id, i) => Text(id, what + ".augmentIds[" + i + "]")).ToList(),
+                Bool(Field(element, "guaranteeRare"), what + ".guaranteeRare"));
+        }
+
+        /// <summary>모험 상태(11 AdventureState). 카드·유물·보정·최대 HP 는 gains 에서 다시 구하므로 적지 않는다.</summary>
+        private static JsonNode Adventure(AdventureState s)
+        {
+            return new JsonObject()
+                .Add("runSeed", JsonNode.Of(s.RunSeed))
+                .Add("chapterId", JsonNode.Of(s.ChapterId))
+                .Add("challenge", JsonNode.Of(s.Challenge))
+                .Add("start", new JsonObject()
+                    .Add("characterId", JsonNode.Of(s.Start.CharacterId))
+                    .Add("level", JsonNode.Of(s.Start.Level))
+                    .Add("weaponSkillId", JsonNode.Of(s.Start.WeaponSkillId))
+                    .Add("pets", new JsonArray(s.Start.Pets.Select(pet => pet == null ? (JsonNode)JsonLiteral.Null : new JsonObject()
+                        .Add("petId", JsonNode.Of(pet.PetId))
+                        .Add("level", JsonNode.Of(pet.Level))))))
+                .Add("phase", JsonNode.Of(s.Phase.ToString()))
+                .Add("hp", JsonNode.Of(s.Hp))
+                .Add("coins", JsonNode.Of(s.Coins))
+                .Add("rooms", new JsonArray(s.Rooms.Select(room => new JsonObject()
+                    .Add("depth", JsonNode.Of(room.Depth))
+                    .Add("kind", JsonNode.Of(room.Kind.ToString()))
+                    .Add("encounterId", JsonNode.Of(room.EncounterId))
+                    .Add("traitId", JsonNode.Of(room.TraitId))
+                    .Add("eventId", JsonNode.Of(room.EventId))
+                    .Add("option", JsonNode.Of(room.Option))
+                    .Add("branch", JsonNode.Of(room.Branch)))))
+                .Add("doors", new JsonArray(s.Doors.Select(door => new JsonObject()
+                    .Add("kind", JsonNode.Of(door.Kind.ToString()))
+                    .Add("encounterId", JsonNode.Of(door.EncounterId))
+                    .Add("traitId", JsonNode.Of(door.TraitId)))))
+                .Add("gains", new JsonArray(s.Gains.Select(gain => new JsonObject()
+                    .Add("kind", JsonNode.Of(gain.Kind.ToString()))
+                    .Add("depth", JsonNode.Of(gain.Depth))
+                    .Add("augmentId", JsonNode.Of(gain.AugmentId))
+                    .Add("replacedId", JsonNode.Of(gain.ReplacedId))
+                    .Add("order", JsonNode.Of(gain.Order))
+                    .Add("relicId", JsonNode.Of(gain.RelicId))
+                    .Add("change", gain.Change == null ? (JsonNode)JsonLiteral.Null : new JsonObject()
+                        .Add("stat", JsonNode.Of(gain.Change.Stat.ToString()))
+                        .Add("kind", JsonNode.Of(gain.Change.Kind.ToString()))
+                        .Add("valueTenths", JsonNode.Of(checked((int)gain.Change.Value.Tenths)))))))
+                .Add("offer", Offer(s.Offer))
+                .Add("pendingPick", JsonNode.Of(s.PendingPick))
+                .Add("relicOffer", new JsonArray(s.RelicOffer.Select(JsonNode.Of)));
+        }
+
+        private static AdventureState ReadAdventure(XElement element)
+        {
+            const string at = "run.adventure";
+            var a = Object(element, at, "runSeed", "chapterId", "challenge", "start", "phase", "hp", "coins", "rooms", "doors", "gains", "offer", "pendingPick", "relicOffer");
+            var start = Object(Field(a, "start"), at + ".start", "characterId", "level", "weaponSkillId", "pets");
+            var pets = Array(Field(start, "pets"), at + ".start.pets").Select((pet, i) =>
+            {
+                var what = at + ".start.pets[" + i + "]";
+                if (IsNull(pet)) return null;
+                Object(pet, what, "petId", "level");
+                return new StartPet(Text(Field(pet, "petId"), what + ".petId"), Whole(Field(pet, "level"), what + ".level"));
+            }).ToList();
+            var rooms = Array(Field(a, "rooms"), at + ".rooms").Select((room, i) =>
+            {
+                var what = at + ".rooms[" + i + "]";
+                Object(room, what, "depth", "kind", "encounterId", "traitId", "eventId", "option", "branch");
+                return new Room(Whole(Field(room, "depth"), what + ".depth"), Named<RoomKind>(Field(room, "kind"), what + ".kind"),
+                    TextOrNull(Field(room, "encounterId"), what + ".encounterId"), TextOrNull(Field(room, "traitId"), what + ".traitId"),
+                    TextOrNull(Field(room, "eventId"), what + ".eventId"), WholeOrNull(Field(room, "option"), what + ".option"), WholeOrNull(Field(room, "branch"), what + ".branch"));
+            }).ToList();
+            var doors = Array(Field(a, "doors"), at + ".doors").Select((door, i) =>
+            {
+                var what = at + ".doors[" + i + "]";
+                Object(door, what, "kind", "encounterId", "traitId");
+                return new Door(Named<RoomKind>(Field(door, "kind"), what + ".kind"), TextOrNull(Field(door, "encounterId"), what + ".encounterId"),
+                    TextOrNull(Field(door, "traitId"), what + ".traitId"));
+            }).ToList();
+            var gains = Array(Field(a, "gains"), at + ".gains").Select((gain, i) => ReadGain(gain, at + ".gains[" + i + "]")).ToList();
+            return new AdventureState(Whole(Field(a, "runSeed"), at + ".runSeed"), Text(Field(a, "chapterId"), at + ".chapterId"), Whole(Field(a, "challenge"), at + ".challenge"),
+                new AdventureStart(Text(Field(start, "characterId"), at + ".start.characterId"), Whole(Field(start, "level"), at + ".start.level"),
+                    TextOrNull(Field(start, "weaponSkillId"), at + ".start.weaponSkillId"), pets),
+                Named<AdventurePhase>(Field(a, "phase"), at + ".phase"), Whole(Field(a, "hp"), at + ".hp"), Whole(Field(a, "coins"), at + ".coins"),
+                rooms, doors, gains, ReadOffer(Field(a, "offer"), at + ".offer"), WholeOrNull(Field(a, "pendingPick"), at + ".pendingPick"),
+                Array(Field(a, "relicOffer"), at + ".relicOffer").Select((id, i) => Text(id, at + ".relicOffer[" + i + "]")).ToList());
+        }
+
+        /// <summary>얻은 것 하나. 종류에 쓰지 않는 칸은 null(순서는 0)이어야 한다.</summary>
+        private static AdventureGain ReadGain(XElement element, string what)
+        {
+            Object(element, what, "kind", "depth", "augmentId", "replacedId", "order", "relicId", "change");
+            var kind = Named<AdventureGainKind>(Field(element, "kind"), what + ".kind");
+            var depth = Whole(Field(element, "depth"), what + ".depth");
+            var augmentId = TextOrNull(Field(element, "augmentId"), what + ".augmentId");
+            var replacedId = TextOrNull(Field(element, "replacedId"), what + ".replacedId");
+            var order = Whole(Field(element, "order"), what + ".order");
+            var relicId = TextOrNull(Field(element, "relicId"), what + ".relicId");
+            var changeField = Field(element, "change");
+            StatChange change = null;
+            if (!IsNull(changeField))
+            {
+                Object(changeField, what + ".change", "stat", "kind", "valueTenths");
+                change = new StatChange(Named<StatType>(Field(changeField, "stat"), what + ".change.stat"), Named<ModifierKind>(Field(changeField, "kind"), what + ".change.kind"),
+                    StatNumber.FromTenths(Whole(Field(changeField, "valueTenths"), what + ".change.valueTenths")));
+            }
+
+            AdventureGain gain;
+            switch (kind)
+            {
+                case AdventureGainKind.Card: gain = AdventureGain.Card(depth, augmentId, replacedId); break;
+                case AdventureGainKind.Train: gain = AdventureGain.Train(depth, order); break;
+                case AdventureGainKind.Relic: gain = AdventureGain.Relic(depth, relicId); break;
+                default: gain = AdventureGain.Modifier(depth, change); break;
+            }
+
+            // 종류에 쓰지 않는 칸에 값이 있으면 다시 쓴 바이트가 달라진다. 모양이 틀린 것으로 본다.
+            if (gain.AugmentId != augmentId || gain.ReplacedId != replacedId || gain.Order != order || gain.RelicId != relicId || (gain.Change == null) != (change == null))
+            {
+                throw Bad(what + " has a field its kind does not use");
+            }
+
+            return gain;
         }
     }
 }

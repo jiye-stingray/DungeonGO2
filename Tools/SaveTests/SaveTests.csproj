@@ -9,9 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 런 테스트의 데이터 도우미(RunFixture)를 같이 쓴다. -->
+    <!-- 런·모험 테스트의 데이터 도우미(RunFixture, AdventureFixture)를 같이 쓴다. -->
     <Compile Include="../../Assets/Tests/EditMode/Save/**/*.cs" />
     <Compile Include="../../Assets/Tests/EditMode/Run/RunFixture.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/Adventure/AdventureFixture.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
     <ProjectReference Include="../Run/DungeonGO2.Run.csproj" />
+    <ProjectReference Include="../Adventure/DungeonGO2.Adventure.csproj" />
     <ProjectReference Include="../Save/DungeonGO2.Save.csproj" />
   </ItemGroup>
 

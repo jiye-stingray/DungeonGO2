@@ -1,0 +1,39 @@
+{
+    "chapterId": "ch_1",
+    "name": "버려진 지하 감옥",
+    "number": 1,
+    "stageCount": 3,
+    "roomsPerStage": 5,
+    "doorCounts": {
+        "min": 2,
+        "max": 3
+    },
+    "roomWeights": {
+        "Battle": 45,
+        "Elite": 15,
+        "Event": 20,
+        "Treasure": 10,
+        "Rest": 10,
+        "Shop": 10
+    },
+    "encounterTableId": "enc_chapter_1",
+    "eventIds": [
+        "evt_old_spring",
+        "evt_blood_altar",
+        "evt_suspicious_chest",
+        "evt_wandering_smith"
+    ],
+    "heal": {
+        "winPercent": 10,
+        "stageEndPercent": 30,
+        "restPercent": 30,
+        "treasurePercent": 15
+    },
+    "coins": {
+        "battle": 10,
+        "elite": 25,
+        "boss": 40,
+        "relicFallback": 30,
+        "treasure": 40
+    }
+}
