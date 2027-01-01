@@ -211,6 +211,32 @@ namespace DungeonGO2.Tests.EditMode.Hero
             StringAssert.Contains("must come from Run, not Talent", Assert.Catch<ArgumentException>(() => PartyAssembler.Assemble(loadout)).Message);
         }
 
+        /// <summary>BattleLab 으로 펫 조합을 비교하는 판(Tools/BattleCli/CheckData/pet-compare, make.py 가 만든다)이 조립 결과와 같다.</summary>
+        [TestCase("boss-battle", "none")]
+        [TestCase("boss-battle", "freya", "pet_freya")]
+        [TestCase("boss-battle", "moss", "pet_moss")]
+        [TestCase("boss-battle", "pebble", "pet_pebble")]
+        [TestCase("boss-battle", "all", "pet_freya", "pet_moss", "pet_pebble")]
+        [TestCase("sample-battle", "none")]
+        [TestCase("sample-battle", "freya", "pet_freya")]
+        [TestCase("sample-battle", "moss", "pet_moss")]
+        [TestCase("sample-battle", "pebble", "pet_pebble")]
+        [TestCase("sample-battle", "all", "pet_freya", "pet_moss", "pet_pebble")]
+        public void PetCompareBattles_AreTheAssembledParty(string battle, string name, params string[] pets)
+        {
+            var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(BattleGoldenLogTests.FindAsset("Data", "Battle", "characters.json")), "..", "..", ".."));
+            var file = System.IO.File.ReadAllBytes(System.IO.Path.Combine(root, "Tools", "BattleCli", "CheckData", "pet-compare", battle + "-" + name + ".json"));
+            var read = Reader().Battle(file, 1);
+            var party = PartyAssembler.Assemble(KnightLoadout(pets.Select(id => Pet(id)).ToArray()));
+
+            Assert.AreEqual(Describe(party.Player), Describe(read.Player));
+            Assert.AreEqual(party.Player.SourceId, read.Player.SourceId);
+            CollectionAssert.AreEqual(party.Companions.Select(c => c.Slot + " " + c.PetId + " " + string.Join(",", c.Skills.Select(skill => skill.Id))),
+                read.Companions.Select(c => c.Slot + " " + c.PetId + " " + string.Join(",", c.Skills.Select(skill => skill.Id))));
+            var original = BattleDataFile.Battle(battle + ".json");
+            Assert.AreEqual(string.Join(",", original.Enemies.Select(e => e.SourceId + e.SlotIndex)), string.Join(",", read.Enemies.Select(e => e.SourceId + e.SlotIndex)));
+        }
+
         [Test]
         public void Reader_ReadsTheKnightAndThreePets()
         {
