@@ -195,6 +195,29 @@ namespace DungeonGO2.Run
             return new AugmentCatalog(config, augments);
         }
 
+        public static AugmentTexts Texts(byte[] json, AugmentCatalog catalog)
+        {
+            var root = Parse(json);
+            Keys(root, "augment text file", "augments");
+            var texts = Items(root, "augments").Select((text, i) =>
+            {
+                var id = (string)text.Element("id");
+                try
+                {
+                    Keys(text, "augment text", "id", "line", "change", "evolved", "newChip");
+                    var change = Need(text, "change");
+                    Keys(change, "change", "label", "value");
+                    return new AugmentTextDef(Text(text, "id"), Text(text, "line"), change.Element("label") == null ? null : Text(change, "label"), Text(change, "value"),
+                        text.Element("evolved") == null ? null : Text(text, "evolved"), text.Element("newChip") == null ? null : Text(text, "newChip"));
+                }
+                catch (ArgumentException e)
+                {
+                    throw new ArgumentException("augment text " + (id ?? "augments[" + i + "]") + ": " + e.Message);
+                }
+            });
+            return new AugmentTexts(catalog, texts);
+        }
+
         public static RunPlan Plan(byte[] json)
         {
             var root = Parse(json);

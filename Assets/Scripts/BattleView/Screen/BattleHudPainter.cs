@@ -117,44 +117,10 @@ namespace DungeonGO2.Battle.View.Screen
 
         // ---------------------------------------------------------------- 전장
 
-        /// <summary>벽 두 줄과 바닥. 캔버스 밖 위아래(긴 화면)도 바닥을 깔고, 양옆은 카메라 배경(#222222)이다.</summary>
+        /// <summary>벽 두 줄과 바닥(<see cref="BattleField"/>).</summary>
         private void DrawField(RectInt visible)
         {
-            var top = Mathf.Min(ScreenLayout.Field.y, FloorRow(visible.yMin));
-            var bottom = Mathf.Max(ScreenLayout.Field.yMax, visible.yMax);
-            for (var y = top; y < bottom; y += 16)
-            {
-                for (var x = 0; x < ScreenLayout.Width; x += 16)
-                {
-                    var width = Mathf.Min(16, ScreenLayout.Width - x);
-                    var row = (y - ScreenLayout.Field.y) / 16;
-                    if (y == ScreenLayout.Field.y)
-                    {
-                        Tile(_art.wallMid, x, y, width);
-                        Tile(_art.wallTopMid, x, y, width);
-                    }
-                    else if (row == 1)
-                    {
-                        var column = x / 16;
-                        Tile(column == 2 || column == 8 ? _art.wallBanner : column == 5 ? _art.wallHole : _art.wallMid, x, y, width);
-                    }
-                    else
-                    {
-                        Tile(FloorAt(x / 16, row), x, y, width);
-                    }
-                }
-            }
-        }
-
-        private static int FloorRow(int y) => ScreenLayout.Field.y + (int)Math.Floor((y - ScreenLayout.Field.y) / 16.0) * 16;
-
-        /// <summary>대부분 첫 타일이고 일곱 칸에 하나쯤 다른 타일이 섞인다. 자리마다 정해져 있다.</summary>
-        private Sprite FloorAt(int column, int row)
-        {
-            var floors = _art.floors;
-            if (floors.Length == 0) return null;
-            var hash = ((column * 73856093) ^ (row * 19349663)) & 0x7fffffff;
-            return hash % 13 < 6 || floors.Length == 1 ? floors[0] : floors[1 + hash / 13 % (floors.Length - 1)];
+            foreach (var tile in BattleField.Tiles(_art, visible)) Tile(tile.Sprite, tile.X, tile.Y, tile.Width);
         }
 
         private void Tile(Sprite sprite, int x, int y, int width)
@@ -448,7 +414,6 @@ namespace DungeonGO2.Battle.View.Screen
                 _p.Text(G9, $"{result.Round}라운드 만에 이겼다", center, y + 54, Palette.White, ResultOrder, TextAlign.Center);
                 _p.Sprite(_art.coin, center - 22, y + 72, ResultOrder);
                 _p.Text(G11, "+" + result.Reward, center - 13, y + 71, Palette.Gold, ResultOrder);
-                ResultButton(x + 30, y + 100, 80, ButtonKind.Blue, "계속", Palette.Outline, null, HudButton.Continue, pressed);
             }
             else
             {
@@ -456,6 +421,15 @@ namespace DungeonGO2.Battle.View.Screen
                 var why = result.Reason == EndReason.RoundLimit ? $"{result.Round}라운드 안에 못 이겼다" : $"{result.Round}라운드에서 쓰러졌다";
                 _p.Text(G9, why, center, y + 58, Palette.White, ResultOrder, TextAlign.Center);
                 _p.Text(G9, $"남은 적 {result.EnemiesLeft}", center, y + 72, Palette.Stone3, ResultOrder, TextAlign.Center);
+            }
+
+            // 이긴 판과 다시 할 수 없는 진 판(런 도중)은 "계속" 하나다.
+            if (win || !result.CanRetry)
+            {
+                ResultButton(x + 30, y + 100, 80, ButtonKind.Blue, "계속", Palette.Outline, null, HudButton.Continue, pressed);
+            }
+            else
+            {
                 ResultButton(x + 10, y + 100, 58, ButtonKind.Red, "다시", Palette.White, Palette.Outline, HudButton.Retry, pressed);
                 ResultButton(x + 72, y + 100, 58, ButtonKind.Stone, "나가기", Palette.White, null, HudButton.Exit, pressed);
             }

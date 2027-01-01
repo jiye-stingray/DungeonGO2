@@ -8,6 +8,8 @@
         "DungeonGO2.Battle.Playback",
         "DungeonGO2.Battle.View",
         "DungeonGO2.Battle.Data",
+        "DungeonGO2.Run",
+        "DungeonGO2.CardScreen",
         "DungeonGO2.Hero"
     ],
     "includePlatforms": [],
