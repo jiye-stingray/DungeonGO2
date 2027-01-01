@@ -680,6 +680,19 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
                 bad.Companions[0].Slot = 7;
                 return bad;
             }));
+            // 규칙은 받지만 화면에 자리가 없는 판(보스 둘)도 같다.
+            var noRoom = Assert.Catch<ArgumentException>(() => _screen.StartBattle(() =>
+            {
+                var twoBosses = reader.Battle(bytes, 918273);
+                foreach (var enemy in twoBosses.Enemies.Where(enemy => enemy.UnitType != UnitType.Boss))
+                {
+                    enemy.UnitType = UnitType.Boss;
+                    enemy.InitialEnergy = 0;
+                }
+
+                return twoBosses;
+            }));
+            StringAssert.Contains("화면에 자리가 없다", noRoom.Message);
             Assert.AreSame(closed, _screen.Result);
             Tap(HudButton.Continue);
             yield return null;

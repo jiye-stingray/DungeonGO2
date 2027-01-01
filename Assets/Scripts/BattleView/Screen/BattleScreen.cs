@@ -166,12 +166,14 @@ namespace DungeonGO2.Battle.View.Screen
 
         private static BattleSetup Made(Func<BattleSetup> makeSetup) => makeSetup() ?? throw new InvalidOperationException("makeSetup returned null");
 
-        /// <summary>새 판을 만든다. 판이 거절되면(예외) 화면의 상태는 앞 판 그대로다.</summary>
+        /// <summary>새 판을 만든다. 규칙이나 화면 자리가 판을 거절하면(예외) 화면의 상태는 앞 판 그대로다.</summary>
         private void Begin(BattleSetup setup)
         {
             setup.AutoBattle = _autoBattle;
             if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
             var live = new LiveBattle(setup, new TemporaryBattleRules());
+            var feetOf = live.Start.ToDictionary(unit => unit.UnitId, unit => FeetOf(unit, live.Start));
+            var petFeet = live.State.Companions.ToDictionary(companion => companion.CompanionId, companion => ScreenLayout.PetFeet(companion.Slot));
 
             _live = live;
             _closedSent = false;
@@ -193,7 +195,7 @@ namespace DungeonGO2.Battle.View.Screen
             _boxes.Clear();
             foreach (var unit in _live.Start)
             {
-                _feet[unit.UnitId] = FeetOf(unit, _live.Start);
+                _feet[unit.UnitId] = feetOf[unit.UnitId];
                 var sprites = director.art.For(unit.SourceId, unit.Side);
                 _sprites[unit.UnitId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
                 _boxes[unit.UnitId] = _hud.Boxes.Union(sprites.idle.Concat(sprites.run).Append(sprites.hit));
@@ -204,7 +206,7 @@ namespace DungeonGO2.Battle.View.Screen
             _companionSprites.Clear();
             foreach (var companion in _live.State.Companions)
             {
-                var feet = ScreenLayout.PetFeet(companion.Slot);
+                var feet = petFeet[companion.CompanionId];
                 var key = companion.PetId != null && _pets.TryGetValue(companion.PetId, out var pet) && pet.SpriteKey != null ? pet.SpriteKey : companion.PetId;
                 var sprites = director.art.For(key, Side.Ally);
                 director.AddCompanion(companion.CompanionId, sprites, ScreenLayout.ToWorldPx(feet));
