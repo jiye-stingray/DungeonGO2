@@ -30,11 +30,11 @@ namespace DungeonGO2.Save
     /// <summary>플레이어에게 알릴 일.</summary>
     public enum SaveNoticeKind
     {
-        /// <summary>마지막 저장을 읽지 못해 바로 앞 저장으로 이어 간다.</summary>
+        /// <summary>마지막 저장을 읽지 못했거나 그 런을 잇지 못해, 바로 앞 저장(의 런)으로 이어 간다.</summary>
         RestoredPrevious,
         /// <summary>저장을 하나도 읽지 못해 처음부터 시작한다. 읽지 못한 파일은 옆에 남겼다.</summary>
         StartedOver,
-        /// <summary>게임 데이터가 바뀌어 진행 중이던 런을 잇지 못했다. 런 밖 상태는 그대로다.</summary>
+        /// <summary>어느 저장의 런도 잇지 못해(게임 데이터가 바뀜, 손상) 진행 중이던 런을 버렸다. 런 밖 상태는 그대로다.</summary>
         RunDiscarded
     }
 
@@ -91,7 +91,7 @@ namespace DungeonGO2.Save
         public string Source { get; }
         /// <summary>플레이어에게 알릴 일. 없으면 비어 있다.</summary>
         public IReadOnlyList<SaveNotice> Notices { get; }
-        /// <summary>쓰지 못해 옆에 옮겨 남긴 파일.</summary>
+        /// <summary>쓰지 못해 옆에 옮기거나, 런을 잇지 못해 옆에 한 벌 남긴 파일.</summary>
         public IReadOnlyList<UnreadableSave> Unreadable { get; }
     }
 
@@ -136,13 +136,15 @@ namespace DungeonGO2.Save
         }
 
         /// <summary>
-        /// 저장을 읽고 런을 잇는다. 지금 저장 → 임시 파일 → 바로 앞 저장 순으로, 온전히 읽히고 런까지 이어지는 첫 것을 쓴다.
+        /// 저장을 읽고 런을 잇는다.
         /// <list type="bullet">
+        /// <item>런 밖 상태(설정, 캐릭터, 펫)는 지금 저장 → 임시 파일 → 바로 앞 저장 순으로 처음 온전히 읽히는 것에서 온다.</item>
         /// <item>임시 파일은 쓰기 1) 을 끝낸 뒤 3) 전에 꺼졌을 때만 온전히 남고, 그때는 지금 저장보다 새것이다. 지금 저장이 온전하면 그 쓰기는 없던 것으로 본다.
         /// 남은 임시 파일은 다음 저장이 덮어쓰므로 옆에 남기지 않는다. 읽지 못하는 임시 파일은 쓰다 끊긴 것이라 알리지 않는다.</item>
         /// <item>읽지 못한 지금 저장과 바로 앞 저장은 옆에 옮겨 남긴다. 그래야 다음 저장이 깨진 파일을 바로 앞 저장 자리에 밀어 넣지 않는다.</item>
-        /// <item>읽혔지만 런을 잇지 못하는 저장은 뒤의 것을 본다. 뒤의 것이 이어지면 앞의 것도 옆에 옮겨 남기고 바로 앞 저장으로 돌아간다(런이 깨진 저장).
-        /// 어느 것도 잇지 못하면 런을 잇지 못한 첫 저장에서 런만 비운다(게임 데이터가 바뀐 런). 런 밖 상태는 그 저장의 것이다.</item>
+        /// <item>그 저장의 런을 잇지 못하면(손상, 게임 데이터 변경) 더 오래된 저장에서 같은 런(같은 런 순서, 같은 런 시드)을 찾아 이어지는 것을 쓴다.
+        /// 런만 한 걸음 앞으로 돌아가고 런 밖 상태는 새것 그대로다. 어느 것도 잇지 못하면 런만 버린다.
+        /// 런을 잇지 못한 파일은 자리에 두고 그 내용을 옆에 한 벌 남긴다.</item>
         /// </list>
         /// runData 가 null 이면 런을 잇지 않고 저장한 런을 그대로 둔다.
         /// </summary>
@@ -150,79 +152,102 @@ namespace DungeonGO2.Save
         {
             var notices = new List<SaveNotice>();
             var unreadable = new List<UnreadableSave>();
-            (string Name, SaveData Data, string Problem)? runLess = null;
+            SaveData newest = null;
+            string newestName = null;
             var lostNewer = false;
+            RunSession session = null;
+            SavedRun fitting = null;
+            string runFrom = null;
+            var misfits = new List<(string Name, byte[] Bytes, string Problem)>();
 
             foreach (var name in new[] { MainName, TempName, PreviousName })
             {
                 if (!_storage.Exists(name)) continue;
-                var data = name == TempName ? TryReadQuietly(name) : TryRead(name, unreadable);
+                var bytes = _storage.Read(name);
+                var data = name == TempName ? TryReadQuietly(bytes) : TryRead(name, bytes, unreadable);
                 if (data == null)
                 {
-                    lostNewer |= name != TempName;
+                    if (newest == null && name != TempName) lostNewer = true;
                     continue;
                 }
 
-                var resume = runData == null || data.Run == null ? null : data.Run.Resume(runData);
-                if (resume != null && !resume.Succeeded)
+                if (newest == null)
                 {
-                    runLess = runLess ?? (name, data, resume.Problem);
-                    lostNewer = true;
-                    continue;
+                    newest = data;
+                    newestName = name;
+                    if (runData == null || data.Run == null) break;
+                }
+                else if (data.Run == null || data.Run.RunId != newest.Run.RunId || data.Run.State.RunSeed != newest.Run.State.RunSeed)
+                {
+                    // 더 오래된 저장에 같은 런이 없다. 다른 런(앞서 끝낸 런)을 되살리지 않는다.
+                    break;
                 }
 
-                // 런까지 이어지는 저장. 앞에서 런을 잇지 못한 지금 저장은 옆에 남긴다.
-                if (runLess?.Name == MainName) SetAside(MainName, SaveProblem.RunDoesNotFit, runLess.Value.Problem, unreadable);
-                if (name == TempName) _storage.Move(TempName, MainName);
-                if (name == PreviousName && lostNewer) notices.Add(new SaveNotice(SaveNoticeKind.RestoredPrevious, Describe(unreadable)));
-                return new SaveLoad(data, resume?.Session, name, notices, unreadable);
+                var resume = data.Run.Resume(runData);
+                if (resume.Succeeded)
+                {
+                    session = resume.Session;
+                    fitting = data.Run;
+                    runFrom = name;
+                    break;
+                }
+
+                misfits.Add((name, bytes, resume.Problem));
             }
 
-            if (runLess.HasValue)
+            if (newest == null)
             {
-                var (name, data, problem) = runLess.Value;
-                if (name == TempName && !_storage.Exists(MainName)) _storage.Move(TempName, MainName);
-                if (name == PreviousName && unreadable.Any(file => file.Name == MainName)) notices.Add(new SaveNotice(SaveNoticeKind.RestoredPrevious, Describe(unreadable)));
-                notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, problem));
-                return new SaveLoad(data.WithRun(null), null, name, notices, unreadable);
+                if (unreadable.Count > 0) notices.Add(new SaveNotice(SaveNoticeKind.StartedOver, Describe(unreadable)));
+                return new SaveLoad(null, null, null, notices, unreadable);
             }
 
-            if (unreadable.Count > 0) notices.Add(new SaveNotice(SaveNoticeKind.StartedOver, Describe(unreadable)));
-            return new SaveLoad(null, null, null, notices, unreadable);
+            // 지금 저장이 없거나 옆에 옮겨졌으므로 임시 파일이 지금 저장 자리로 간다.
+            if (newestName == TempName) _storage.Move(TempName, MainName);
+            foreach (var misfit in misfits) KeepCopy(misfit.Name, misfit.Bytes, misfit.Problem, unreadable);
+
+            // 임시 파일은 지금 저장보다 새것이라, 지금 저장을 읽지 못했어도 잃은 것이 없다.
+            var wentBack = (lostNewer && newestName != TempName) || (runFrom != null && runFrom != newestName);
+            if (wentBack) notices.Add(new SaveNotice(SaveNoticeKind.RestoredPrevious, Describe(unreadable)));
+            if (misfits.Count > 0 && session == null) notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, misfits[0].Problem));
+
+            var result = misfits.Count == 0 ? newest : newest.WithRun(fitting);
+            return new SaveLoad(result, session, newestName, notices, unreadable);
         }
 
         /// <summary>읽는다. 읽지 못하면 옆에 옮겨 남기고 null 이다.</summary>
-        private SaveData TryRead(string name, List<UnreadableSave> unreadable)
+        private SaveData TryRead(string name, byte[] bytes, List<UnreadableSave> unreadable)
         {
             try
             {
-                return _format.Read(_storage.Read(name));
+                return _format.Read(bytes);
             }
             catch (SaveFormatException e)
             {
-                SetAside(name, e.Problem, e.Message, unreadable);
+                var keptAs = FreeUnreadableName();
+                _storage.Move(name, keptAs);
+                unreadable.Add(new UnreadableSave(name, e.Problem, e.Message, keptAs));
                 return null;
             }
         }
 
-        /// <summary>쓰지 못하는 파일을 지우지 않고 save.unreadable-번호.json 으로 옮긴다.</summary>
-        private void SetAside(string name, SaveProblem problem, string detail, List<UnreadableSave> unreadable)
-        {
-            var keptAs = FreeUnreadableName();
-            _storage.Move(name, keptAs);
-            unreadable.Add(new UnreadableSave(name, problem, detail, keptAs));
-        }
-
-        private SaveData TryReadQuietly(string name)
+        private SaveData TryReadQuietly(byte[] bytes)
         {
             try
             {
-                return _format.Read(_storage.Read(name));
+                return _format.Read(bytes);
             }
             catch (SaveFormatException)
             {
                 return null;
             }
+        }
+
+        /// <summary>런을 잇지 못한 파일은 자리에 두고(런 밖 상태를 그 파일에서 읽었을 수 있다) 내용을 옆에 한 벌 남긴다.</summary>
+        private void KeepCopy(string name, byte[] bytes, string detail, List<UnreadableSave> unreadable)
+        {
+            var keptAs = FreeUnreadableName();
+            _storage.WriteDurably(keptAs, bytes);
+            unreadable.Add(new UnreadableSave(name, SaveProblem.RunDoesNotFit, detail, keptAs));
         }
 
         private string FreeUnreadableName()

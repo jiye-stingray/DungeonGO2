@@ -30,12 +30,12 @@
 
 ```
 var store = DeviceSave.Open();
-var load = store.Load(runData);                // 지금 → 임시 → 바로 앞 순으로, 읽히고 런까지 이어지는 첫 것
+var load = store.Load(runData);                // 런 밖 상태는 가장 새 온전한 저장, 런은 이어지는 가장 새 것
 var data = load.Data ?? NewPlayer();           // 읽을 것이 없으면 부르는 쪽이 새 저장을 만든다
-var run = load.Run;                            // 어느 저장의 런도 잇지 못하면 null, 런만 비우고 RunDiscarded 알림
+var run = load.Run ?? new RunSession(runData, seed); // 어느 저장의 런도 잇지 못하면 null(RunDiscarded 알림)
 foreach (var notice in load.Notices) Show(notice.Kind);
 ...
-store.Save(load.Data.WithRun(SavedRun.Of(run))); // 차례가 바뀔 때마다. 전투 중에는 부르지 않는다
+store.Save(data.WithRun(SavedRun.Of(run)));   // 차례가 바뀔 때마다. 전투 중에는 부르지 않는다
 ```
 
 ## RunSession 에 필요한 창구

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using DungeonGO2.Run;
+using DungeonGO2.Battle;
 using DungeonGO2.Save;
 using DungeonGO2.Tests.EditMode.Run;
 using NUnit.Framework;
@@ -217,11 +218,11 @@ namespace DungeonGO2.Tests.EditMode.Save
         }
 
         /// <summary>
-        /// 지금 저장은 읽히지만 그 런이 런 규칙에 맞지 않고(손상) 바로 앞 저장의 런은 이어지면, 바로 앞 저장으로 돌아가고 지금 저장은 옆에 남긴다.
-        /// 다음 저장이 좋은 바로 앞 저장을 밀어내지 않는다.
+        /// 지금 저장은 읽히지만 그 런이 런 규칙에 맞지 않고(HP -1, 손상) 바로 앞 저장의 같은 런은 이어지면, 런만 바로 앞 것으로 돌아간다.
+        /// 런 밖 상태는 지금 저장의 것이고, 지금 저장의 내용은 옆에 한 벌 남는다.
         /// </summary>
         [Test]
-        public void RunThatDoesNotFitInMain_GoesBackToThePreviousRun()
+        public void RunThatDoesNotFitInMain_TakesTheRunFromThePrevious()
         {
             var storage = new MemoryStorage();
             new SaveStore(storage).Save(Third);
@@ -232,19 +233,77 @@ namespace DungeonGO2.Tests.EditMode.Save
             storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(broken);
 
             var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(SaveStore.PreviousName, load.Source);
             Assert.IsNotNull(load.Run);
-            Assert.AreEqual(Json(Third), Json(load.Data));
+            Assert.AreEqual(Json(Third.WithSettings(new GameSettings(2, false))), Json(load.Data));
             Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
             var kept = load.Unreadable.Single();
             Assert.AreEqual(SaveProblem.RunDoesNotFit, kept.Problem);
             Assert.AreEqual(broken, storage.Text(kept.KeptAs));
+            Assert.AreEqual(broken, storage.Text(SaveStore.MainName));
 
             new SaveStore(storage).Save(load.Data);
-            Assert.AreEqual(Json(Third), storage.Text(SaveStore.PreviousName));
+            Assert.AreEqual(Json(load.Data), Json(new SaveStore(storage).Load(RunFixture.Trial).Data));
         }
 
-        /// <summary>지금 저장과 바로 앞 저장의 런을 모두 잇지 못하면(게임 데이터가 바뀜) 지금 저장에서 런만 비운다. 파일은 옮기지 않는다.</summary>
+        /// <summary>바로 앞 저장이 없을 때 런이 깨진 저장은 런만 버리고, 원래 내용을 옆에 한 벌 남긴다. 다음 저장들이 돌아도 그 한 벌은 남는다.</summary>
+        [Test]
+        public void RunThatDoesNotFitWithoutAPrevious_IsDiscardedAndKept()
+        {
+            var storage = new MemoryStorage();
+            new SaveStore(storage).Save(Third);
+            var broken = storage.Text(SaveStore.MainName).Replace("\"hp\": " + Third.Run.State.Hp + ",", "\"hp\": -1,");
+            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(broken);
+
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            Assert.IsNull(load.Run);
+            Assert.AreEqual(Json(Meta()), Json(load.Data));
+            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
+            var kept = load.Unreadable.Single().KeptAs;
+            new SaveStore(storage).Save(load.Data);
+            new SaveStore(storage).Save(load.Data);
+            Assert.AreEqual(broken, storage.Text(kept));
+        }
+
+        /// <summary>
+        /// 지금 저장의 런이 데이터에서 빠진 카드를 가졌고 바로 앞 저장(첫 전투 전)의 런은 이어지면, 런만 바로 앞 것으로 돌아가고
+        /// 지금 저장의 캐릭터·펫·설정은 그대로다.
+        /// </summary>
+        [Test]
+        public void RemovedCardInTheLatestRun_KeepsTheLatestMeta()
+        {
+            var run = new RunSession(RunFixture.Trial, 7);
+            var before = SavedRun.Of(run);
+            Step(run);
+            Step(run);
+            var picked = run.Owned.Single().AugmentId;
+            var storage = new MemoryStorage();
+            new SaveStore(storage).Save(SaveData.Empty.WithRun(before));
+            new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+
+            var fewer = new RunFixture { Augments = new RunFixture().Augments.Replace("\"id\": \"" + picked + "\"", "\"id\": \"" + picked + "_gone\"") }.Read();
+            var load = new SaveStore(storage).Load(fewer);
+            Assert.IsNotNull(load.Run);
+            Assert.AreEqual(RunPhase.Battle, load.Run.Phase);
+            Assert.AreEqual(0, load.Run.State.BattleIndex);
+            Assert.AreEqual(Json(Meta()), Json(load.Data.WithRun(null)));
+            Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
+        }
+
+        /// <summary>더 오래된 저장의 런이 다른 런(앞서 끝낸 런)이면 되살리지 않고 런을 버린다.</summary>
+        [Test]
+        public void OlderSaveOfAnotherRun_IsNotRevived()
+        {
+            var storage = new MemoryStorage();
+            var other = Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1)));
+            new SaveStore(storage).Save(other);
+            new SaveStore(storage).Save(Third.WithRun(new SavedRun("old_run", Third.Run.State)));
+
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            Assert.IsNull(load.Run);
+            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
+        }
+
+        /// <summary>지금 저장과 바로 앞 저장의 런을 모두 잇지 못하면(게임 데이터가 바뀜) 지금 저장에서 런만 비운다. 두 파일은 자리에 있다.</summary>
         [Test]
         public void RunThatFitsNowhere_IsDiscardedFromTheLatestSave()
         {
@@ -259,8 +318,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.IsNull(load.Data.Run);
             Assert.AreEqual(2, load.Data.Settings.Speed);
             Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
-            CollectionAssert.IsEmpty(load.Unreadable);
-            CollectionAssert.AreEquivalent(new[] { SaveStore.MainName, SaveStore.PreviousName }, storage.Files.Keys);
+            Assert.IsTrue(load.Unreadable.All(file => file.Problem == SaveProblem.RunDoesNotFit));
+            Assert.IsTrue(storage.Exists(SaveStore.MainName) && storage.Exists(SaveStore.PreviousName));
         }
 
         /// <summary>런 데이터 없이 읽으면 런을 잇지 않고 저장한 그대로 둔다.</summary>

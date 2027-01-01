@@ -252,7 +252,9 @@ namespace DungeonGO2.Save
         public static int Whole(XElement element, string what)
         {
             if (Type(element) != "number") throw Bad(what + " must be a number");
-            if (!int.TryParse(element.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)) throw Bad(what + " must be a whole number, not " + element.Value);
+            // JSON 에 없는 표기(03, -0, +3)는 읽기(DataContractJson)가 받아도 거절한다. 쓸 때의 표기와 글자까지 같아야 한다.
+            if (!int.TryParse(element.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ||
+                value.ToString(CultureInfo.InvariantCulture) != element.Value) throw Bad(what + " must be a whole number, not " + element.Value);
             return value;
         }
 
