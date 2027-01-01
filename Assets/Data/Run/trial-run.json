@@ -1,0 +1,11 @@
+{
+    "runId": "trial",
+    "battles": [
+        "trial-1-battle.json",
+        "trial-2-battle.json",
+        "trial-3-battle.json",
+        "trial-4-battle.json",
+        "trial-5-battle.json"
+    ],
+    "winHealPercent": 5
+}

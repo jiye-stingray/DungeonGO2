@@ -13,10 +13,12 @@
     <Compile Include="../BattleCli/StatusFiles.cs" Link="StatusFiles.cs" />
     <Compile Include="../BattleCli/SkillFiles.cs" Link="SkillFiles.cs" />
     <None Include="../../Assets/Data/Battle/*.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/Data/Run/*.json" Link="Run/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
+    <ProjectReference Include="../Run/DungeonGO2.Run.csproj" />
   </ItemGroup>
 
   <ItemGroup>
