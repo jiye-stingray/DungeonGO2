@@ -81,8 +81,7 @@ namespace DungeonGO2.Run
             var skillKind = Kind == AugmentKind.ActiveSkill ? SkillKind.Active : SkillKind.Passive;
             if (Skill.Kind != skillKind) throw new ArgumentException("skill " + Skill.Id + " must be " + skillKind + " for " + Kind);
             if (EvolvedSkill.Kind != skillKind) throw new ArgumentException("evolved skill " + EvolvedSkill.Id + " must be " + skillKind + " for " + Kind);
-            // 진화해도 코스트와 대상 타입은 그대로다(규칙 5-5). 대상 타입은 고를 때 정하는 능동 스킬만 본다.
-            // 패시브는 발동이 대상을 정하므로, 발동하지 않던 레벨 1 이 진화로 발동을 얻으면 대상 타입도 바뀐다(맹독 사냥꾼).
+            // 진화해도 코스트와 대상 타입은 그대로다(규칙 5-5). 대상 타입은 고를 때 정하는 능동 스킬만 본다. 패시브는 발동이 대상을 정한다.
             if (EvolvedSkill.Cost != Skill.Cost) throw new ArgumentException("evolved skill " + EvolvedSkill.Id + " must keep the cost " + Skill.Cost);
             if (Kind == AugmentKind.ActiveSkill && EvolvedSkill.TargetType != Skill.TargetType)
             {

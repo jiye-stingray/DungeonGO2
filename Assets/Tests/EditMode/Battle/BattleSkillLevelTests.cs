@@ -163,14 +163,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Data_ReadsALevelPerUnitSkill_AndLevelRowsPerEffect()
         {
             var bash = BattleDataFile.Skills["skill_shield_bash"];
-            Assert.AreEqual("Damage 144x1 | Status 60%1 chance 100", Values(bash.AtLevel(2)));
+            Assert.AreEqual("Damage 240x1 | Status 60%1 chance 100", Values(bash.AtLevel(2)));
             Assert.AreEqual("Energy 2 chance 100", Values(BattleDataFile.Skills["passive_kill_energy"].AtLevel(2)));
 
             var json = Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json")).Replace("\"id\": \"skill_cleave\", \"source\": \"Run\"", "\"id\": \"skill_cleave\", \"source\": \"Run\", \"level\": 2");
             Assert.AreNotEqual(Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json")), json, "the battle file changed, fix this test");
             var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
             var cleave = reader.Battle(Encoding.UTF8.GetBytes(json), 1).Player.Skills.Single(skill => skill.Def.Id == "skill_cleave").Def;
-            Assert.AreEqual("2 Damage 120x1 chance 100", cleave.Level + " " + Values(cleave));
+            Assert.AreEqual("2 Damage 192x1 chance 100", cleave.Level + " " + Values(cleave));
         }
 
         [Test]
