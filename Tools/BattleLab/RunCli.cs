@@ -26,8 +26,8 @@ namespace DungeonGO2.BattleLab
             ["--run"] = (request, value) => request.Options.Run = value,
             ["--config"] = (request, value) => request.Options.Config = value,
             ["--statuses"] = (request, value) => request.Options.Statuses = value,
-            ["--skills"] = (request, value) => request.Options.Skills = value,
-            ["--run-skills"] = (request, value) => request.Options.RunSkills = value,
+            // 전투 CLI 와 같이 쉼표로 파일을 나눈다. 인자 전체가 있는 파일이면 그 파일 하나다.
+            ["--skills"] = (request, value) => request.Options.Skills = File.Exists(value) ? new[] { value } : value.Split(','),
             ["--augments"] = (request, value) => request.Options.Augments = value,
             ["--games"] = (request, value) => request.Options.Games = Int(value, 1),
             ["--seed"] = (request, value) => request.Options.Seed = Int(value, int.MinValue),

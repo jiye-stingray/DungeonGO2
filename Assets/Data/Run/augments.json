@@ -99,6 +99,16 @@
             "evolvedSkillId": "passive_kill_energy_evolved"
         },
         {
+            "id": "aug_venom_hunter",
+            "kind": "Passive",
+            "grade": "Legendary",
+            "tags": [
+                "Poison"
+            ],
+            "skillId": "passive_venom_hunter",
+            "evolvedSkillId": "passive_venom_hunter_evolved"
+        },
+        {
             "id": "aug_atk_training",
             "kind": "Stat",
             "grade": "Common",

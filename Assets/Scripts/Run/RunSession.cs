@@ -57,7 +57,7 @@ namespace DungeonGO2.Run
                     return Enumerable.Range(0, Offer.AugmentIds.Count).Select(RunChoice.Pick).Append(RunChoice.Skip).ToList();
                 case RunPhase.Replace:
                     // 잠긴 칸은 고를 수 없다(규칙 6-2). 런 칸은 늘 차 있으므로 런 칸 모두다.
-                    return RunSlots().Select(RunChoice.Replace).Append(RunChoice.Cancel).ToList();
+                    return RunSlots(_data).Select(RunChoice.Replace).Append(RunChoice.Cancel).ToList();
                 default:
                     return Array.Empty<RunChoice>();
             }
@@ -72,6 +72,8 @@ namespace DungeonGO2.Run
             if (Phase != RunPhase.Battle) throw new InvalidOperationException("the run is not waiting for a battle");
             var setup = _data.Battle(_state.BattleIndex, RunSeeds.Battle(_state.RunSeed, _state.BattleIndex));
             Equip(setup.Player, _state.Owned);
+            // 지난 판이 끝난 HP 로 시작한다(11 규칙 3). 최대 HP 는 런 카드까지 든 값이라 런이 센 HP 는 그 안에 있다.
+            setup.Player.StartHp = _state.Hp;
             return setup;
         }
 
@@ -148,50 +150,62 @@ namespace DungeonGO2.Run
             }
         }
 
-        /// <summary>3택의 한 자리를 고른다. 가진 카드면 레벨업이나 진화, 새 능동 스킬은 빈칸에, 빈칸이 없으면 교체를 기다린다.</summary>
+        /// <summary>3택의 한 자리를 고른다. 가진 카드면 레벨업이나 진화, 새 능동 스킬은 빈칸에, 빈칸이 없으면 교체를 기다린다(규칙 6-2).</summary>
         private void Pick(int offerSlot)
         {
             var s = _state;
             var id = s.Offer.AugmentIds[offerSlot];
-            var card = _data.Catalog[id];
-            var mine = s.Owned.FirstOrDefault(owned => owned.AugmentId == id);
-            if (mine != null)
+            var isNewActive = _data.Catalog[id].Kind == AugmentKind.ActiveSkill && s.Owned.All(owned => owned.AugmentId != id);
+            if (isNewActive && FirstEmptySlot(_data, s.Owned) == null)
             {
-                // 같은 카드를 다시 고르면 레벨이 오르고, 진화 레벨이면 진화한 스킬로 바뀐다. 칸과 얻은 순서는 그대로다(규칙 5, 6-5).
-                // 스탯 카드는 같은 보정을 한 벌 더 쌓는다(규칙 2).
-                var up = mine.LevelUp();
-                Advance(s.Owned.Select(owned => owned == mine ? up : owned).ToList(), s.NextOrder, new RunPick(s.Offer.OfferIndex, id, up.Level, null));
+                _state = With(RunPhase.Replace, offer: s.Offer, pendingPick: offerSlot);
                 return;
             }
 
-            int? slot = null;
-            if (card.Kind == AugmentKind.ActiveSkill)
-            {
-                // 번호가 가장 작은 빈 런 칸에 넣는다(규칙 6-1). 없으면 버릴 칸을 고를 때까지 기다린다(규칙 6-2).
-                var empty = RunSlots().Where(candidate => s.Owned.All(owned => owned.SlotIndex != candidate)).ToList();
-                if (empty.Count == 0)
-                {
-                    _state = With(RunPhase.Replace, offer: s.Offer, pendingPick: offerSlot);
-                    return;
-                }
-
-                slot = empty.Min();
-            }
-
-            var added = new OwnedAugment(id, 1, s.NextOrder, slot);
-            Advance(s.Owned.Append(added).ToList(), s.NextOrder + 1, new RunPick(s.Offer.OfferIndex, id, 1, null));
+            Take(id, null);
         }
 
         /// <summary>칸의 스킬을 버리고 기다리던 카드를 레벨 1 로 그 칸에 넣는다. 버린 카드는 레벨까지 사라진다(규칙 6-3).</summary>
         private void Replace(int offerSlot, int skillSlot)
         {
             var s = _state;
-            var id = s.Offer.AugmentIds[offerSlot];
-            var dropped = s.Owned.Single(owned => owned.SlotIndex == skillSlot);
-            var added = new OwnedAugment(id, 1, s.NextOrder, skillSlot);
-            var owned = s.Owned.Where(other => other != dropped).Append(added).ToList();
-            Advance(owned, s.NextOrder + 1, new RunPick(s.Offer.OfferIndex, id, 1, dropped.AugmentId));
+            Take(s.Offer.AugmentIds[offerSlot], s.Owned.Single(owned => owned.SlotIndex == skillSlot).AugmentId);
         }
+
+        private void Take(string id, string replaced)
+        {
+            var s = _state;
+            var (owned, nextOrder) = Apply(_data, s.Owned, s.NextOrder, id, replaced);
+            Advance(owned, nextOrder, new RunPick(s.Offer.OfferIndex, id, owned.Single(card => card.AugmentId == id).Level, replaced));
+        }
+
+        /// <summary>
+        /// 3택에서 고른 것 하나를 보유 카드에 얹는다. 고르기와 저장한 상태의 확인이 같이 쓴다. 건너뛰기는 id 가 null 이다.
+        /// 가진 카드는 레벨이 오르고 칸과 얻은 순서가 그대로다(규칙 5, 6-5, 스탯 카드는 보정이 한 벌 더 쌓인다).
+        /// 새 능동 스킬은 번호가 가장 작은 빈 런 칸에 들고(규칙 6-1), 칸이 모두 찼을 때만 replaced 의 칸을 받는다(규칙 6-2, 6-3).
+        /// </summary>
+        private static (List<OwnedAugment> Owned, int NextOrder) Apply(RunData data, IReadOnlyList<OwnedAugment> owned, int nextOrder, string id, string replaced)
+        {
+            var mine = owned.FirstOrDefault(card => card.AugmentId == id);
+            var isNewActive = id != null && mine == null && data.Catalog[id].Kind == AugmentKind.ActiveSkill;
+            var empty = FirstEmptySlot(data, owned);
+            if (replaced != null && (!isNewActive || empty != null)) throw new ArgumentException("only a new active skill replaces, and only when every run slot is full");
+            if (id == null) return (owned.ToList(), nextOrder);
+            if (mine != null) return (owned.Select(card => card == mine ? card.LevelUp() : card).ToList(), nextOrder);
+            if (!isNewActive) return (owned.Append(new OwnedAugment(id, 1, nextOrder, null)).ToList(), nextOrder + 1);
+            if (replaced == null)
+            {
+                if (empty == null) throw new ArgumentException("every run slot is full, a new active skill replaces one");
+                return (owned.Append(new OwnedAugment(id, 1, nextOrder, empty)).ToList(), nextOrder + 1);
+            }
+
+            var dropped = owned.FirstOrDefault(card => card.AugmentId == replaced && card.SlotIndex.HasValue) ?? throw new ArgumentException("replaced " + replaced + " is not an owned active skill");
+            return (owned.Where(card => card != dropped).Append(new OwnedAugment(id, 1, nextOrder, dropped.SlotIndex)).ToList(), nextOrder + 1);
+        }
+
+        /// <summary>번호가 가장 작은 빈 런 칸. 모두 찼으면 null 이다.</summary>
+        private static int? FirstEmptySlot(RunData data, IReadOnlyList<OwnedAugment> owned) =>
+            RunSlots(data).Where(slot => owned.All(card => card.SlotIndex != slot)).Select(slot => (int?)slot).FirstOrDefault();
 
         /// <summary>카드를 반영하고 다음 판으로 간다. 카드로 최대 HP 가 늘면 늘어난 만큼 지금 HP 도 오른다(11 규칙 3-5).</summary>
         private void Advance(IReadOnlyList<OwnedAugment> owned, int nextOrder, RunPick pick)
@@ -233,7 +247,7 @@ namespace DungeonGO2.Run
         public bool IsEvolved(OwnedAugment owned) => _data.Catalog[owned.AugmentId].IsSkill && owned.Level >= Config.MaxLevel;
 
         /// <summary>런 칸의 번호. 잠긴 칸 뒤에 이어진다.</summary>
-        private IEnumerable<int> RunSlots() => Enumerable.Range(SkillSlots.Count - _data.RunSlotCount, _data.RunSlotCount);
+        private static IEnumerable<int> RunSlots(RunData data) => Enumerable.Range(SkillSlots.Count - data.RunSlotCount, data.RunSlotCount);
 
         private void Equip(UnitSetup player, IReadOnlyList<OwnedAugment> owned)
         {
@@ -244,7 +258,8 @@ namespace DungeonGO2.Run
             foreach (var card in skills)
             {
                 var def = _data.Catalog[card.AugmentId];
-                player.Skills.Add(new SkillSetup(IsEvolved(card) ? def.EvolvedSkill : def.Skill, SkillSource.Run));
+                // 진화한 스킬은 레벨 2 값이 이미 든 다른 정의라 그 정의대로, 그 전은 카드의 레벨로 싸운다(규칙 5-2, 5-4).
+                player.Skills.Add(IsEvolved(card) ? new SkillSetup(def.EvolvedSkill, SkillSource.Run) : new SkillSetup(def.Skill, SkillSource.Run, card.Level));
             }
 
             player.Modifiers.AddRange(RunModifiers(_data, owned));
@@ -281,21 +296,10 @@ namespace DungeonGO2.Run
             if ((state.Phase == RunPhase.Replace) != state.PendingPick.HasValue) throw new ArgumentException("pendingPick is only for Replace");
             if (state.Offer != null && state.Offer.AugmentIds.Any(id => !data.Catalog.Contains(id))) throw new ArgumentException("offer has an unknown augment");
             if (state.PendingPick < 0 || state.PendingPick >= state.Offer?.AugmentIds.Count) throw new ArgumentException("pendingPick is out of range");
-            if (state.Phase == RunPhase.Won || state.Phase == RunPhase.Lost)
-            {
-                if (state.Owned.Count > 0) throw new ArgumentException("an ended run has no owned augment");
-            }
-
             if (state.Phase == RunPhase.Won && (state.BattleIndex != data.BattleCount - 1 || state.Hp < 1)) throw new ArgumentException("a won run ends alive after the last battle");
-            if (state.Picks.Count > state.BattleIndex + 1) throw new ArgumentException("picks has more offers than the battles won");
-            foreach (var pick in state.Picks)
-            {
-                if (pick.AugmentId != null && !data.Catalog.Contains(pick.AugmentId)) throw new ArgumentException("picks has an unknown augment: " + pick.AugmentId);
-                if (pick.ReplacedAugmentId != null && !data.Catalog.Contains(pick.ReplacedAugmentId)) throw new ArgumentException("picks has an unknown augment: " + pick.ReplacedAugmentId);
-            }
-
             var ended = state.Phase == RunPhase.Won || state.Phase == RunPhase.Lost;
             if (!ended && state.Hp < 1) throw new ArgumentException("a running run has at least 1 hp");
+            CheckPicks(data, state, ended);
 
             if (state.Offer != null)
             {
@@ -316,32 +320,13 @@ namespace DungeonGO2.Run
                     throw new ArgumentException("offer needs an active skill while a run slot is empty");
                 }
 
-                // 희귀 보장은 엘리트·보스 판 뒤에 희귀 이상 후보가 있을 때 붙고, 붙었으면 희귀 이상이 있다(규칙 4-5).
-                var guaranteed = data.GuaranteesRare(state.BattleIndex) && candidates.Any(card => card.Grade != AugmentGrade.Common);
+                // 희귀 보장은 엘리트·보스 판 뒤에 다시 뽑을 희귀 이상 후보가 있을 때 붙고, 붙었으면 희귀 이상이 있다(규칙 4-5).
+                var guaranteed = data.GuaranteesRare(state.BattleIndex) && AugmentDraw.RarePool(data.Catalog.Config, candidates, NeedsActive(data, state.Owned)).Count > 0;
                 if (state.Offer.GuaranteeRare != guaranteed) throw new ArgumentException("offer guaranteeRare must be " + guaranteed.ToString().ToLowerInvariant());
                 if (guaranteed && cards.All(card => card.Grade == AugmentGrade.Common)) throw new ArgumentException("offer guarantees a rare augment but has none");
             }
 
-            var firstRunSlot = SkillSlots.Count - data.RunSlotCount;
-            foreach (var owned in state.Owned)
-            {
-                if (!data.Catalog.Contains(owned.AugmentId)) throw new ArgumentException("owned has an unknown augment: " + owned.AugmentId);
-                var card = data.Catalog[owned.AugmentId];
-                if (card.IsSkill && owned.Level > data.Catalog.Config.MaxLevel) throw new ArgumentException("owned " + owned.AugmentId + " is past the evolving level");
-                // 레벨은 3택마다 하나씩 오르므로 판 수를 넘지 못한다.
-                if (owned.Level > data.BattleCount) throw new ArgumentException("owned " + owned.AugmentId + " has more levels than the run has offers");
-                if (owned.SlotIndex.HasValue != (card.Kind == AugmentKind.ActiveSkill)) throw new ArgumentException("owned " + owned.AugmentId + " has a wrong slotIndex");
-                if (owned.SlotIndex < firstRunSlot || owned.SlotIndex >= SkillSlots.Count) throw new ArgumentException("owned " + owned.AugmentId + " is not in a run slot");
-                if (owned.Order >= state.NextOrder) throw new ArgumentException("owned " + owned.AugmentId + " has an order past nextOrder");
-            }
-
-            if (state.Owned.Select(owned => owned.AugmentId).Distinct().Count() != state.Owned.Count) throw new ArgumentException("owned has a duplicate augment");
-            if (state.Owned.Select(owned => owned.Order).Distinct().Count() != state.Owned.Count) throw new ArgumentException("owned has a duplicate order");
-            var slots = state.Owned.Where(owned => owned.SlotIndex.HasValue).Select(owned => owned.SlotIndex.Value).OrderBy(slot => slot).ToList();
-            // 런 칸은 앞에서부터 빈틈 없이 찬다. 전투가 같은 칸을 주려면 그래야 한다.
-            if (!slots.SequenceEqual(Enumerable.Range(firstRunSlot, slots.Count))) throw new ArgumentException("owned active skills must fill the run slots from the front");
-
-            // 보유 카드를 모두 확인한 뒤에 최대 HP 를 다시 구한다.
+            // 보유 카드는 기록과 맞춰 본 것이라, 거기서 최대 HP 를 다시 구한다.
             if (state.MaxHp != MaxHpOf(data, state.Owned)) throw new ArgumentException("maxHp does not match the owned augments");
 
             // 교체는 런 칸이 모두 찼을 때 가지지 않은 능동 스킬을 고른 경우에만 뜬다(규칙 6-2).
@@ -353,8 +338,45 @@ namespace DungeonGO2.Run
                     throw new ArgumentException("pendingPick must be a new active skill");
                 }
 
-                if (slots.Count != data.RunSlotCount) throw new ArgumentException("Replace needs every run slot to be full");
+                if (FirstEmptySlot(data, state.Owned) != null) throw new ArgumentException("Replace needs every run slot to be full");
             }
+        }
+
+        /// <summary>
+        /// 고른 기록(Picks)을 처음부터 다시 얹어, 보유 카드(레벨, 얻은 순서, 칸)와 다음 순서 번호가 그대로 나오는지 본다.
+        /// 3택은 이긴 판마다 하나라 기록은 지금 판 번호만큼 있고, 기록마다 그때의 후보에서 고른 것이어야 한다(규칙 4-1). 끝난 런은 카드가 없다(규칙 9).
+        /// </summary>
+        private static void CheckPicks(RunData data, RunState state, bool ended)
+        {
+            if (state.Picks.Count != state.BattleIndex) throw new ArgumentException("picks must have one entry for each battle won before this one");
+            var owned = new List<OwnedAugment>();
+            var nextOrder = 0;
+            for (var i = 0; i < state.Picks.Count; i++)
+            {
+                var pick = state.Picks[i];
+                try
+                {
+                    if (pick.OfferIndex != i) throw new ArgumentException("offerIndex must be " + i);
+                    if (pick.AugmentId != null && Candidates(data, owned).All(card => card.Id != pick.AugmentId)) throw new ArgumentException("the draw does not offer " + pick.AugmentId);
+                    (owned, nextOrder) = Apply(data, owned, nextOrder, pick.AugmentId, pick.ReplacedAugmentId);
+                    var level = pick.AugmentId == null ? 0 : owned.Single(card => card.AugmentId == pick.AugmentId).Level;
+                    if (pick.Level != level) throw new ArgumentException("level must be " + level);
+                }
+                catch (ArgumentException e)
+                {
+                    throw new ArgumentException("picks[" + i + "]: " + e.Message);
+                }
+            }
+
+            if (state.NextOrder != nextOrder) throw new ArgumentException("nextOrder must be " + nextOrder + " after the picks");
+            var expected = ended ? new List<OwnedAugment>() : owned;
+            if (!Same(expected, state.Owned)) throw new ArgumentException("owned does not match the picks");
+        }
+
+        private static bool Same(IEnumerable<OwnedAugment> a, IEnumerable<OwnedAugment> b)
+        {
+            string Key(OwnedAugment card) => card.AugmentId + ":" + card.Level + ":" + card.Order + ":" + card.SlotIndex;
+            return a.Select(Key).OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(b.Select(Key).OrderBy(key => key, StringComparer.Ordinal));
         }
     }
 }

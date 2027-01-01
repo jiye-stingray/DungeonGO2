@@ -359,15 +359,17 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void R6_2_ReplaceStateWithoutFullSlotsOrANewActive_IsRejected()
         {
             var data = ThreeActivesData();
-            var offer = new AugmentOffer(0, new[] { "aug_war_cry", "aug_heal", "aug_atk" }, false);
-            RunState Replace(int pendingPick, params OwnedAugment[] owned) =>
-                new RunState(1, RunPhase.Replace, 0, 1000, 1000, 2, owned, offer, pendingPick, Array.Empty<RunPick>());
+            var offer = new AugmentOffer(2, new[] { "aug_war_cry", "aug_heal", "aug_atk" }, false);
+            RunState Replace(int pendingPick, RunPick[] picks, params OwnedAugment[] owned) =>
+                new RunState(1, RunPhase.Replace, 2, 1000, 1000, owned.Length, owned, offer, pendingPick, picks);
+            var both = new[] { Took(0, "aug_heal"), Took(1, "aug_venom") };
             var full = new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_venom", 1, 1, 3) };
+            var half = Replace(0, new[] { Took(0, "aug_heal"), Skipped(1) }, new OwnedAugment("aug_heal", 1, 0, 2));
 
-            Assert.That(() => RunSession.Restore(data, Replace(0, new OwnedAugment("aug_heal", 1, 0, 2))), Throws.ArgumentException.With.Message.Contains("every run slot"));
-            Assert.That(() => RunSession.Restore(data, Replace(1, full)), Throws.ArgumentException.With.Message.Contains("new active skill"));
-            Assert.That(() => RunSession.Restore(data, Replace(2, full)), Throws.ArgumentException.With.Message.Contains("new active skill"));
-            Assert.That(RunSession.Restore(data, Replace(0, full)).Choices(), Is.EqualTo(new[] { RunChoice.Replace(2), RunChoice.Replace(3), RunChoice.Cancel }));
+            Assert.That(() => RunSession.Restore(data, half), Throws.ArgumentException.With.Message.Contains("every run slot"));
+            Assert.That(() => RunSession.Restore(data, Replace(1, both, full)), Throws.ArgumentException.With.Message.Contains("new active skill"));
+            Assert.That(() => RunSession.Restore(data, Replace(2, both, full)), Throws.ArgumentException.With.Message.Contains("new active skill"));
+            Assert.That(RunSession.Restore(data, Replace(0, both, full)).Choices(), Is.EqualTo(new[] { RunChoice.Replace(2), RunChoice.Replace(3), RunChoice.Cancel }));
         }
 
         /// <summary>뽑기가 만들 수 없는 3택을 가진 상태는 잇지 않는다(규칙 1-1, 4-1, 4-5, 5-6, 9-1).</summary>
@@ -375,35 +377,28 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void R4_9_OfferThatTheDrawCannotMake_IsRejected()
         {
             var data = RunFixture.Trial;
-            RunState State(RunPhase phase, int battleIndex, IEnumerable<OwnedAugment> owned, AugmentOffer offer) =>
-                new RunState(1, phase, battleIndex, 1000, 1000, 2, owned, offer, null, Array.Empty<RunPick>());
-            var plain = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
-            var none = Array.Empty<OwnedAugment>();
+            RunState State(RunPhase phase, int battleIndex, AugmentOffer offer, RunPick[] picks = null, params OwnedAugment[] owned) =>
+                new RunState(1, phase, battleIndex, 1000, 1000, owned.Length, owned, offer, null, picks ?? Skips(battleIndex));
+            AugmentOffer Plain(int index, bool rare = false) => new AugmentOffer(index, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, rare);
+            var healThrice = new[] { Took(0, "aug_heal"), Took(1, "aug_heal", 2), Took(2, "aug_heal", 3) };
+            var evolved = new OwnedAugment("aug_heal", 3, 0, 2);
 
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 4, none, plain)), Throws.ArgumentException.With.Message.Contains("last battle"));
-            var evolved = new[] { new OwnedAugment("aug_heal", 3, 0, 2) };
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, evolved, plain)), Throws.ArgumentException.With.Message.Contains("evolved"));
-            var rare = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, true);
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, none, rare)), Throws.ArgumentException.With.Message.Contains("guaranteeRare must be false"));
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Won, 4, evolved, null)), Throws.ArgumentException.With.Message.Contains("ended run"));
-            var fourth = new AugmentOffer(3, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, none, plain)), Throws.ArgumentException.With.Message.Contains("offerIndex"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 4, Plain(4))), Throws.ArgumentException.With.Message.Contains("last battle"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, Plain(3), healThrice, evolved)), Throws.ArgumentException.With.Message.Contains("evolved"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, Plain(0, rare: true))), Throws.ArgumentException.With.Message.Contains("guaranteeRare must be false"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Won, 4, null, healThrice.Append(Skipped(3)).ToArray(), evolved)), Throws.ArgumentException.With.Message.Contains("owned does not match"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, Plain(0))), Throws.ArgumentException.With.Message.Contains("offerIndex"));
             var two = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training" }, false);
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, none, two)), Throws.ArgumentException.With.Message.Contains("must have 3"));
-            var afterElite = new AugmentOffer(2, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 2, none, afterElite)), Throws.ArgumentException.With.Message.Contains("guaranteeRare must be true"));
-            var hp0 = new RunState(1, RunPhase.Battle, 1, 0, 1000, 0, none, null, null, Array.Empty<RunPick>());
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, two)), Throws.ArgumentException.With.Message.Contains("must have 3"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 2, Plain(2))), Throws.ArgumentException.With.Message.Contains("guaranteeRare must be true"));
+            var hp0 = new RunState(1, RunPhase.Battle, 1, 0, 1000, 0, Array.Empty<OwnedAugment>(), null, null, Skips(1));
             Assert.That(() => RunSession.Restore(data, hp0), Throws.ArgumentException.With.Message.Contains("at least 1 hp"));
-            var wrongMax = new RunState(1, RunPhase.Battle, 1, 900, 1200, 0, none, null, null, Array.Empty<RunPick>());
+            var wrongMax = new RunState(1, RunPhase.Battle, 1, 900, 1200, 0, Array.Empty<OwnedAugment>(), null, null, Skips(1));
             Assert.That(() => RunSession.Restore(data, wrongMax), Throws.ArgumentException.With.Message.Contains("maxHp"));
-            Assert.That(RunSession.Restore(data, State(RunPhase.Offer, 3, none, fourth)).Phase, Is.EqualTo(RunPhase.Offer));
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Won, 0, none, null)), Throws.ArgumentException.With.Message.Contains("won run"));
-            var tooHigh = new[] { new OwnedAugment("aug_atk_training", 1000000, 0, null) };
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Battle, 1, tooHigh, null)), Throws.ArgumentException.With.Message.Contains("more levels"));
-            var unknownPick = new RunState(1, RunPhase.Battle, 1, 1000, 1000, 0, none, null, null, new[] { new RunPick(0, "aug_nope", 1, null) });
-            Assert.That(() => RunSession.Restore(data, unknownPick), Throws.ArgumentException.With.Message.Contains("unknown augment: aug_nope"));
+            Assert.That(RunSession.Restore(data, State(RunPhase.Offer, 3, Plain(3))).Phase, Is.EqualTo(RunPhase.Offer));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Won, 0, null)), Throws.ArgumentException.With.Message.Contains("won run"));
             var noActive = new AugmentOffer(3, new[] { "aug_counter", "aug_atk_training", "aug_hp_training" }, false);
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, none, noActive)), Throws.ArgumentException.With.Message.Contains("needs an active skill"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, noActive)), Throws.ArgumentException.With.Message.Contains("needs an active skill"));
         }
 
         /// <summary>하나뿐인 희귀 이상 카드가 진화해 후보에서 빠지면, 엘리트 판 뒤의 3택도 보장 없이 뜨고 그 상태를 그대로 잇는다.</summary>
@@ -411,17 +406,40 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void R4_9_OfferWithoutRareCandidates_RestoresAfterAnElite()
         {
             var cards = RunFixture.Cards().Replace("\"grade\":\"Rare\"", "\"grade\":\"Common\"").Replace("\"CritRate\",\"kind\":\"Flat\"", "\"Atk\",\"kind\":\"Flat\"");
-            var data = new RunFixture { Augments = cards, Run = RunFixture.Plan(5, "trial-1-battle.json", "trial-3-battle.json", "trial-1-battle.json") }.Read();
+            var plan = RunFixture.Plan(5, "trial-1-battle.json", "trial-1-battle.json", "trial-1-battle.json", "trial-3-battle.json", "trial-1-battle.json");
+            var data = new RunFixture { Augments = cards, Run = plan }.Read();
             var rare = data.Catalog.Augments.Where(card => card.Grade != AugmentGrade.Common).ToList();
             Assert.That(rare.Select(card => card.Id), Is.EqualTo(new[] { "aug_cleave" }));
 
             var owned = new[] { new OwnedAugment("aug_cleave", 3, 0, 2) };
-            var state = new RunState(1, RunPhase.Battle, 1, 1000, 1000, 1, owned, null, null, Array.Empty<RunPick>());
-            var run = RunSession.Restore(data, state);
+            var picks = new[] { Took(0, "aug_cleave"), Took(1, "aug_cleave", 2), Took(2, "aug_cleave", 3) };
+            var run = RunSession.Restore(data, new RunState(1, RunPhase.Battle, 3, 1000, 1000, 1, owned, null, null, picks));
             run.FinishBattle(Result.Win, 900);
 
             Assert.That(run.Offer.GuaranteeRare, Is.False);
             Assert.That(RunSession.Restore(data, run.State).Offer.AugmentIds, Is.EqualTo(run.Offer.AugmentIds));
+        }
+
+        /// <summary>
+        /// 한 장만 보여 주고 런 칸이 비어 그 장이 능동 보장이면, 희귀 보장은 희귀 이상 능동에서만 다시 뽑는다. 그런 카드가 없으면 보장 없이 뜨고(희귀 이상은 스탯뿐),
+        /// 그 3택을 그대로 잇는다(규칙 4-4, 4-5, 4-9).
+        /// </summary>
+        [Test]
+        public void R4_9_OneChoiceWithoutRareActive_RestoresAfterAnElite()
+        {
+            var cards = RunFixture.Cards(choices: 1).Replace("\"grade\":\"Legendary\"", "\"grade\":\"Common\"");
+            var data = new RunFixture { Augments = cards, Run = RunFixture.Plan(5, "trial-3-battle.json", "trial-1-battle.json") }.Read();
+            Assert.That(data.GuaranteesRare(0), Is.True);
+
+            for (var seed = 1; seed <= 20; seed++)
+            {
+                var run = new RunSession(data, seed);
+                run.FinishBattle(Result.Win, 900);
+
+                Assert.That(run.Offer.GuaranteeRare, Is.False);
+                Assert.That(data.Catalog[run.Offer.AugmentIds.Single()].Kind, Is.EqualTo(AugmentKind.ActiveSkill));
+                Assert.That(RunSession.Restore(data, run.State).Offer.AugmentIds, Is.EqualTo(run.Offer.AugmentIds));
+            }
         }
 
         /// <summary>캐릭터·무기가 가진 스킬의 카드가 3택에 있는 상태는 잇지 않는다(규칙 4-1).</summary>
@@ -438,20 +456,38 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(() => RunSession.Restore(data, state), Throws.ArgumentException.With.Message.Contains("already has"));
         }
 
+        /// <summary>
+        /// 보유 카드와 얻은 순서는 고른 기록을 처음부터 다시 얹은 것과 같아야 한다. 레벨, 칸, 순서를 따로 적어 넣은 상태는 잇지 않는다(규칙 4-9, 5, 6).
+        /// </summary>
         [Test]
         public void R4_9_WrongState_IsRejected()
         {
-            var run = new RunSession(RunFixture.Trial, 1);
-            var s = run.State;
-            RunState With(IEnumerable<OwnedAugment> owned, RunPhase phase = RunPhase.Battle, AugmentOffer offer = null) =>
-                new RunState(s.RunSeed, phase, 0, s.Hp, s.MaxHp, 5, owned, offer, null, s.Picks);
+            var data = RunFixture.Trial;
+            var heal = new[] { Took(0, "aug_heal") };
+            RunState With(RunPick[] picks, int nextOrder, params OwnedAugment[] owned) =>
+                new RunState(1, RunPhase.Battle, picks.Length, 1000, 1000, nextOrder, owned, null, null, picks);
 
-            Assert.That(() => RunSession.Restore(RunFixture.Trial, With(new[] { new OwnedAugment("aug_none", 1, 0, null) })), Throws.ArgumentException.With.Message.Contains("unknown augment"));
-            Assert.That(() => RunSession.Restore(RunFixture.Trial, With(new[] { new OwnedAugment("aug_heal", 1, 0, 1) })), Throws.ArgumentException.With.Message.Contains("not in a run slot"));
-            Assert.That(() => RunSession.Restore(RunFixture.Trial, With(new[] { new OwnedAugment("aug_heal", 1, 0, 3) })), Throws.ArgumentException.With.Message.Contains("from the front"));
-            Assert.That(() => RunSession.Restore(RunFixture.Trial, With(new[] { new OwnedAugment("aug_heal", 4, 0, 2) })), Throws.ArgumentException.With.Message.Contains("past the evolving level"));
-            Assert.That(() => RunSession.Restore(RunFixture.Trial, With(new[] { new OwnedAugment("aug_counter", 1, 0, 2) })), Throws.ArgumentException.With.Message.Contains("wrong slotIndex"));
-            Assert.That(() => RunSession.Restore(RunFixture.Trial, With(Array.Empty<OwnedAugment>(), RunPhase.Offer)), Throws.ArgumentException.With.Message.Contains("offer is only"));
+            Assert.That(RunSession.Restore(data, With(heal, 1, new OwnedAugment("aug_heal", 1, 0, 2))).Owned.Single().SlotIndex, Is.EqualTo(2));
+            foreach (var owned in new[]
+                     {
+                         new OwnedAugment("aug_none", 1, 0, null), new OwnedAugment("aug_heal", 1, 0, 1), new OwnedAugment("aug_heal", 1, 0, 3),
+                         new OwnedAugment("aug_heal", 2, 0, 2), new OwnedAugment("aug_heal", 1, 1, 2), new OwnedAugment("aug_counter", 1, 0, 2)
+                     })
+            {
+                Assert.That(() => RunSession.Restore(data, With(heal, 1, owned)), Throws.ArgumentException.With.Message.Contains("owned does not match"), owned.AugmentId);
+            }
+
+            Assert.That(() => RunSession.Restore(data, With(Array.Empty<RunPick>(), -1)), Throws.ArgumentException.With.Message.Contains("nextOrder must be 0"));
+            var counter = new OwnedAugment("aug_counter", 3, 0, null);
+            Assert.That(() => RunSession.Restore(data, With(Array.Empty<RunPick>(), 0, counter)), Throws.ArgumentException.With.Message.Contains("owned does not match"));
+            Assert.That(() => RunSession.Restore(data, With(new[] { Took(0, "aug_heal", 2) }, 1)), Throws.ArgumentException.With.Message.Contains("picks[0]: level must be 1"));
+            Assert.That(() => RunSession.Restore(data, With(new[] { Took(1, "aug_heal") }, 1)), Throws.ArgumentException.With.Message.Contains("picks[0]: offerIndex must be 0"));
+            Assert.That(() => RunSession.Restore(data, With(new[] { Took(0, "aug_nope") }, 1)), Throws.ArgumentException.With.Message.Contains("aug_nope"));
+            Assert.That(() => RunSession.Restore(data, With(new[] { new RunPick(0, "aug_heal", 1, "aug_venom") }, 1)), Throws.ArgumentException.With.Message.Contains("only a new active skill replaces"));
+            var tooMany = new RunState(1, RunPhase.Battle, 0, 1000, 1000, 0, Array.Empty<OwnedAugment>(), null, null, Skips(1));
+            Assert.That(() => RunSession.Restore(data, tooMany), Throws.ArgumentException.With.Message.Contains("one entry for each battle"));
+            var skipState = new RunState(1, RunPhase.Offer, 0, 1000, 1000, 0, Array.Empty<OwnedAugment>(), null, null, Array.Empty<RunPick>());
+            Assert.That(() => RunSession.Restore(data, skipState), Throws.ArgumentException.With.Message.Contains("offer is only"));
         }
 
         // ---------- 5. 중복과 진화 ----------
@@ -470,7 +506,11 @@ namespace DungeonGO2.Tests.EditMode.Run
                 levels.Add(heal.Level);
                 Assert.That(heal.SlotIndex, Is.EqualTo(2));
                 Assert.That(heal.Order, Is.EqualTo(0));
-                Assert.That(RunSkills(run.PrepareBattle()), Is.EqualTo(new[] { i < 2 ? "skill_heal" : "skill_heal_evolved" }));
+                var skill = run.PrepareBattle().Player.Skills.Single(setup => setup.Source == SkillSource.Run).Def;
+                Assert.That(skill.Id, Is.EqualTo(i < 2 ? "skill_heal" : "skill_heal_evolved"));
+                // 레벨 2 는 레벨표의 값(회복 120%)으로 싸우고, 진화한 스킬은 레벨 2 값이 든 다른 정의다.
+                Assert.That(((HealEffect)skill.Effects[0]).CoefPercent?.Whole, Is.EqualTo(i == 0 ? 100 : 120));
+                Assert.That(skill.Level, Is.EqualTo(i == 1 ? 2 : 1));
             }
 
             Assert.That(levels, Is.EqualTo(new[] { 1, 2, 3 }));
@@ -483,10 +523,11 @@ namespace DungeonGO2.Tests.EditMode.Run
         {
             var data = RunFixture.Trial;
             var owned = new[] { new OwnedAugment("aug_counter", 2, 0, null), new OwnedAugment("aug_toxic_touch", 1, 1, null) };
-            var offer = new AugmentOffer(1, new[] { "aug_counter", "aug_heal", "aug_atk_training" }, false);
-            var run = RunSession.Restore(data, new RunState(1, RunPhase.Offer, 1, 1000, 1000, 2, owned, offer, null, Array.Empty<RunPick>()));
+            var offer = new AugmentOffer(3, new[] { "aug_counter", "aug_heal", "aug_atk_training" }, false);
+            var picks = new[] { Took(0, "aug_counter"), Took(1, "aug_toxic_touch"), Took(2, "aug_counter", 2) };
+            var run = RunSession.Restore(data, new RunState(1, RunPhase.Offer, 3, 1000, 1000, 2, owned, offer, null, picks));
 
-            Assert.That(RunSkills(RunSession.Restore(data, new RunState(1, RunPhase.Battle, 1, 1000, 1000, 2, owned, null, null, Array.Empty<RunPick>())).PrepareBattle()),
+            Assert.That(RunSkills(RunSession.Restore(data, new RunState(1, RunPhase.Battle, 3, 1000, 1000, 2, owned, null, null, picks)).PrepareBattle()),
                 Is.EqualTo(new[] { "passive_counter", "passive_toxic_touch" }));
             Pick(run, "aug_counter");
 
@@ -582,15 +623,16 @@ namespace DungeonGO2.Tests.EditMode.Run
         {
             var data = ThreeActivesData();
             var owned = new[] { new OwnedAugment("aug_heal", 2, 0, 2), new OwnedAugment("aug_venom", 1, 1, 3) };
-            var offer = new AugmentOffer(0, new[] { "aug_war_cry", "aug_atk", "aug_hp" }, false);
-            var run = RunSession.Restore(data, new RunState(1, RunPhase.Offer, 0, 1000, 1000, 2, owned, offer, null, Array.Empty<RunPick>()));
+            var offer = new AugmentOffer(3, new[] { "aug_war_cry", "aug_atk", "aug_hp" }, false);
+            var picks = new[] { Took(0, "aug_heal"), Took(1, "aug_venom"), Took(2, "aug_heal", 2) };
+            var run = RunSession.Restore(data, new RunState(1, RunPhase.Offer, 3, 1000, 1000, 2, owned, offer, null, picks));
 
             Pick(run, "aug_war_cry");
             Assert.That(run.Submit(RunChoice.Replace(2)), Is.True);
             Assert.That(run.Owned.Any(card => card.AugmentId == "aug_heal"), Is.False);
 
             var s = run.State;
-            var again = new AugmentOffer(1, new[] { "aug_heal", "aug_atk", "aug_hp" }, false);
+            var again = new AugmentOffer(s.BattleIndex, new[] { "aug_heal", "aug_atk", "aug_hp" }, false);
             run = RunSession.Restore(data, new RunState(s.RunSeed, RunPhase.Offer, s.BattleIndex, s.Hp, s.MaxHp, s.NextOrder, s.Owned, again, null, s.Picks));
             Pick(run, "aug_heal");
             Assert.That(run.Submit(RunChoice.Replace(3)), Is.True);
@@ -737,6 +779,24 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(() => run.FinishBattle(Result.None, 10), Throws.ArgumentException);
         }
 
+        /// <summary>판은 런이 센 HP 로 시작한다. 체력 카드로 늘어난 최대 HP 도 전투의 최대 HP 와 같다.</summary>
+        [Test]
+        public void Hp_NextBattle_StartsWithTheRunHp()
+        {
+            var data = new RunFixture { Augments = Stats3 + StatCards() + "]}" }.Read();
+            var run = new RunSession(data, 1);
+            Assert.That(run.PrepareBattle().Player.StartHp, Is.EqualTo(1000));
+
+            run.FinishBattle(Result.Win, 600);
+            Pick(run, "aug_hp");
+            var setup = run.PrepareBattle();
+            Assert.That(setup.Player.StartHp, Is.EqualTo(750));
+
+            var player = new BattleSimulation(setup, new TemporaryBattleRules()).State.Units[0];
+            Assert.That(player.CurrentHp, Is.EqualTo(750));
+            Assert.That(player.MaxHp, Is.EqualTo(run.State.MaxHp));
+        }
+
         // ---------- 시험 런 ----------
 
         /// <summary>시험 런을 자동전투로 끝까지 돌린다. 판마다 그 판의 전투 시드로 만들고, 런 카드가 판에 들어간다.</summary>
@@ -833,6 +893,14 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That((double)count / total, Is.EqualTo(expected).Within(limit));
         }
 
+        /// <summary>3택 번호 offer 에서 그 카드를 골라 레벨이 level 이 된 기록.</summary>
+        private static RunPick Took(int offer, string id, int level = 1) => new RunPick(offer, id, level, null);
+
+        private static RunPick Skipped(int offer) => new RunPick(offer, null, 0, null);
+
+        /// <summary>앞의 판마다 건너뛴 기록. 카드 없이 그 판에 온 런이다.</summary>
+        private static RunPick[] Skips(int battles) => Enumerable.Range(0, battles).Select(Skipped).ToArray();
+
         private static List<string> RunSkills(BattleSetup setup) => setup.Player.Skills.Where(skill => skill.Source == SkillSource.Run).Select(skill => skill.Def.Id).ToList();
 
         /// <summary>런이 정한 칸과 전투가 준 칸이 같다.</summary>
@@ -843,7 +911,7 @@ namespace DungeonGO2.Tests.EditMode.Run
             foreach (var card in run.Owned.Where(card => card.SlotIndex.HasValue))
             {
                 var def = run.Data.Catalog[card.AugmentId];
-                var skill = player.Skills.Single(instance => instance.Source == SkillSource.Run && (instance.Def == def.Skill || instance.Def == def.EvolvedSkill));
+                var skill = player.Skills.Single(instance => instance.Source == SkillSource.Run && (instance.Def.Id == def.Skill.Id || instance.Def.Id == def.EvolvedSkill.Id));
                 Assert.That(skill.SlotIndex, Is.EqualTo(card.SlotIndex), card.AugmentId);
             }
         }

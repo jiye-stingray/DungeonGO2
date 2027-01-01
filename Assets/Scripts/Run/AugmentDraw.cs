@@ -33,10 +33,12 @@ namespace DungeonGO2.Run
     {
         /// <param name="candidates">뽑을 수 있는 카드. 카드 묶음의 순서다(규칙 4-1 을 거친 것).</param>
         /// <param name="needActive">런 칸이 비어 있어 첫 장을 능동 스킬에서 뽑는다(규칙 4-4).</param>
-        /// <param name="guaranteeRare">모두 일반이면 마지막 장을 희귀 이상에서 다시 뽑는다(규칙 4-5). 희귀 이상 후보가 없으면 그대로 둔다.</param>
+        /// <param name="guaranteeRare">모두 일반이면 마지막 장을 희귀 이상에서 다시 뽑는다(규칙 4-5). 다시 뽑을 후보가 없으면 보장하지 않는다.</param>
         public static AugmentOffer Draw(AugmentConfig config, IReadOnlyList<AugmentDef> candidates, int offerIndex, BattleRandom random, bool needActive, bool guaranteeRare)
         {
             if (candidates.Count < config.Choices) throw new InvalidOperationException("there are fewer candidates than choices");
+            var rare = RarePool(config, candidates, needActive);
+            guaranteeRare = guaranteeRare && rare.Count > 0;
 
             var picks = new List<AugmentDef>();
             for (var i = 0; i < config.Choices; i++)
@@ -52,12 +54,8 @@ namespace DungeonGO2.Run
 
             if (guaranteeRare && picks.All(card => card.Grade == AugmentGrade.Common))
             {
-                // 마지막 장이 능동 보장으로 뽑은 첫 장이기도 하면(한 장만 보여 줄 때) 능동 보장을 지켜 희귀 이상 능동에서 다시 뽑는다.
-                var last = picks.Count - 1;
-                var keepActive = last == 0 && needActive && picks[0].Kind == AugmentKind.ActiveSkill;
-                var rare = candidates.Where(card => card.Grade != AugmentGrade.Common && !picks.Take(last).Contains(card))
-                    .Where(card => !keepActive || card.Kind == AugmentKind.ActiveSkill).ToList();
-                if (rare.Count > 0) picks[last] = One(config, rare, random);
+                // 다른 장은 모두 일반이라 희귀 이상 후보와 겹치지 않는다.
+                picks[picks.Count - 1] = One(config, rare, random);
             }
 
             // 자리를 섞는다(규칙 4-6). 능동 보장과 희귀 보장이 늘 같은 자리에 오지 않게 한다.
@@ -69,8 +67,17 @@ namespace DungeonGO2.Run
                 picks[j] = swap;
             }
 
-            var guaranteed = guaranteeRare && picks.Any(card => card.Grade != AugmentGrade.Common);
-            return new AugmentOffer(offerIndex, picks.Select(card => card.Id), guaranteed);
+            return new AugmentOffer(offerIndex, picks.Select(card => card.Id), guaranteeRare);
+        }
+
+        /// <summary>
+        /// 희귀 보장으로 마지막 장을 다시 뽑을 후보. 한 장만 보여 주는데 그 장이 능동 보장으로 뽑힌 장이면 능동 보장을 지켜 희귀 이상 능동에서만 뽑는다.
+        /// 비어 있으면 그 3택은 희귀를 보장하지 않는다. 뽑기와 저장한 3택의 확인이 같이 쓴다.
+        /// </summary>
+        public static List<AugmentDef> RarePool(AugmentConfig config, IReadOnlyList<AugmentDef> candidates, bool needActive)
+        {
+            var keepActive = config.Choices == 1 && needActive && candidates.Any(card => card.Kind == AugmentKind.ActiveSkill);
+            return candidates.Where(card => card.Grade != AugmentGrade.Common && (!keepActive || card.Kind == AugmentKind.ActiveSkill)).ToList();
         }
 
         /// <summary>가중치로 등급을 고르고 그 등급 안에서 같은 확률로 고른다. 후보가 없는 등급은 뺀다(규칙 4-2).</summary>

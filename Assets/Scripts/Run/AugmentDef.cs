@@ -81,9 +81,13 @@ namespace DungeonGO2.Run
             var skillKind = Kind == AugmentKind.ActiveSkill ? SkillKind.Active : SkillKind.Passive;
             if (Skill.Kind != skillKind) throw new ArgumentException("skill " + Skill.Id + " must be " + skillKind + " for " + Kind);
             if (EvolvedSkill.Kind != skillKind) throw new ArgumentException("evolved skill " + EvolvedSkill.Id + " must be " + skillKind + " for " + Kind);
-            // 진화해도 코스트와 대상 타입은 그대로다(규칙 5-5).
+            // 진화해도 코스트와 대상 타입은 그대로다(규칙 5-5). 대상 타입은 고를 때 정하는 능동 스킬만 본다.
+            // 패시브는 발동이 대상을 정하므로, 발동하지 않던 레벨 1 이 진화로 발동을 얻으면 대상 타입도 바뀐다(맹독 사냥꾼).
             if (EvolvedSkill.Cost != Skill.Cost) throw new ArgumentException("evolved skill " + EvolvedSkill.Id + " must keep the cost " + Skill.Cost);
-            if (EvolvedSkill.TargetType != Skill.TargetType) throw new ArgumentException("evolved skill " + EvolvedSkill.Id + " must keep the targetType " + Skill.TargetType);
+            if (Kind == AugmentKind.ActiveSkill && EvolvedSkill.TargetType != Skill.TargetType)
+            {
+                throw new ArgumentException("evolved skill " + EvolvedSkill.Id + " must keep the targetType " + Skill.TargetType);
+            }
         }
     }
 
@@ -134,6 +138,15 @@ namespace DungeonGO2.Run
             {
                 if (_byId.ContainsKey(augment.Id)) throw new ArgumentException("augment " + augment.Id + " is defined twice");
                 _byId.Add(augment.Id, augment);
+            }
+
+            // 진화하기 전의 레벨(1 부터 maxLevel - 1)은 스킬의 레벨표에 있어야 한다(규칙 5-2).
+            foreach (var augment in Augments.Where(augment => augment.IsSkill))
+            {
+                for (var level = 2; level < config.MaxLevel; level++)
+                {
+                    if (!augment.Skill.Levels.ContainsKey(level)) throw new ArgumentException("augment " + augment.Id + ": skill " + augment.Skill.Id + " has no level " + level + " in levelTable");
+                }
             }
 
             _bySkill = new Dictionary<string, AugmentDef>();

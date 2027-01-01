@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.Serialization.Json;
-using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using DungeonGO2.Battle;
@@ -39,10 +38,8 @@ namespace DungeonGO2.Run
         public byte[] Config { get; set; }
         /// <summary>statuses.json</summary>
         public byte[] Statuses { get; set; }
-        /// <summary>skills.json. 판 파일의 스킬과 카드의 레벨 1 스킬을 여기서 찾는다.</summary>
-        public byte[] Skills { get; set; }
-        /// <summary>run-skills.json. 진화한 스킬과 런에서만 주는 스킬.</summary>
-        public byte[] RunSkills { get; set; }
+        /// <summary>skills.json 과 더 읽을 스킬 파일. 판 파일의 스킬, 카드의 스킬과 진화한 스킬을 모두 여기서 찾는다.</summary>
+        public IReadOnlyList<byte[]> Skills { get; set; }
         /// <summary>augments.json</summary>
         public byte[] Augments { get; set; }
         /// <summary>trial-run.json 같은 런 순서 파일.</summary>
@@ -112,9 +109,8 @@ namespace DungeonGO2.Run
             if (files == null) throw new ArgumentException("files is null");
             try
             {
-                // 두 스킬 파일을 한 읽기에 넣는다. 읽기를 둘로 나누면 같은 상태가 정의 둘로 갈려 전투가 판을 거절한다.
-                var battles = new BattleDataReader(RunDataReader.Skills(Need(files.Skills, "skills"), Need(files.RunSkills, "runSkills")),
-                    Need(files.Statuses, "statuses"), Need(files.Config, "config"));
+                if (files.Skills == null || files.Skills.Count == 0) throw new ArgumentException("skills is null or empty");
+                var battles = new BattleDataReader(files.Skills, new[] { Need(files.Statuses, "statuses") }, Need(files.Config, "config"));
                 var skills = battles.Skills.ToDictionary(skill => skill.Id);
 
                 var catalog = RunDataReader.Catalog(Need(files.Augments, "augments"), skills);
@@ -156,28 +152,10 @@ namespace DungeonGO2.Run
 
     /// <summary>
     /// 런 데이터의 JSON 형식을 읽는다. 카드 파일과 런 순서 파일은 모르는 키와 빠진 키를 거절한다.
-    /// 스킬 파일 둘을 한 배열로 잇고, 판 파일에서 플레이어 부분을 꺼낸다. 런 규칙은 모른다.
+    /// 판 파일에서 플레이어 부분을 꺼낸다. 런 규칙은 모른다.
     /// </summary>
     internal static class RunDataReader
     {
-        /// <summary>스킬 배열 둘을 하나로 잇는다. 같은 id 가 두 파일에 있으면 거절한다.</summary>
-        public static byte[] Skills(byte[] skills, byte[] runSkills)
-        {
-            var all = Parse(skills);
-            var more = Parse(runSkills);
-            if ((string)all.Attribute("type") != "array" || (string)more.Attribute("type") != "array") throw new ArgumentException("a skills file must be an array");
-
-            var ids = new HashSet<string>(all.Elements().Select(skill => (string)skill.Element("id")));
-            var twice = more.Elements().Select(skill => (string)skill.Element("id")).FirstOrDefault(id => !ids.Add(id));
-            if (twice != null) throw new ArgumentException("run skill " + twice + " is defined twice");
-
-            // 두 배열은 위에서 읽어 본 것이라, 글에서 바깥 괄호만 떼어 잇는다.
-            var left = Inner(skills);
-            var right = Inner(runSkills);
-            var joined = left.Length == 0 ? right : right.Length == 0 ? left : left + "," + right;
-            return Encoding.UTF8.GetBytes("[" + joined + "]");
-        }
-
         /// <summary>판 파일의 player 를 키 순서와 상관없이 견줄 수 있게 객체의 키를 이름순으로 늘어놓은 것. 없으면 null 이다.</summary>
         public static XElement Player(byte[] battle)
         {
@@ -191,13 +169,6 @@ namespace DungeonGO2.Run
             var children = element.Elements().Select(Sorted);
             if ((string)element.Attribute("type") == "object") children = children.OrderBy(Name, StringComparer.Ordinal);
             return new XElement(element.Name, element.Attributes(), children, element.HasElements ? null : element.Value);
-        }
-
-        /// <summary>JSON 배열 글에서 바깥 대괄호를 뗀 안쪽.</summary>
-        private static string Inner(byte[] array)
-        {
-            var text = Encoding.UTF8.GetString(array).Trim().TrimStart('\uFEFF').Trim();
-            return text.Substring(1, text.Length - 2).Trim();
         }
 
         public static AugmentCatalog Catalog(byte[] json, IReadOnlyDictionary<string, SkillDef> skills)

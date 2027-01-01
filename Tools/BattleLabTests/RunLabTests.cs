@@ -129,11 +129,12 @@ namespace DungeonGO2.BattleLabTests
             var owned = new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) };
             var turns = 0;
             var kinds = new HashSet<string>();
-            for (var battleIndex = 0; battleIndex < data.BattleCount; battleIndex++)
+            // 카드 둘을 얻으려면 3택 둘을 지나야 하므로 세 번째 판부터 본다.
+            for (var battleIndex = 2; battleIndex < data.BattleCount; battleIndex++)
             {
-                for (var seed = 1; seed <= 20; seed++)
+                for (var seed = 1; seed <= 50; seed++)
                 {
-                    var state = new RunState(seed, RunPhase.Battle, battleIndex, 1000, 1000, 2, owned, null, null, Array.Empty<RunPick>());
+                    var state = new RunState(seed, RunPhase.Battle, battleIndex, 1000, 1000, 2, owned, null, null, Picks(battleIndex, "aug_heal", "aug_cleave"));
                     var setup = RunSession.Restore(data, state).PrepareBattle();
                     var battle = BattleFiles.Start(setup);
                     var style = new Compare(setup.AutoBattlePolicy, battle.State);
@@ -152,8 +153,8 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void RunFirst_KeepsTheListOrder_WhenThePolicyDoesNotSortByCost()
         {
-            var state = new RunState(1, RunPhase.Battle, 0, 1000, 1000, 2,
-                new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) }, null, null, Array.Empty<RunPick>());
+            var state = new RunState(1, RunPhase.Battle, 2, 1000, 1000, 2,
+                new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) }, null, null, Picks(2, "aug_heal", "aug_cleave"));
             var setup = RunSession.Restore(Data(), state).PrepareBattle();
             var player = BattleFiles.Start(setup).State.Units[0];
             var sequential = new AutoBattlePolicy(SkillPriority.Sequential, 50, 3, EnergyUse.Immediate, true);
@@ -161,6 +162,10 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(RunPlays.Order(sequential, player.Skills), Is.EqualTo(player.Skills));
             Assert.That(RunPlays.Order(setup.AutoBattlePolicy, player.Skills).First().Def.Id, Is.EqualTo("skill_cleave"));
         }
+
+        /// <summary>앞의 3택에서 카드를 차례로 한 장씩 얻고 나머지는 건너뛴 기록.</summary>
+        private static RunPick[] Picks(int battles, params string[] ids) =>
+            Enumerable.Range(0, battles).Select(i => new RunPick(i, i < ids.Length ? ids[i] : null, i < ids.Length ? 1 : 0, null)).ToArray();
 
         /// <summary>턴마다 나와 자동전투의 고름을 맞대고, 같으면 그것을 낸다.</summary>
         private sealed class Compare : PlayStyle
@@ -273,12 +278,13 @@ namespace DungeonGO2.BattleLabTests
         public void Replace_DropsTheLowestLevel()
         {
             var data = Data();
-            var state = new RunState(1, RunPhase.Battle, 1, 1000, 1000, 2,
-                new[] { new OwnedAugment("aug_heal", 2, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) }, null, null, Array.Empty<RunPick>());
+            var state = new RunState(1, RunPhase.Battle, 3, 1000, 1000, 2,
+                new[] { new OwnedAugment("aug_heal", 2, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) }, null, null,
+                new[] { new RunPick(0, "aug_heal", 1, null), new RunPick(1, "aug_cleave", 1, null), new RunPick(2, "aug_heal", 2, null) });
             Assert.That(CardPicker.Replace(RunSession.Restore(data, state)), Is.EqualTo(3));
 
-            state = new RunState(1, RunPhase.Battle, 1, 1000, 1000, 2,
-                new[] { new OwnedAugment("aug_cleave", 1, 0, 2), new OwnedAugment("aug_heal", 1, 1, 3) }, null, null, Array.Empty<RunPick>());
+            state = new RunState(1, RunPhase.Battle, 2, 1000, 1000, 2,
+                new[] { new OwnedAugment("aug_cleave", 1, 0, 2), new OwnedAugment("aug_heal", 1, 1, 3) }, null, null, Picks(2, "aug_cleave", "aug_heal"));
             Assert.That(CardPicker.Replace(RunSession.Restore(data, state)), Is.EqualTo(3), "same level, the common heal goes");
         }
 

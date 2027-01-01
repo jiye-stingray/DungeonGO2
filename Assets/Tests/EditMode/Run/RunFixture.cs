@@ -18,7 +18,8 @@ namespace DungeonGO2.Tests.EditMode.Run
 
         public string Augments { get; set; } = File.ReadAllText(Find("Data", "Run", "augments.json"));
         public string Run { get; set; } = File.ReadAllText(Find("Data", "Run", "trial-run.json"));
-        public string RunSkills { get; set; } = File.ReadAllText(Find("Data", "Run", "run-skills.json"));
+        /// <summary>skills.json 뒤에 함께 읽을 스킬 파일의 글.</summary>
+        public string[] MoreSkills { get; set; } = Array.Empty<string>();
 
         /// <summary>판 파일 하나를 글로 바꾼다. 나머지는 Assets/Data/Run 에서 읽는다.</summary>
         public RunFixture Battle(string name, string json)
@@ -36,8 +37,7 @@ namespace DungeonGO2.Tests.EditMode.Run
             {
                 Config = Bytes("Battle", "battle-config.json"),
                 Statuses = Bytes("Battle", "statuses.json"),
-                Skills = Bytes("Battle", "skills.json"),
-                RunSkills = Encoding.UTF8.GetBytes(RunSkills),
+                Skills = new[] { Bytes("Battle", "skills.json") }.Concat(MoreSkills.Select(Encoding.UTF8.GetBytes)).ToList(),
                 Augments = Encoding.UTF8.GetBytes(Augments),
                 Run = Encoding.UTF8.GetBytes(Run),
                 Battle = name => _battles.TryGetValue(name, out var bytes) ? bytes : File.Exists(RunPath(name)) ? File.ReadAllBytes(RunPath(name)) : null

@@ -51,12 +51,11 @@ for format in table csv json trace; do
   diff "$tmp/one" "$tmp/many"
 done
 
-# 시험 런의 판 파일은 BattleCli 의 엄격한 읽기로도 읽힌다. 진화 스킬은 기본 스킬 파일에 이어 붙여 읽는다.
+# 시험 런의 판 파일은 BattleCli 의 엄격한 읽기로도 읽힌다.
 cli="$PWD/Tools/BattleCli/bin/Debug/net10.0/BattleCli.dll"
-[[ -f "$cli" ]] || "$dotnet" build Tools/BattleCli
-{ sed '$d' Assets/Data/Battle/skills.json | sed '$s/}[[:space:]]*$/},/'; sed '1d' Assets/Data/Run/run-skills.json; } >"$tmp/skills.json"
+"$dotnet" build Tools/BattleCli -v q >/dev/null
 for battle in Assets/Data/Run/trial-*-battle.json; do
-  "$dotnet" "$cli" --battle "$battle" --skills "$tmp/skills.json" --seed 918273 | tail -n 1 | grep -F " BattleEnded "
+  "$dotnet" "$cli" --battle "$battle" --seed 918273 | tail -n 1 | grep -F " BattleEnded "
 done
 
 echo "battlelab-check: ok"

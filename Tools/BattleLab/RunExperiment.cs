@@ -14,8 +14,8 @@ namespace DungeonGO2.BattleLab
         public string Run { get; set; }
         public string Config { get; set; } = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
         public string Statuses { get; set; } = Path.Combine(AppContext.BaseDirectory, "statuses.json");
-        public string Skills { get; set; } = Path.Combine(AppContext.BaseDirectory, "skills.json");
-        public string RunSkills { get; set; } = Path.Combine(AppContext.BaseDirectory, "Run", "run-skills.json");
+        /// <summary>함께 읽는 스킬 파일. 카드의 스킬과 진화한 스킬도 여기서 찾는다.</summary>
+        public IReadOnlyList<string> Skills { get; set; } = new[] { Path.Combine(AppContext.BaseDirectory, "skills.json") };
         public string Augments { get; set; } = Path.Combine(AppContext.BaseDirectory, "Run", "augments.json");
         public int Games { get; set; } = 1000;
         public int Seed { get; set; } = 1;
@@ -226,8 +226,7 @@ namespace DungeonGO2.BattleLab
             {
                 Config = Read(options.Config),
                 Statuses = Read(options.Statuses),
-                Skills = Read(options.Skills),
-                RunSkills = Read(options.RunSkills),
+                Skills = options.Skills.Select(Read).ToList(),
                 Augments = Read(options.Augments),
                 Run = plan,
                 Battle = name => battles.TryGetValue(name, out var bytes) ? bytes : battles[name] = Read(Path.Combine(folder, name))

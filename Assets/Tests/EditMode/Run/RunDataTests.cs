@@ -17,10 +17,10 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(data.Catalog.Augments.Select(card => card.Id), Is.EquivalentTo(new[]
             {
                 "aug_heal", "aug_venom", "aug_shield_bash", "aug_war_cry", "aug_cleave", "aug_counter", "aug_toxic_touch", "aug_last_stand", "aug_kill_energy",
-                "aug_atk_training", "aug_hp_training", "aug_def_training", "aug_crit_training"
+                "aug_venom_hunter", "aug_atk_training", "aug_hp_training", "aug_def_training", "aug_crit_training"
             }));
             Assert.That(data.Catalog.Augments.Count(card => card.Kind == AugmentKind.ActiveSkill), Is.EqualTo(5));
-            Assert.That(data.Catalog.Augments.Count(card => card.Kind == AugmentKind.Passive), Is.EqualTo(4));
+            Assert.That(data.Catalog.Augments.Count(card => card.Kind == AugmentKind.Passive), Is.EqualTo(5));
             Assert.That(data.Catalog.Augments.Count(card => card.Kind == AugmentKind.Stat), Is.EqualTo(4));
             Assert.That(data.Catalog.Config.Choices, Is.EqualTo(3));
             Assert.That(data.Catalog.Config.MaxLevel, Is.EqualTo(3));
@@ -41,43 +41,54 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(data.OwnSkillIds, Is.EquivalentTo(new[] { "skill_smash", "skill_fireball" }));
         }
 
-        /// <summary>진화 스킬은 원래 스킬의 효과를 모두 가지고 하나를 더하거나 독 스택을 하나 늘린다. 코스트와 대상 타입은 그대로다(규칙 5-3, 5-5).</summary>
+        /// <summary>
+        /// 진화 스킬은 레벨 2 의 효과를 모두 가지고 하나를 더한다. 코스트는 그대로이고, 능동 스킬은 대상 타입도 그대로다(규칙 5-3, 5-5).
+        /// 발동하지 않는 레벨 1(Always)은 진화로 발동을 얻으므로 트리거와 대상 타입이 바뀔 수 있다(맹독 사냥꾼).
+        /// </summary>
         [Test]
         public void TrialData_EvolvedSkills_KeepCostTargetAndEffects()
         {
-            foreach (var card in RunFixture.Trial.Catalog.Augments.Where(card => card.IsSkill))
+            var data = RunFixture.Trial;
+            foreach (var card in data.Catalog.Augments.Where(card => card.IsSkill))
             {
-                var before = card.Skill;
+                var before = card.Skill.AtLevel(data.Catalog.Config.MaxLevel - 1);
                 var after = card.EvolvedSkill;
                 Assert.That(after.Id, Is.EqualTo(before.Id + "_evolved"), card.Id);
                 Assert.That(after.Cost, Is.EqualTo(before.Cost), card.Id);
-                Assert.That(after.TargetType, Is.EqualTo(before.TargetType), card.Id);
-                Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
+                if (card.Kind == AugmentKind.ActiveSkill) Assert.That(after.TargetType, Is.EqualTo(before.TargetType), card.Id);
+                if (before.Trigger != SkillTrigger.Always)
+                {
+                    Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
+                    Assert.That(after.TargetType, Is.EqualTo(before.TargetType), card.Id);
+                }
                 Assert.That(after.Chance, Is.EqualTo(before.Chance), card.Id);
                 Assert.That(after.Name, Is.Not.EqualTo(before.Name), card.Id);
-
-                var more = after.Effects.Count - before.Effects.Count;
-                var poisonUp = PoisonStacks(after) - PoisonStacks(before);
-                Assert.That(more == 1 && poisonUp == 0 || more == 0 && poisonUp == 1, Is.True, card.Id + " adds one effect or one poison stack");
+                Assert.That(after.Effects.Count, Is.EqualTo(before.Effects.Count + 1), card.Id + " adds one effect");
                 for (var i = 0; i < before.Effects.Count; i++) Assert.That(after.Effects[i].Type, Is.EqualTo(before.Effects[i].Type), card.Id);
             }
         }
 
         /// <summary>
-        /// 진화는 기본 효과를 그대로 두고 하나를 더한다(규칙 5-3). 기본 스킬의 효과와 발동 조건이 속성 하나까지 같은지 본다. 독 중첩만 하나 늘 수 있다.
-        /// 진화 스킬은 기본 스킬의 수치를 run-skills.json 에 다시 적으므로, 기본 수치가 바뀌면 이 시험이 알린다.
+        /// 진화는 레벨 2 의 효과를 그대로 두고 하나를 더한다(규칙 5-3). 레벨 2 의 효과, 발동 조건, 조건부 피해가 속성 하나까지 같은지 본다.
+        /// 진화 스킬은 레벨 2 의 수치를 skills.json 에 다시 적으므로, 레벨표가 바뀌면 이 시험이 알린다.
         /// </summary>
         [Test]
-        public void TrialData_EvolvedSkills_KeepEveryBaseValue()
+        public void TrialData_EvolvedSkills_KeepEveryLevelTwoValue()
         {
-            foreach (var card in RunFixture.Trial.Catalog.Augments.Where(card => card.IsSkill))
+            var data = RunFixture.Trial;
+            foreach (var card in data.Catalog.Augments.Where(card => card.IsSkill))
             {
-                var before = card.Skill;
+                var before = card.Skill.AtLevel(data.Catalog.Config.MaxLevel - 1);
                 var after = card.EvolvedSkill;
-                Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
-                Assert.That(after.TriggerParam, Is.EqualTo(before.TriggerParam), card.Id);
+                if (before.Trigger != SkillTrigger.Always)
+                {
+                    Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
+                    Assert.That(after.TriggerParam, Is.EqualTo(before.TriggerParam), card.Id);
+                }
                 Assert.That(after.MaxTriggersPerTurn, Is.EqualTo(before.MaxTriggersPerTurn), card.Id);
                 Assert.That(after.VfxKey, Is.EqualTo(before.VfxKey), card.Id);
+                Assert.That(after.ConditionalDamage == null, Is.EqualTo(before.ConditionalDamage == null), card.Id);
+                if (before.ConditionalDamage != null) Same(before.ConditionalDamage, after.ConditionalDamage, card.Id + ".conditionalDamage");
                 for (var i = 0; i < before.Effects.Count; i++) Same(before.Effects[i], after.Effects[i], card.Id + ".effects[" + i + "]");
             }
         }
@@ -100,12 +111,8 @@ namespace DungeonGO2.Tests.EditMode.Run
         {
             Assert.That(after.Status.Id, Is.EqualTo(before.Status.Id), where);
             Assert.That(after.DurationTurns, Is.EqualTo(before.DurationTurns), where);
-            var poisonUp = before.Status.Id == "status_poison" ? 1 : 0;
-            Assert.That(after.Stacks, Is.InRange(before.Stacks, before.Stacks + poisonUp), where);
+            Assert.That(after.Stacks, Is.EqualTo(before.Stacks), where);
         }
-
-        private static int PoisonStacks(SkillDef skill) =>
-            skill.Effects.OfType<ApplyStatusEffect>().Where(effect => effect.Grant.Status.Id == "status_poison").Sum(effect => effect.Grant.Stacks);
 
         /// <summary>플레이어 조립(08)이 들어오기 전에는 판 파일의 player 가 시작 플레이어라 다섯 판이 같아야 한다.</summary>
         [Test]
@@ -239,12 +246,25 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains(message));
         }
 
+        /// <summary>스킬 파일을 여러 개 줄 수 있고, 같은 id 가 두 파일에 있으면 거절한다.</summary>
         [Test]
-        public void Read_RunSkillAlsoInSkills_IsRejected()
+        public void Read_SkillInTwoFiles_IsRejected()
         {
-            var fixture = new RunFixture { RunSkills = "[{\"id\":\"skill_heal\",\"name\":\"x\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1,\"targetType\":\"Self\",\"effects\":[{\"type\":\"Heal\",\"coefPercent\":100}]}]" };
+            var fixture = new RunFixture { MoreSkills = new[] { "[{\"id\":\"skill_heal\",\"name\":\"x\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1,\"targetType\":\"Self\",\"effects\":[{\"type\":\"Heal\",\"coefPercent\":100}]}]" } };
 
-            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("run skill skill_heal is defined twice"));
+            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("skill skill_heal is defined twice"));
+        }
+
+        /// <summary>진화하기 전의 레벨(2)이 스킬의 레벨표에 없으면 카드를 읽지 않는다(규칙 5-2).</summary>
+        [Test]
+        public void Read_SkillCardWithoutLevelTwo_IsRejected()
+        {
+            var more = "[{\"id\":\"skill_plain\",\"name\":\"p\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1,\"targetType\":\"Self\",\"effects\":[{\"type\":\"Heal\",\"coefPercent\":100}]}," +
+                "{\"id\":\"skill_plain_evolved\",\"name\":\"q\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1,\"targetType\":\"Self\",\"effects\":[{\"type\":\"Heal\",\"coefPercent\":100}]}]";
+            var cards = RunFixture.Cards(extra: "," + RunFixture.SkillCard("aug_plain", "ActiveSkill", "Common", "skill_plain"));
+            var fixture = new RunFixture { MoreSkills = new[] { more }, Augments = cards };
+
+            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("skill_plain has no level 2"));
         }
 
         private static string ReplaceFirst(string text, string from, string to)
