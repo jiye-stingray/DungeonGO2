@@ -225,6 +225,14 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             yield return PastBlock();
             Shoot("rest_train");
 
+            yield return Show("rest_many");
+            Tap(AdventureButton.Second);
+            yield return PastBlock();
+            Shoot("rest_train_many");
+            Tap(AdventureButton.TrainNext);
+            yield return PastBlock();
+            Shoot("rest_train_many_2");
+
             yield return Show("relic_two");
             Tap(AdventureButton.Skip);
             yield return Frames();
@@ -390,6 +398,37 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
         }
 
         /// <summary>설명 창이 열린 동안의 탭은 창을 닫기만 하고 다른 것을 고르지 않는다.</summary>
+        /// <summary>단련할 카드가 한 화면에 다 들지 않아도 모든 줄을 누를 수 있고, 줄이 뒤로 버튼이나 화면 밖으로 나가지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator ManyTrainRows_StayOnScreenAndAllCanBeReached()
+        {
+            yield return Show("rest_many");
+            Tap(AdventureButton.Second);
+            yield return PastBlock();
+            var view = (CampView)_screen.View;
+            var seen = new HashSet<int>();
+            for (var page = 0; page < 4 && seen.Count < view.TrainRows.Count(row => row.Enabled); page++)
+            {
+                yield return Frames();
+                foreach (var target in _screen.Painter.Targets.Where(target => target.Button == AdventureButton.TrainRow))
+                {
+                    Assert.IsTrue(target.Rect.yMax <= AdventurePainter.BackButton.y, $"단련 줄 {target.Index} 가 뒤로 버튼과 겹친다 ({target.Rect})");
+                    Assert.IsTrue(target.Rect.yMax <= ScreenLayout.Height, $"단련 줄 {target.Index} 가 화면 밖이다");
+                    seen.Add(target.Index);
+                }
+
+                if (!_screen.Painter.Targets.Any(target => target.Button == AdventureButton.TrainNext)) break;
+                Tap(AdventureButton.TrainNext);
+                yield return PastBlock();
+            }
+
+            var enabled = Enumerable.Range(0, view.TrainRows.Count).Where(i => view.TrainRows[i].Enabled).ToArray();
+            CollectionAssert.AreEquivalent(enabled, seen, "고를 수 있는 단련 줄을 모두 누를 수 있다");
+            Tap(AdventureButton.TrainRow, enabled.Last());
+            yield return Frames(0.1f);
+            Assert.AreEqual(new AdventurePick(PickKind.Train, enabled.Last()), _picks.Last(), "다음 쪽의 줄을 누르면 그 줄의 순서로 고른다");
+        }
+
         [UnityTest]
         public IEnumerator TooltipTap_OnlyClosesTheTooltip()
         {

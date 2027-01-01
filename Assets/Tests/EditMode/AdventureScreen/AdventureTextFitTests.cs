@@ -124,7 +124,12 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
             Assert.LessOrEqual(Chip("HP", "9999 → 9999", "/ 9999"), 121, "쉬기 칩");
             Assert.LessOrEqual(Chip("단련할 카드가 없다"), 121);
             Assert.LessOrEqual(Chip("스탯 카드는 단련할 수 없다"), 124, "단련 줄 칩");
-            Assert.LessOrEqual(Chip("Lv2 → 진화", "철벽 치기"), 124);
+            Assert.LessOrEqual(Chip("철벽 치기"), 124, "단련 줄 진화 칩");
+            Assert.LessOrEqual(Chip("피해 160% → 192%"), 124, "단련 줄 레벨업 칩");
+            Assert.LessOrEqual(Chip("보호막 120% → 144%"), 124, "단련 줄 레벨업 칩");
+            foreach (var name in new[] { "방패 치기", "전체 베기", "공격 단련", "피의 수확" })
+                Assert.LessOrEqual(_g9.Measure(name).x + 4 + _g7.Measure("Lv2 → 진화").x, AdventurePainter.TrainRect(0).width - 31 - 5, $"단련 줄 이름과 레벨: {name}");
+            Fits(_g9, "< 1/2 >", 90, "단련 목록 쪽 넘기기");
             Fits(_g9, "HP 를 최대의 30% 회복", 118, "큰 선택지 설명");
             Fits(_g9, "발로 찬다 (자리 확인용 예시)", 146, "선택지 이름");
         }
@@ -140,6 +145,17 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
             {
                 foreach (var name in Monsters) Lines(_g9, $"스테이지 3 · 방 5 에서 {trait} {name}에게 쓰러졌다", 150, 2, "결과 한 줄");
             }
+        }
+
+        /// <summary>결과 샘플의 "스테이지 N · 방 M" 은 진행 점(들어간 방 수)과 같은 방을 가리킨다.</summary>
+        [Test]
+        public void ResultSample_LineNamesTheRoomOfItsPips()
+        {
+            var art = AssetDatabase.LoadAssetAtPath<AdventureScreenArt>("Assets/Data/AdventureScreen/AdventureScreenArt.asset");
+            var view = (AdventureResultView)new AdventureSamples(art).Make("result_lose");
+            var stage = (view.RoomsGone - 1) / view.RoomsPerStage + 1;
+            var room = (view.RoomsGone - 1) % view.RoomsPerStage + 1;
+            StringAssert.StartsWith($"스테이지 {stage} · 방 {room} ", view.Line);
         }
 
         /// <summary>새 몬스터 넷의 전투 화면 그림은 몬스터 id 로 찾는 재생 그림 표에 있다.</summary>

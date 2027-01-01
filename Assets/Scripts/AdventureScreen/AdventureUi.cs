@@ -39,6 +39,8 @@ namespace DungeonGO2.AdventureScreen
         Second,
         /// <summary>단련할 카드 줄.</summary>
         TrainRow,
+        TrainPrev,
+        TrainNext,
         /// <summary>단련 목록의 뒤로.</summary>
         Back,
         /// <summary>유물 고르기의 유물 카드.</summary>
@@ -128,6 +130,11 @@ namespace DungeonGO2.AdventureScreen
 
         /// <summary>쉼터에서 단련할 카드 목록을 연 상태.</summary>
         public bool TrainOpen { get; private set; }
+        /// <summary>단련 목록의 한 쪽에 드는 줄 수.</summary>
+        public const int TrainRowsPerPage = 5;
+        /// <summary>단련 목록에서 보고 있는 쪽(0부터).</summary>
+        public int TrainPage { get; private set; }
+        public int TrainPages => View is CampView camp ? Math.Max(1, (camp.TrainRows.Count + TrainRowsPerPage - 1) / TrainRowsPerPage) : 1;
         /// <summary>시작 화면의 포기 확인 창.</summary>
         public bool ConfirmOpen { get; private set; }
         /// <summary>시작 화면의 저장 알림 띠를 닫았다.</summary>
@@ -153,6 +160,7 @@ namespace DungeonGO2.AdventureScreen
             View = view ?? throw new ArgumentNullException(nameof(view));
             ShownAt = now;
             TrainOpen = false;
+            TrainPage = 0;
             ConfirmOpen = false;
             NoticeClosed = false;
             CloseTooltip();
@@ -227,6 +235,7 @@ namespace DungeonGO2.AdventureScreen
                     if (View is CampView { IsRest: true })
                     {
                         TrainOpen = true;
+                        TrainPage = 0;
                         ShownAt = now;
                     }
                     else Pick(target, new AdventurePick(PickKind.TakeHeal), now);
@@ -236,6 +245,11 @@ namespace DungeonGO2.AdventureScreen
                     return;
                 case AdventureButton.Back:
                     TrainOpen = false;
+                    ShownAt = now;
+                    return;
+                case AdventureButton.TrainPrev:
+                case AdventureButton.TrainNext:
+                    TrainPage = Math.Max(0, Math.Min(TrainPages - 1, TrainPage + (target.Button == AdventureButton.TrainNext ? 1 : -1)));
                     ShownAt = now;
                     return;
                 case AdventureButton.RelicCard:

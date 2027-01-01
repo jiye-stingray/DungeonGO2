@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle.View;
@@ -317,12 +318,14 @@ namespace DungeonGO2.AdventureScreen
         public static RectInt TrainRect(int index) => new RectInt(10, 72 + index * 36, 160, 32);
 
         public static readonly RectInt BackButton = new RectInt(10, 262, 56, 28);
+        public static readonly RectInt TrainPrevButton = new RectInt(84, 262, 28, 28);
+        public static readonly RectInt TrainNextButton = new RectInt(142, 262, 28, 28);
 
         private void DrawCamp(CampView view, AdventureUi ui, RectInt visible)
         {
             Field(visible, HudHeight, 1, true);
             RunHud(view.Bar, ui);
-            if (view.IsRest && ui.TrainOpen) DrawTrain(view);
+            if (view.IsRest && ui.TrainOpen) DrawTrain(view, ui);
             else
             {
                 Vignette(54, view.Scene);
@@ -352,17 +355,20 @@ namespace DungeonGO2.AdventureScreen
             if (on) Target(r, button);
         }
 
-        private void DrawTrain(CampView view)
+        /// <summary>단련할 카드 목록. 한 쪽에 다섯 줄이고, 넘치면 아래에 쪽 넘기기가 생긴다. 줄의 순서는 목록 전체의 순서다.</summary>
+        private void DrawTrain(CampView view, AdventureUi ui)
         {
             _p.Text(G9, "단련할 카드를 고르세요", 90, 56, Palette.Gold, Order, TextAlign.Center);
-            for (var i = 0; i < view.TrainRows.Count; i++)
+            var first = ui.TrainPage * AdventureUi.TrainRowsPerPage;
+            for (var i = first; i < Math.Min(view.TrainRows.Count, first + AdventureUi.TrainRowsPerPage); i++)
             {
                 var row = view.TrainRows[i];
-                var r = TrainRect(i);
+                var r = TrainRect(i - first);
                 var on = row.Enabled;
                 CardFace(r.x, r.y, r.width, r.height, on ? Face.Card : Face.Off, on && Lit(AdventureButton.TrainRow, i));
                 WindowBox(r.x + 4, r.y + 3, row.Icon, 22, Palette.Stone3, on ? null : _stone);
                 _p.Text(G9, row.Name, r.x + 31, r.y + 4, on ? Palette.Outline : Palette.Stone4, Order);
+                if (on && !string.IsNullOrEmpty(row.Level)) _p.Text(G7, row.Level, r.xMax - 5, r.y + 5, Palette.Outline, Order, TextAlign.Right);
                 Chip(r.x + 30, r.y + 16, on ? row.Chips : new[] { ChipPiece.Plain(row.Reason ?? "") });
                 if (on) Target(r, AdventureButton.TrainRow, i);
             }
@@ -371,7 +377,25 @@ namespace DungeonGO2.AdventureScreen
             var face = PixelShapes.Button(_p, b.x, b.y, b.width, b.height, ButtonKind.Stone, Lit(AdventureButton.Back), Order);
             _p.Text(G9, "뒤로", b.x + b.width / 2, face.y + 7, Palette.White, Order, TextAlign.Center);
             Target(b, AdventureButton.Back);
-            _p.Text(G7, "누르면 바로 단련한다", 120, 270, Palette.Stone3, Order, TextAlign.Center);
+
+            var pages = ui.TrainPages;
+            if (pages <= 1)
+            {
+                _p.Text(G7, "누르면 바로 단련한다", 120, 270, Palette.Stone3, Order, TextAlign.Center);
+                return;
+            }
+
+            if (ui.TrainPage > 0) PageButton(TrainPrevButton, "<", AdventureButton.TrainPrev);
+            if (ui.TrainPage < pages - 1) PageButton(TrainNextButton, ">", AdventureButton.TrainNext);
+            var mid = (TrainPrevButton.xMax + TrainNextButton.x) / 2;
+            _p.Text(G9, $"{ui.TrainPage + 1}/{pages}", mid, 270, Palette.White, Order, TextAlign.Center);
+        }
+
+        private void PageButton(RectInt b, string label, AdventureButton button)
+        {
+            var face = PixelShapes.Button(_p, b.x, b.y, b.width, b.height, ButtonKind.Stone, Lit(button), Order);
+            _p.Text(G9, label, b.x + b.width / 2, face.y + 7, Palette.White, Order, TextAlign.Center);
+            Target(b, button);
         }
 
         // ---------------------------------------------------------------- 5. 유물 고르기

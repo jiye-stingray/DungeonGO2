@@ -25,7 +25,7 @@ namespace DungeonGO2.AdventureScreen
             "start_run", "start_norun", "start_prev", "start_reset", "start_changed",
             "cross_a_3", "cross_a_2", "cross_a_3b", "cross_five", "cross_boss",
             "event_box", "event_box_result", "event_altar", "event_altar_low", "event_smith", "event_spring", "event_box_three",
-            "rest_main", "rest_none", "treasure",
+            "rest_main", "rest_none", "rest_many", "treasure",
             "relic_two", "relic_one",
             "result_win", "result_lose"
         };
@@ -133,6 +133,7 @@ namespace DungeonGO2.AdventureScreen
                     };
                 case "rest_main": return Rest(true);
                 case "rest_none": return Rest(false);
+                case "rest_many": return Rest(true, 8);
                 case "treasure":
                     return new CampView
                     {
@@ -228,7 +229,7 @@ namespace DungeonGO2.AdventureScreen
             }
         };
 
-        private CampView Rest(bool canTrain) => new CampView
+        private CampView Rest(bool canTrain, int rows = 5) => new CampView
         {
             Bar = Bar(),
             Scene = SceneArt.Campfire,
@@ -245,12 +246,15 @@ namespace DungeonGO2.AdventureScreen
             TrainRows = canTrain
                 ? new[]
                 {
-                    new TrainRowView { Icon = Icon("icon_skill_venom"), Name = "독침", Chips = new[] { ChipPiece.Plain("Lv1 → Lv2"), ChipPiece.Gold("피해 80% → 104%") } },
-                    new TrainRowView { Icon = Icon("icon_skill_shield_bash"), Name = "방패 치기", Chips = new[] { ChipPiece.Gold("Lv2 → 진화"), ChipPiece.Plain("철벽 치기") } },
-                    new TrainRowView { Icon = Icon("icon_passive_counter"), Name = "반격", Chips = new[] { ChipPiece.Plain("Lv1 → Lv2"), ChipPiece.Gold("피해 60% → 78%") } },
+                    new TrainRowView { Icon = Icon("icon_skill_venom"), Name = "독침", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 80% → 104%") } },
+                    new TrainRowView { Icon = Icon("icon_skill_shield_bash"), Name = "방패 치기", Level = "Lv2 → 진화", Chips = new[] { ChipPiece.Gold("철벽 치기") } },
+                    new TrainRowView { Icon = Icon("icon_passive_counter"), Name = "반격", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 60% → 78%") } },
                     new TrainRowView { Icon = Icon("icon_evo_kill_energy"), Name = "피의 수확", Enabled = false, Reason = "이미 진화했다" },
-                    new TrainRowView { Icon = Icon("icon_stat_atk"), Name = "공격 단련", Enabled = false, Reason = "스탯 카드는 단련할 수 없다" }
-                }
+                    new TrainRowView { Icon = Icon("icon_stat_atk"), Name = "공격 단련", Enabled = false, Reason = "스탯 카드는 단련할 수 없다" },
+                    new TrainRowView { Icon = Icon("icon_skill_cleave"), Name = "전체 베기", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 160% → 192%") } },
+                    new TrainRowView { Icon = Icon("icon_skill_war_cry"), Name = "함성", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("보호막 120% → 144%") } },
+                    new TrainRowView { Icon = Icon("icon_stat_def"), Name = "방어 단련", Enabled = false, Reason = "스탯 카드는 단련할 수 없다" }
+                }.Take(rows).ToArray()
                 : new TrainRowView[0]
         };
 
@@ -272,7 +276,7 @@ namespace DungeonGO2.AdventureScreen
             return new AdventureResultView
             {
                 Won = won,
-                Line = won ? "슬라임 킹을 쓰러뜨렸다" : "스테이지 3 · 방 4 에서 재빠른 오크 전사에게 쓰러졌다",
+                Line = won ? "슬라임 킹을 쓰러뜨렸다" : "스테이지 3 · 방 3 에서 재빠른 오크 전사에게 쓰러졌다",
                 RoomsGone = won ? 15 : 13,
                 Cards = cards.Select(card => new ResultCardView
                 {

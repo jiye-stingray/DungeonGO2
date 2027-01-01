@@ -153,6 +153,9 @@ namespace DungeonGO2.AdventureScreen
     {
         public Sprite Icon;
         public string Name;
+        /// <summary>이름 줄 오른쪽의 레벨 변화("Lv1 → Lv2", "Lv2 → 진화"). 고를 수 없는 줄은 비운다.</summary>
+        public string Level;
+        /// <summary>바뀌는 효과("피해 80% → 104%", "철벽 치기").</summary>
         public IReadOnlyList<ChipPiece> Chips = new ChipPiece[0];
         public bool Enabled = true;
         /// <summary>고를 수 없는 이유("이미 진화했다").</summary>
