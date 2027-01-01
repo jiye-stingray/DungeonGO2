@@ -74,7 +74,7 @@ namespace DungeonGO2.Run
             StartPlayer = first.Player;
             StatLimits = first.Config.StatLimits;
             CheckStartPlayer(StartPlayer);
-            var own = StartPlayer.Skills.Select(skill => skill.Def.Id).ToList();
+            var own = StartPlayer.Skills.Where(skill => skill.Source == SkillSource.Character || skill.Source == SkillSource.Weapon).Select(skill => skill.Def.Id).ToList();
             OwnSkillIds = new ReadOnlyCollection<string>(own);
             RunSlotCount = SkillSlots.Count - StartPlayer.Skills.Count(skill => skill.Def.Kind == SkillKind.Active);
             _rareAfter = Enumerable.Range(0, plan.Battles.Count)
@@ -89,7 +89,7 @@ namespace DungeonGO2.Run
         internal UnitSetup StartPlayer { get; }
         /// <summary>전투 밖에서 최대 HP 를 구할 때 쓰는 스탯 범위. 전투와 같은 설정 파일의 것이다.</summary>
         internal StatLimits StatLimits { get; }
-        /// <summary>런 전에 이미 가진 스킬(캐릭터와 무기). 이 스킬을 주는 카드는 나오지 않는다(규칙 4-1).</summary>
+        /// <summary>캐릭터와 무기가 이미 가진 스킬. 이 스킬을 주는 카드는 나오지 않는다(규칙 4-1). 다른 출처(재능, 펫)의 스킬은 넣지 않는다.</summary>
         public IReadOnlyCollection<string> OwnSkillIds { get; }
         /// <summary>런에서 채우는 능동 스킬 칸 수. 4칸에서 잠긴 칸을 뺀 것이다(08 규칙 2).</summary>
         public int RunSlotCount { get; }
@@ -193,7 +193,7 @@ namespace DungeonGO2.Run
             var root = Parse(json);
             Keys(root, "augments file", "choices", "gradeWeights", "maxLevel", "augments");
             var weights = Need(root, "gradeWeights");
-            if ((string)weights.Attribute("type") != "object") throw new ArgumentException("gradeWeights must be an object");
+            Keys(weights, "gradeWeights", Enum.GetNames(typeof(AugmentGrade)));
             var config = new AugmentConfig(Whole(root, "choices"),
                 weights.Elements().ToDictionary(weight => Named<AugmentGrade>("gradeWeights", Name(weight)), weight => Whole(weight.Value)),
                 Whole(root, "maxLevel"));
@@ -262,8 +262,11 @@ namespace DungeonGO2.Run
         private static void Keys(XElement element, string what, params string[] allowed)
         {
             if ((string)element.Attribute("type") != "object") throw new ArgumentException(what + " must be an object");
-            var unknown = element.Elements().Select(Name).FirstOrDefault(key => !allowed.Contains(key));
+            var keys = element.Elements().Select(Name).ToList();
+            var unknown = keys.FirstOrDefault(key => !allowed.Contains(key));
             if (unknown != null) throw new ArgumentException(what + " has an unknown key: " + unknown);
+            var twice = keys.GroupBy(key => key).FirstOrDefault(group => group.Count() > 1);
+            if (twice != null) throw new ArgumentException(what + " has the key " + twice.Key + " twice");
         }
 
         private static XElement Need(XElement parent, string key)

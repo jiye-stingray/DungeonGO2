@@ -151,6 +151,18 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(FirstOffers(RunFixture.Trial, 2000).SelectMany(ids => ids), Has.Some.EqualTo("aug_heal"));
         }
 
+        /// <summary>4-1 이 빼는 것은 캐릭터와 무기의 스킬뿐이다. 재능이 준 스킬의 카드는 나온다.</summary>
+        [Test]
+        public void R4_1_TalentSkill_DoesNotRemoveTheCard()
+        {
+            var battle = RunFixture.TrialBattle(1).Replace("\"source\": \"Character\"", "\"source\": \"Character\" }, { \"id\": \"passive_last_stand\", \"source\": \"Talent\"");
+            Assert.That(battle, Does.Contain("Talent"));
+            var data = new RunFixture { Run = RunFixture.Plan(5, "talent.json", "talent.json") }.Battle("talent.json", battle).Read();
+
+            Assert.That(data.OwnSkillIds, Does.Not.Contain("passive_last_stand"));
+            Assert.That(FirstOffers(data, 2000).SelectMany(ids => ids), Has.Some.EqualTo("aug_last_stand"));
+        }
+
         [Test]
         public void R4_1_R5_6_EvolvedCard_IsNotOfferedAgain()
         {
@@ -374,7 +386,17 @@ namespace DungeonGO2.Tests.EditMode.Run
             var rare = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, true);
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, none, rare)), Throws.ArgumentException.With.Message.Contains("guarantees a rare"));
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Won, 4, evolved, null)), Throws.ArgumentException.With.Message.Contains("ended run"));
-            Assert.That(RunSession.Restore(data, State(RunPhase.Offer, 3, none, plain)).Phase, Is.EqualTo(RunPhase.Offer));
+            var fourth = new AugmentOffer(3, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, none, plain)), Throws.ArgumentException.With.Message.Contains("offerIndex"));
+            var two = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training" }, false);
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, none, two)), Throws.ArgumentException.With.Message.Contains("must have 3"));
+            var afterElite = new AugmentOffer(2, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 2, none, afterElite)), Throws.ArgumentException.With.Message.Contains("after an elite"));
+            var hp0 = new RunState(1, RunPhase.Battle, 1, 0, 1000, 0, none, null, null, Array.Empty<RunPick>());
+            Assert.That(() => RunSession.Restore(data, hp0), Throws.ArgumentException.With.Message.Contains("at least 1 hp"));
+            var wrongMax = new RunState(1, RunPhase.Battle, 1, 900, 1200, 0, none, null, null, Array.Empty<RunPick>());
+            Assert.That(() => RunSession.Restore(data, wrongMax), Throws.ArgumentException.With.Message.Contains("maxHp"));
+            Assert.That(RunSession.Restore(data, State(RunPhase.Offer, 3, none, fourth)).Phase, Is.EqualTo(RunPhase.Offer));
         }
 
         /// <summary>캐릭터·무기가 가진 스킬의 카드가 3택에 있는 상태는 잇지 않는다(규칙 4-1).</summary>

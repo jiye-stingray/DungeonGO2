@@ -148,6 +148,20 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(kinds, Is.SupersetOf(new[] { "basic", "heal", "aoe" }));
         }
 
+        /// <summary>코스트로 줄 세우지 않는 정책(목록 순서)에서는 나도 목록 순서 그대로다. 런 스킬을 앞세우지 않는다.</summary>
+        [Test]
+        public void RunFirst_KeepsTheListOrder_WhenThePolicyDoesNotSortByCost()
+        {
+            var state = new RunState(1, RunPhase.Battle, 0, 1000, 1000, 2,
+                new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) }, null, null, Array.Empty<RunPick>());
+            var setup = RunSession.Restore(Data(), state).PrepareBattle();
+            var player = BattleFiles.Start(setup).State.Units[0];
+            var sequential = new AutoBattlePolicy(SkillPriority.Sequential, 50, 3, EnergyUse.Immediate, true);
+
+            Assert.That(RunPlays.Order(sequential, player.Skills), Is.EqualTo(player.Skills));
+            Assert.That(RunPlays.Order(setup.AutoBattlePolicy, player.Skills).First().Def.Id, Is.EqualTo("skill_cleave"));
+        }
+
         /// <summary>턴마다 나와 자동전투의 고름을 맞대고, 같으면 그것을 낸다.</summary>
         private sealed class Compare : PlayStyle
         {

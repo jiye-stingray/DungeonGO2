@@ -27,15 +27,18 @@ namespace DungeonGO2.BattleLab
         /// <summary>플레이어와 다른 편의 살아 있는 유닛 수. 자동전투가 전체 공격을 앞세울지 정할 때 보는 수와 같다.</summary>
         internal static int LivingEnemies(BattleState state, BattleUnit player) => state.Units.Count(unit => unit.Side != player.Side && unit.IsAlive);
 
-        /// <summary>자동전투의 정렬에 "같은 코스트면 런 스킬 먼저"를 더한다. 그 밖의 순서는 스킬 목록 순서다.</summary>
+        /// <summary>
+        /// 자동전투의 정렬에 "같은 코스트면 런 스킬 먼저"를 더한다. 그 밖의 순서는 스킬 목록 순서다.
+        /// 코스트로 줄 세우지 않는 정책(목록 순서)에는 같은 코스트끼리의 겨룸이 없으므로 자동전투와 같은 목록 순서다.
+        /// </summary>
         internal static IEnumerable<SkillInstance> Order(AutoBattlePolicy policy, IEnumerable<SkillInstance> skills)
         {
-            IOrderedEnumerable<SkillInstance> ordered;
-            if (policy.SkillPriority == SkillPriority.HighestCost) ordered = skills.OrderByDescending(skill => skill.Def.Cost);
-            else if (policy.SkillPriority == SkillPriority.LowestCost) ordered = skills.OrderBy(skill => skill.Def.Cost);
-            else ordered = skills.OrderBy(_ => 0);
-            return ordered.ThenBy(skill => skill.Source == SkillSource.Run ? 0 : 1);
+            if (policy.SkillPriority == SkillPriority.HighestCost) return skills.OrderByDescending(skill => skill.Def.Cost).ThenBy(RunFirst);
+            if (policy.SkillPriority == SkillPriority.LowestCost) return skills.OrderBy(skill => skill.Def.Cost).ThenBy(RunFirst);
+            return skills;
         }
+
+        private static int RunFirst(SkillInstance skill) => skill.Source == SkillSource.Run ? 0 : 1;
 
         internal static bool LowHp(AutoBattlePolicy policy, BattleUnit unit) => (long)unit.CurrentHp * 100 <= (long)unit.MaxHp * policy.HealThresholdPercent;
     }

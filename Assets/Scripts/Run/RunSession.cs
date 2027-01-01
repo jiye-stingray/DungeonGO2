@@ -241,23 +241,25 @@ namespace DungeonGO2.Run
                 player.Skills.Add(new SkillSetup(IsEvolved(card) ? def.EvolvedSkill : def.Skill, SkillSource.Run));
             }
 
-            player.Modifiers.AddRange(RunModifiers(owned));
+            player.Modifiers.AddRange(RunModifiers(_data, owned));
         }
 
         /// <summary>스탯 카드의 보정. 쌓인 수만큼 한 벌씩, 번호는 그 카드의 얻은 순서다.</summary>
-        private IEnumerable<StatModifier> RunModifiers(IEnumerable<OwnedAugment> owned)
+        private static IEnumerable<StatModifier> RunModifiers(RunData data, IEnumerable<OwnedAugment> owned)
         {
-            return owned.Where(card => _data.Catalog[card.AugmentId].Kind == AugmentKind.Stat)
+            return owned.Where(card => data.Catalog[card.AugmentId].Kind == AugmentKind.Stat)
                 .OrderBy(card => card.Order)
-                .SelectMany(card => Enumerable.Repeat(_data.Catalog[card.AugmentId].Modifiers, card.Level).SelectMany(changes => changes)
+                .SelectMany(card => Enumerable.Repeat(data.Catalog[card.AugmentId].Modifiers, card.Level).SelectMany(changes => changes)
                     .Select(change => new StatModifier(change.Stat, change.Kind, change.Value, new StatSource(StatSourceKind.Run, card.Order))));
         }
 
         /// <summary>전투 밖의 최대 HP. 시작 플레이어의 기본값과 보정에 런 카드의 보정을 더한다.</summary>
-        private int MaxHpOf(IEnumerable<OwnedAugment> owned)
+        private int MaxHpOf(IEnumerable<OwnedAugment> owned) => MaxHpOf(_data, owned);
+
+        private static int MaxHpOf(RunData data, IEnumerable<OwnedAugment> owned)
         {
-            var player = _data.StartPlayer;
-            var sheet = new StatSheet(player.BaseStats, player.Modifiers.Concat(RunModifiers(owned)), _data.StatLimits);
+            var player = data.StartPlayer;
+            var sheet = new StatSheet(player.BaseStats, player.Modifiers.Concat(RunModifiers(data, owned)), data.StatLimits);
             return sheet.Final[StatType.Hp].Whole;
         }
 
@@ -278,10 +280,18 @@ namespace DungeonGO2.Run
                 if (state.Owned.Count > 0) throw new ArgumentException("an ended run has no owned augment");
             }
 
+            var ended = state.Phase == RunPhase.Won || state.Phase == RunPhase.Lost;
+            if (!ended && state.Hp < 1) throw new ArgumentException("a running run has at least 1 hp");
+            if (state.MaxHp != MaxHpOf(data, state.Owned)) throw new ArgumentException("maxHp does not match the owned augments");
+
             if (state.Offer != null)
             {
-                // 마지막 판 뒤에는 3택이 뜨지 않는다(규칙 1-1). 떠 있는 카드는 뽑기 후보였어야 한다(규칙 4-1).
+                // 마지막 판 뒤에는 3택이 뜨지 않는다(규칙 1-1). 3택 번호는 이긴 판의 번호이고, 장 수는 설정대로다.
                 if (state.BattleIndex == data.BattleCount - 1) throw new ArgumentException("the last battle has no offer");
+                if (state.Offer.OfferIndex != state.BattleIndex) throw new ArgumentException("offerIndex must be the battle index");
+                if (state.Offer.AugmentIds.Count != data.Catalog.Config.Choices) throw new ArgumentException("offer must have " + data.Catalog.Config.Choices + " augments");
+
+                // 떠 있는 카드는 뽑기 후보였어야 한다(규칙 4-1, 5-6).
                 foreach (var id in state.Offer.AugmentIds)
                 {
                     var card = data.Catalog[id];
@@ -297,6 +307,11 @@ namespace DungeonGO2.Run
                 {
                     throw new ArgumentException("offer guarantees a rare augment but has none");
                 }
+
+                // 엘리트·보스 판 뒤에는 희귀 이상 후보가 있는 한 보장한다(규칙 4-5).
+                var rareExists = data.Catalog.Augments.Any(card => card.Grade != AugmentGrade.Common);
+                if (data.GuaranteesRare(state.BattleIndex) && rareExists && !state.Offer.GuaranteeRare) throw new ArgumentException("offer after an elite or boss must guarantee a rare augment");
+                if (!data.GuaranteesRare(state.BattleIndex) && state.Offer.GuaranteeRare) throw new ArgumentException("offer guarantees a rare augment after a normal battle");
             }
 
             var firstRunSlot = SkillSlots.Count - data.RunSlotCount;
