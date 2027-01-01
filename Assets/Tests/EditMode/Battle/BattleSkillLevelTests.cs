@@ -173,6 +173,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void Setup_WithoutALevel_KeepsTheLevelOfTheGivenDefinition()
+        {
+            var cleave = BattleDataFile.Skills["skill_cleave"];
+            Assert.AreEqual(2, new SkillSetup(cleave.AtLevel(2), SkillSource.Run).Def.Level);
+            Assert.AreEqual(1, new SkillSetup(cleave, SkillSource.Run).Def.Level);
+            Assert.AreEqual(1, new SkillSetup(cleave.AtLevel(2), SkillSource.Run, 1).Def.Level);
+        }
+
+        [Test]
         public void ExistingSkills_AreUnchangedAtLevelOne()
         {
             foreach (var skill in BattleDataFile.Skills.Values)
@@ -199,6 +208,24 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase("{" + Hit + ", \"levelTable\": { \"2\": 42 } }", "levelTable must have objects")]
         [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"effects\": { \"0\": 145 } } } }", "levelTable effects must have objects")]
         [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"coefPercent\": \"120\" } } }", "coefPercent must be a number")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"effects\": 42 } } }", "effects must be an object")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"coefPercnet\": 120 } } }", "levelTable has an unknown field: coefPercnet")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"effects\": { \"0\": { \"stack\": 2 } } } } }", "levelTable effects has an unknown field: stack")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"effects\": { \"bad\": { \"coefPercent\": 120 } } } } }", "levelTable effects key must be a number: bad")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"two\": { \"coefPercent\": 120 } } }", "levelTable key must be a number: two")]
+        [TestCase("{" + Hit + ", \"levelTable\": [ { \"coefPercent\": 120 } ] }", "levelTable must be an object")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"1\": { \"coefPercent\": 100, \"coefPercent\": 100 } } }", "levelTable has coefPercent twice")]
+        [TestCase("{" + Hit + ", \"cooldown\": 1 }", "skills has an unknown field: cooldown")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": { \"type\": \"Damage\", \"coefPercent\": 100 } }",
+            "effects must be a list")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coef\": 100 } ] }",
+            "effects has an unknown field: coef")]
+        [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"trigger\": \"OnAttack\", \"triggerAction\": [ \"BasicAttack\" ], \"cost\": 0, \"targetType\": \"ActionTarget\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ] }",
+            "triggerAction must be a text")]
+        [TestCase("{ \"id\": 5, \"name\": \"h\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ] }",
+            "id must be a text")]
+        [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"trigger\": \"Always\", \"cost\": 0, \"targetType\": \"Self\", \"effects\": [], \"conditionalDamage\": { \"statusId\": \"status_poison\", \"minStack\": 1, \"damageKind\": \"Skill\", \"bonusPercent\": 10 } }",
+            "conditionalDamage has an unknown field: minStack")]
         public void Reader_RejectsWhatTheToolRejects(string json, string word)
         {
             StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);

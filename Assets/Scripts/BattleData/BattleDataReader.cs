@@ -34,14 +34,14 @@ namespace DungeonGO2.Battle.Data
             if (skillsJsons == null || statusesJsons == null || skillsJsons.Contains(null) || statusesJsons.Contains(null)) throw new ArgumentException("a skill or status file is null");
             _config = Parse(configJson);
             var statuses = new Dictionary<string, StatusDef>();
-            foreach (var status in statusesJsons.SelectMany(json => Parse(json).Elements()).Select(ToStatus))
+            foreach (var status in statusesJsons.SelectMany(json => ParseList(json, "statuses")).Select(ToStatus))
             {
                 if (statuses.ContainsKey(status.Id)) throw new ArgumentException("status " + status.Id + " is defined twice");
                 statuses.Add(status.Id, status);
             }
 
             _statuses = new ReadOnlyDictionary<string, StatusDef>(statuses);
-            _skillsInOrder = skillsJsons.SelectMany(json => Parse(json).Elements()).Select(ToSkill).ToArray();
+            _skillsInOrder = skillsJsons.SelectMany(json => ParseList(json, "skills")).Select(ToSkill).ToArray();
             _skills = new Dictionary<string, SkillDef>();
             foreach (var skill in _skillsInOrder)
             {
@@ -109,7 +109,7 @@ namespace DungeonGO2.Battle.Data
                 Modifiers = Items(unit, "modifiers").Select(ToModifier).ToList(),
                 InitialEnergy = OptionalWhole(unit, "initialEnergy"),
                 StartHp = OptionalWhole(unit, "startHp"),
-                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level") ?? 1))
+                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level")))
                     .ToList(),
                 ImmuneCategories = Items(unit, "immuneCategories").Select(name => Parse<StatusCategory>("immuneCategories", name.Value)).ToList()
             };
@@ -141,11 +141,11 @@ namespace DungeonGO2.Battle.Data
 
         private static StatusDef ToStatus(XElement status)
         {
-            return new StatusDef(Text(status, "id"), Named<StatusCategory>(status, "category"), Text(status, "isDebuff") == "true", Named<RefreshMode>(status, "refreshMode"),
+            return new StatusDef(Text(status, "id"), Named<StatusCategory>(status, "category"), Flag(status, "isDebuff"), Named<RefreshMode>(status, "refreshMode"),
                 OptionalWhole(status, "maxStacks"), OptionalWhole(status, "defaultDurationTurns"), OptionalNumber(status, "tickCoefPercent"),
                 Has(status, "controlType") ? Named<ControlType>(status, "controlType") : (ControlType?)null,
                 Has(status, "statModifier") ? ToChange(status.Element("statModifier")) : null,
-                Has(status, "dispellable") ? Text(status, "dispellable") == "true" : (bool?)null, Text(status, "name"), OptionalText(status, "iconKey"));
+                Has(status, "dispellable") ? Flag(status, "dispellable") : (bool?)null, Text(status, "name"), OptionalText(status, "iconKey"));
         }
 
         private static StatChange ToChange(XElement modifier)
@@ -153,12 +153,29 @@ namespace DungeonGO2.Battle.Data
             return new StatChange(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"));
         }
 
+        private static readonly string[] SkillKeys =
+        {
+            "id", "name", "kind", "trigger", "triggerParam", "cost", "targetType", "effects", "chance", "maxTriggersPerTurn", "cooldownTurns",
+            "levelTable", "conditionalDamage", "triggerAction", "vfxKey"
+        };
+
+        private static readonly string[] EffectKeys =
+        {
+            "type", "targetType", "coefPercent", "maxHpPercent", "hits", "damageKind", "damageOptions", "statusId", "chance", "stacks",
+            "statModifier", "maxStacks", "durationTurns", "energyAmount"
+        };
+
+        private static readonly string[] LevelKeys = { "coefPercent", "maxHpPercent", "chance", "bonusPercent", "effects" };
+        private static readonly string[] EffectLevelKeys = { "coefPercent", "maxHpPercent", "hits", "chance", "stacks", "energyAmount" };
+        private static readonly string[] ConditionalKeys = { "statusId", "minStacks", "damageKind", "bonusPercent" };
+
         private SkillDef ToSkill(XElement skill)
         {
+            CheckObject(skill, "skills", SkillKeys);
             return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
-                Items(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
+                List(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
                 OptionalWhole(skill, "chance"), OptionalWhole(skill, "maxTriggersPerTurn"), Text(skill, "name"), OptionalText(skill, "vfxKey"),
-                Items(skill, "levelTable").ToDictionary(level => Whole(level.Attribute("item").Value), ToLevel),
+                Map(skill, "levelTable").ToDictionary(level => Index(level, "levelTable"), ToLevel),
                 Has(skill, "conditionalDamage") ? ToConditional(skill.Element("conditionalDamage")) : null,
                 Has(skill, "triggerAction") ? Named<ActionType>(skill, "triggerAction") : (ActionType?)null);
         }
@@ -167,27 +184,29 @@ namespace DungeonGO2.Battle.Data
         private static SkillLevel ToLevel(XElement level)
         {
             if (IsNull(level)) return null;
-            CheckObject(level, "levelTable");
+            CheckObject(level, "levelTable", LevelKeys);
             return new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"), OptionalNumber(level, "bonusPercent"),
-                Items(level, "effects").ToDictionary(effect => Whole(effect.Attribute("item").Value), ToEffectLevel));
+                Map(level, "effects").ToDictionary(effect => Index(effect, "levelTable effects"), ToEffectLevel));
         }
 
         private static EffectLevel ToEffectLevel(XElement effect)
         {
             if (IsNull(effect)) return null;
-            CheckObject(effect, "levelTable effects");
+            CheckObject(effect, "levelTable effects", EffectLevelKeys);
             return new EffectLevel(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "hits"),
                 OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"), OptionalWhole(effect, "energyAmount"));
         }
 
         private ConditionalDamage ToConditional(XElement conditional)
         {
+            CheckObject(conditional, "conditionalDamage", ConditionalKeys);
             return new ConditionalDamage(_statuses[Text(conditional, "statusId")], Whole(conditional, "minStacks"), Named<DamageKind>(conditional, "damageKind"),
                 Number(conditional, "bonusPercent"));
         }
 
         private EffectDef ToEffect(XElement effect)
         {
+            CheckObject(effect, "effects", EffectKeys);
             var target = Has(effect, "targetType") ? Named<TargetType>(effect, "targetType") : (TargetType?)null;
             switch (Named<EffectType>(effect, "type"))
             {
@@ -217,6 +236,25 @@ namespace DungeonGO2.Battle.Data
             using (var reader = JsonReaderWriterFactory.CreateJsonReader(json, XmlDictionaryReaderQuotas.Max)) return XElement.Load(reader);
         }
 
+        /// <summary>맨 위가 목록인 파일(skills.json, statuses.json)의 항목.</summary>
+        private static IEnumerable<XElement> ParseList(byte[] json, string name)
+        {
+            var root = Parse(json);
+            if ((string)root.Attribute("type") != "array") throw new ArgumentException(name + " must be a list");
+            return root.Elements();
+        }
+
+        /// <summary>JSON 칸의 이름. 숫자로 시작하는 이름처럼 XML 이름이 될 수 없으면 item 속성에 온다.</summary>
+        private static string KeyOf(XElement element) => (string)element.Attribute("item") ?? element.Name.LocalName;
+
+        /// <summary>레벨, 효과 자리처럼 숫자로 적는 칸 이름.</summary>
+        private static int Index(XElement element, string name)
+        {
+            var key = KeyOf(element);
+            if (!int.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var index)) throw new ArgumentException(name + " key must be a number: " + key);
+            return index;
+        }
+
         /// <summary>지역 설정과 상관없이 읽는 정수.</summary>
         public static int Whole(string text) => int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
@@ -237,21 +275,49 @@ namespace DungeonGO2.Battle.Data
 
         private static bool Has(XElement parent, string name) => parent.Element(name) != null && (string)parent.Element(name).Attribute("type") != "null";
 
+        /// <summary>글자로 적은 값. 목록·객체·숫자·참거짓은 거절한다.</summary>
         private static string Text(XElement parent, string name)
         {
-            if (!Has(parent, name)) throw new ArgumentException(name + " is missing in " + parent);
+            var type = (string)Value(parent, name).Attribute("type");
+            if (type != null && type != "string") throw new ArgumentException(name + " must be a text in " + parent);
             return parent.Element(name).Value;
+        }
+
+        private static XElement Value(XElement parent, string name)
+        {
+            if (!Has(parent, name)) throw new ArgumentException(name + " is missing in " + parent);
+            return parent.Element(name);
         }
 
         private static string OptionalText(XElement parent, string name) => Has(parent, name) ? Text(parent, name) : null;
 
         private static IEnumerable<XElement> Items(XElement parent, string name) => parent.Element(name)?.Elements() ?? Enumerable.Empty<XElement>();
 
+        /// <summary>목록 칸의 항목. 적지 않았거나 null 이면 비어 있다.</summary>
+        private static IEnumerable<XElement> List(XElement parent, string name) => Container(parent, name, "array", "a list");
+
+        /// <summary>이름마다 값을 적는 객체 칸의 항목. 적지 않았거나 null 이면 비어 있다.</summary>
+        private static IEnumerable<XElement> Map(XElement parent, string name) => Container(parent, name, "object", "an object");
+
+        private static IEnumerable<XElement> Container(XElement parent, string name, string type, string what)
+        {
+            if (!Has(parent, name)) return Enumerable.Empty<XElement>();
+            if ((string)parent.Element(name).Attribute("type") != type) throw new ArgumentException(name + " must be " + what + " in " + parent);
+            return parent.Element(name).Elements();
+        }
+
         private static bool IsNull(XElement element) => (string)element.Attribute("type") == "null";
 
-        private static void CheckObject(XElement element, string name)
+        /// <summary>객체이고, 아는 칸만 한 번씩 적었는지 본다. 터미널 도구의 읽기처럼 모르는 칸과 겹친 칸을 거절한다.</summary>
+        private static void CheckObject(XElement element, string name, string[] keys)
         {
             if ((string)element.Attribute("type") != "object") throw new ArgumentException(name + " must have objects: " + element);
+            var seen = new HashSet<string>();
+            foreach (var key in element.Elements().Select(KeyOf))
+            {
+                if (!keys.Contains(key)) throw new ArgumentException(name + " has an unknown field: " + key);
+                if (!seen.Add(key)) throw new ArgumentException(name + " has " + key + " twice");
+            }
         }
 
         /// <summary>이름 그대로만 받는다. 숫자("0")와 쉼표로 묶은 이름("A,B")은 Enum.Parse 가 받지만 거절한다.</summary>
@@ -268,7 +334,7 @@ namespace DungeonGO2.Battle.Data
         /// <summary>숫자로 적은 값만 받는다. "2" 처럼 글자로 적은 숫자는 거절한다.</summary>
         private static string NumberText(XElement parent, string name)
         {
-            var text = Text(parent, name);
+            var text = Value(parent, name).Value;
             if ((string)parent.Element(name).Attribute("type") != "number") throw new ArgumentException(name + " must be a number in " + parent);
             return text;
         }

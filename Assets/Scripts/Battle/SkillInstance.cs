@@ -6,16 +6,17 @@ namespace DungeonGO2.Battle
     public sealed class SkillSetup
     {
         /// <summary>level 은 레벨표의 줄이다. 그 레벨의 값을 가진 정의로 싸운다.</summary>
-        public SkillSetup(SkillDef def, SkillSource source, int level = 1)
+        /// <param name="level">싸울 레벨. 주지 않으면 넘겨받은 정의의 레벨이다.</param>
+        public SkillSetup(SkillDef def, SkillSource source, int? level = null)
         {
             if (def == null) throw new ArgumentException("skills has a null value");
             if (!Enum.IsDefined(typeof(SkillSource), source)) throw new ArgumentException("skill source is unknown");
-            Def = def.AtLevel(level);
+            Def = level == null ? def : def.AtLevel(level.Value);
             Source = source;
         }
 
         /// <summary>펫이 주인에게 주는 스킬. 정의의 레벨을 그대로 쓴다.</summary>
-        internal SkillSetup(SkillDef def, int companionId) : this(def, SkillSource.Pet, def.Level)
+        internal SkillSetup(SkillDef def, int companionId) : this(def, SkillSource.Pet)
         {
             CompanionId = companionId;
         }

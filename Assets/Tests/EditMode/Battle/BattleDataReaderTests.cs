@@ -111,6 +111,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
             StringAssert.Contains("status status_burn is defined twice", exception.Message);
         }
 
+        [TestCase("{}")]
+        [TestCase("null")]
+        [TestCase("42")]
+        public void SkillAndStatusFiles_ThatAreNotLists_AreRejected(string text)
+        {
+            var broken = Encoding.UTF8.GetBytes(text);
+            var skills = Assert.Catch<ArgumentException>(() => new BattleDataReader(new[] { BattleDataFile.Bytes("skills.json"), broken }, new[] { BattleDataFile.Bytes("statuses.json") },
+                BattleDataFile.Bytes("battle-config.json")));
+            StringAssert.Contains("skills must be a list", skills.Message);
+            var statuses = Assert.Catch<ArgumentException>(() => new BattleDataReader(new[] { BattleDataFile.Bytes("skills.json") }, new[] { BattleDataFile.Bytes("statuses.json"), broken },
+                BattleDataFile.Bytes("battle-config.json")));
+            StringAssert.Contains("statuses must be a list", statuses.Message);
+        }
+
         [Test]
         public void Skills_CannotBeChangedFromOutside()
         {

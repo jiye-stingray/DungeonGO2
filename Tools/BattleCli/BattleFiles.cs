@@ -129,7 +129,7 @@ internal static class BattleFiles
 
     private static SkillSetup ToSkill(OwnedSkillFile skill, Dictionary<string, SkillDef> skills)
     {
-        return skill == null ? null : new SkillSetup(Find(skill.Id, skills), Named<SkillSource>("skill source", skill.Source), skill.Level ?? 1);
+        return skill == null ? null : new SkillSetup(Find(skill.Id, skills), Named<SkillSource>("skill source", skill.Source), skill.Level);
     }
 
     private static CompanionSetup ToCompanion(CompanionFile companion, Dictionary<string, SkillDef> skills)
