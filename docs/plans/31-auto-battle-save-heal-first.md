@@ -14,7 +14,7 @@
 - 규칙: `Assets/Scripts/Battle/AutoBattlePolicy.cs`, `BattleEnums.cs`. 전투 본체(`BattleSimulation`)는 고치지 않는다.
 - 데이터: `Assets/Data/Battle/battle-config.json` 의 `autoBattlePolicy` 에 `energyUse`, `healFirst` 두 칸을 더한다. 읽기 둘(`BattleDataReader`, `Tools/BattleCli/BattleFiles.cs`)이 같이 읽는다.
 - 몬스터의 행동은 바꾸지 않는다. 패턴 없는 보스·엘리트는 지금처럼 바로 쓰고 회복을 앞세우지 않는다.
-- BattleLab 에 예전 방식 `immediate` 를 남긴다. 규칙은 `AutoBattlePolicy` 하나이고, 방식은 정책의 두 칸만 바꾼다.
+- BattleLab 에 예전 방식 `immediate` 를 남긴다. 규칙은 `AutoBattlePolicy` 하나이고, 방식은 정책의 두 칸만 바꾼다. `save` 방식의 모으는 목표도 `AutoBattlePolicy.SavingGoal` 을 같이 쓴다.
 - 밸런스 수치는 바꾸지 않는다.
 - 재생·화면 코드는 고치지 않는다. 기준 로그가 바뀌어 재생 테스트의 행동 목록만 같이 맞춘다.
 
@@ -39,5 +39,5 @@
 - AC-3 몬스터의 행동은 그대로다. 패턴 없는 보스가 바로 쓰고 회복을 앞세우지 않는다.
 - AC-4 BattleLab `immediate` 가 바꾸기 전 코드의 `auto` 와 판마다 같다. `save` 도 바꾸기 전과 같다.
 - AC-5 전투 JSON 일곱 판을 `immediate`, `auto`, `save` 로 5,000판씩 같은 시드로 돌린 표(승률, 라운드, 남은 HP, 회복 사용 횟수). 나빠지는 판을 적는다.
-- AC-6 바뀐 기준 로그와 테스트는 원인이 정책 하나뿐임을 확인하고 맞춘다. 예전 정책으로 돌리면 예전 기준 로그와 같다.
+- AC-6 바뀐 기준 로그와 테스트는 원인이 정책 하나뿐임을 확인하고 맞춘다. 예전 입력을 예전 정책(`Immediate`, `healFirst` false)으로 돌리면 일곱 기준 로그 모두 예전과 글자까지 같다. 입력을 끝까지 늘린 스킬·상태 판은 지금 입력을 예전 정책으로 돌리면 고른 주체(`by=`)와 대상 규칙(`rule=`) 표시만 예전과 다르다.
 - AC-7 `Tools/check.sh`, `Tools/battlelab-check.sh`, 유니티 EditMode·PlayMode, CI 가 통과한다.

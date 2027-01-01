@@ -60,10 +60,10 @@ namespace DungeonGO2.Battle
         }
 
         /// <summary>
-        /// 모으는 목표. 지금 에너지 상한 안에 드는 능동 스킬 중 가장 높은 코스트다. 그런 스킬이 없으면 0 이라 모으지 않는다.
+        /// SaveForHighestCost 가 모으는 목표. 지금 에너지 상한 안에 드는 능동 스킬 중 가장 높은 코스트다. 그런 스킬이 없으면 0 이라 모으지 않는다.
         /// 목표에 닿으면 그 턴의 후보를 SkillPriority 로 고르므로, 목표 스킬을 쓸 수 없어도 다른 스킬이나 일반 공격이 나가 멈추지 않는다.
         /// </summary>
-        private static int SavingGoal(BattleUnit unit)
+        public static int SavingGoal(BattleUnit unit)
         {
             var maxEnergy = unit.MaxEnergy;
             return unit.Skills.Where(skill => skill.Def.Kind == SkillKind.Active && skill.Def.Cost <= maxEnergy)

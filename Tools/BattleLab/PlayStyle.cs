@@ -94,19 +94,18 @@ namespace DungeonGO2.BattleLab
     }
 
     /// <summary>
-    /// 에너지를 모았다 쓰기. 지금 상한 안에서 낼 수 있는 가장 비싼 스킬의 코스트까지 일반 공격으로 모으고,
-    /// 모이면 그 턴은 바로 쓰기 정책이 고른다. 능동 스킬이 없거나 상한 안의 스킬이 없으면 일반 공격만 한다.
+    /// 에너지를 모았다 쓰기. 자동전투와 같은 목표(AutoBattlePolicy.SavingGoal)까지 일반 공격으로 모으고,
+    /// 모이면 그 턴은 바로 쓰기 정책이 고른다. 목표가 없으면(상한 안의 능동 스킬이 없으면) 일반 공격만 한다.
     /// 자동전투의 모았다 쓰기를 정할 때 비교한 기준이라 회복을 앞세우지 않는다.
     /// </summary>
     internal sealed class SaveStyle : PlayStyle
     {
         public override Decision Decide(BattleUnit player)
         {
-            var reachable = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Active && skill.Def.Cost <= player.MaxEnergy).ToList();
-            if (reachable.Count == 0) return Decision.Basic;
+            var goal = AutoBattlePolicy.SavingGoal(player);
+            if (goal == 0) return Decision.Basic;
 
-            var target = reachable.Max(skill => skill.Def.Cost);
-            return player.Energy >= target ? Decision.LeaveToAutoBattle : Decision.Basic;
+            return player.Energy >= goal ? Decision.LeaveToAutoBattle : Decision.Basic;
         }
     }
 

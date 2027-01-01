@@ -83,7 +83,7 @@ namespace DungeonGO2.BattleLab
         }
 
         /// <summary>방식이 바꾼 자동전투 정책으로 판을 만든다.</summary>
-        private static Func<int, BattleSimulation> Create(Func<int, BattleSetup> load, PolicyChoice policy)
+        internal static Func<int, BattleSimulation> Create(Func<int, BattleSetup> load, PolicyChoice policy)
         {
             return seed =>
             {

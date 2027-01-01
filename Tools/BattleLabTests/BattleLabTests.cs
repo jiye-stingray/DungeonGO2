@@ -65,6 +65,17 @@ namespace DungeonGO2.BattleLabTests
             return result;
         }
 
+        /// <summary>터미널의 방식 이름 그대로 한 판. 방식이 바꾸는 자동전투 정책까지 쓴다.</summary>
+        private static GameResult Play(string policy, string battle, int seed, out BattleSimulation simulation)
+        {
+            Assert.That(PlayStyles.TryGet(policy, out var choice), policy);
+            var create = Experiment.Create(s => BattleFiles.LoadSetup(Config, Statuses, Skills, battle, s), choice);
+            BattleSimulation made = null;
+            var result = GameRunner.Play(s => made = create(s), choice.Create(), seed, 100000);
+            simulation = made;
+            return result;
+        }
+
         private static IEnumerable<ActionChosenPayload> PlayerActions(BattleSimulation battle) =>
             battle.State.Events.Where(e => e.Type == EventType.ActionChosen && e.ActorId == 0).Select(e => (ActionChosenPayload)e.Payload);
 
@@ -165,7 +176,7 @@ namespace DungeonGO2.BattleLabTests
         {
             foreach (var name in AllBattles)
             {
-                var result = Play(new SaveStyle(), BattleFile(name), 7, out var simulation);
+                var result = Play("save", BattleFile(name), 7, out var simulation);
                 var player = simulation.State.Units[0];
                 var most = player.Skills.Max(skill => skill.Def.Cost);
                 var actions = PlayerActions(simulation).ToList();
@@ -309,19 +320,25 @@ namespace DungeonGO2.BattleLabTests
             do steps++;
             while (battle.Step() != StepResult.Ended);
 
-            GameResult Limited(PlayStyle style, int limit) => GameRunner.Play(seed => BattleFiles.Load(Config, Statuses, Skills, BattleFile("boss"), seed), style, 1, limit);
-            Assert.That(Limited(new AutoStyle(), steps).Outcome, Is.EqualTo(Outcome.Win));
-            Assert.That(Limited(new AutoStyle(), steps - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
+            GameResult Limited(string policy, int limit)
+            {
+                PlayStyles.TryGet(policy, out var choice);
+                var create = Experiment.Create(seed => BattleFiles.LoadSetup(Config, Statuses, Skills, BattleFile("boss"), seed), choice);
+                return GameRunner.Play(create, choice.Create(), 1, limit);
+            }
+
+            Assert.That(Limited("auto", steps).Outcome, Is.EqualTo(Outcome.Win));
+            Assert.That(Limited("auto", steps - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
 
             // 수동 방식은 유닛 턴마다 Step 하나에, 플레이어 턴마다 행동을 넣은 뒤의 Step 하나가 더 든다.
             // 자동전투에 맡긴 턴의 Step 도 그 하나로 센다.
-            var full = Play(new SaveStyle(), BattleFile("boss"), 1, out var played);
+            var full = Play("save", BattleFile("boss"), 1, out var played);
             var turns = played.State.Events.Count(e => e.Type == EventType.TurnStarted);
             var leftToAuto = PlayerActions(played).Count(action => action.ChosenBy == Chooser.AutoBattle);
             Assert.That(leftToAuto, Is.GreaterThan(0));
             Assert.That(full.Decisions, Is.EqualTo(played.State.Events.Count(e => e.Type == EventType.TurnStarted && e.ActorId == 0)));
-            Assert.That(Limited(new SaveStyle(), turns + full.Decisions).Outcome, Is.EqualTo(Outcome.Win));
-            Assert.That(Limited(new SaveStyle(), turns + full.Decisions - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
+            Assert.That(Limited("save", turns + full.Decisions).Outcome, Is.EqualTo(Outcome.Win));
+            Assert.That(Limited("save", turns + full.Decisions - 1).Outcome, Is.EqualTo(Outcome.Unfinished));
         }
 
         [Test]
@@ -536,7 +553,7 @@ namespace DungeonGO2.BattleLabTests
             var passiveOnly = Path.Combine(_tmp, "passive-only.json");
             File.WriteAllText(passiveOnly, battle.ToJsonString());
 
-            var result = Play(new SaveStyle(), passiveOnly, 1, out var simulation);
+            var result = Play("save", passiveOnly, 1, out var simulation);
 
             Assert.That(result.Outcome, Is.EqualTo(Outcome.Win).Or.EqualTo(Outcome.Lose), result.Error);
             Assert.That(PlayerActions(simulation).All(action => action.ChosenBy == Chooser.Manual && action.Action == ActionType.BasicAttack));
