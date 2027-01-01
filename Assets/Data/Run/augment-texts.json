@@ -1,0 +1,122 @@
+{
+    "augments": [
+        {
+            "id": "aug_heal",
+            "line": "공격력 {coef}% 만큼 회복",
+            "change": {
+                "label": "회복",
+                "value": "{coef}%"
+            },
+            "evolved": "+ 최대 HP {maxhp.1}% 쉴드"
+        },
+        {
+            "id": "aug_venom",
+            "line": "피해 {coef}%, 독 {stacks.1}스택",
+            "change": {
+                "label": "피해",
+                "value": "{coef}%"
+            },
+            "evolved": "+ 독을 한 스택 더"
+        },
+        {
+            "id": "aug_shield_bash",
+            "line": "피해 {coef}%, 기절 {chance.1}%",
+            "change": {
+                "label": "피해",
+                "value": "{coef}%"
+            },
+            "evolved": "+ 최대 HP {maxhp.2}% 쉴드"
+        },
+        {
+            "id": "aug_war_cry",
+            "line": "공격력 업, 쉴드 {coef}%",
+            "change": {
+                "label": "쉴드",
+                "value": "{coef}%"
+            },
+            "evolved": "+ 에너지 {energy.2}"
+        },
+        {
+            "id": "aug_cleave",
+            "line": "적 전체 피해 {coef}%",
+            "change": {
+                "label": "피해",
+                "value": "{coef}%"
+            },
+            "evolved": "+ 적 전체 공격력 감소"
+        },
+        {
+            "id": "aug_counter",
+            "line": "맞으면 {skillchance}% 반격",
+            "change": {
+                "label": "피해",
+                "value": "{coef}%"
+            },
+            "evolved": "+ 반격 때 HP {maxhp.1}% 쉴드"
+        },
+        {
+            "id": "aug_toxic_touch",
+            "line": "공격 뒤 {skillchance}% 독",
+            "change": {
+                "label": "확률",
+                "value": "{skillchance}%"
+            },
+            "evolved": "+ 독을 한 스택 더"
+        },
+        {
+            "id": "aug_last_stand",
+            "line": "HP {hpbelow}% 이하 쉴드 {maxhp}%",
+            "change": {
+                "label": "쉴드",
+                "value": "{maxhp}%"
+            },
+            "evolved": "+ {turns.1}턴 공격력 업"
+        },
+        {
+            "id": "aug_kill_energy",
+            "line": "처치하면 에너지 +{energy}",
+            "change": {
+                "label": "에너지",
+                "value": "+{energy}"
+            },
+            "evolved": "+ 최대 HP {maxhp.1}% 회복"
+        },
+        {
+            "id": "aug_venom_hunter",
+            "line": "독 {minstacks}스택 적 스킬 +{bonus}%",
+            "change": {
+                "label": "스킬",
+                "value": "+{bonus}%"
+            },
+            "evolved": "+ 일반 공격에 독 {stacks.0}스택"
+        },
+        {
+            "id": "aug_atk_training",
+            "line": "공격력 +{value}%",
+            "change": {
+                "value": "+{value}%"
+            }
+        },
+        {
+            "id": "aug_hp_training",
+            "line": "최대 HP +{value}%",
+            "change": {
+                "value": "+{value}%"
+            }
+        },
+        {
+            "id": "aug_def_training",
+            "line": "방어력 +{value}%",
+            "change": {
+                "value": "+{value}%"
+            }
+        },
+        {
+            "id": "aug_crit_training",
+            "line": "치명타 확률 +{value}%p",
+            "change": {
+                "value": "+{value}%p"
+            }
+        }
+    ]
+}

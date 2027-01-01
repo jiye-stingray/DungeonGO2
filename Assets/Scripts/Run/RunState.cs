@@ -94,6 +94,33 @@ namespace DungeonGO2.Run
         public IReadOnlyList<RunPick> Picks { get; }
     }
 
+    /// <summary>3택의 카드 한 장을 고르면 무엇이 되는지. <see cref="RunSession.Preview"/> 가 만든다.</summary>
+    public sealed class OfferCard
+    {
+        public OfferCard(AugmentDef card, int level, int nextLevel, bool evolves, int? slotIndex, bool needsReplace)
+        {
+            Card = card ?? throw new ArgumentException("card is null");
+            Level = level;
+            NextLevel = nextLevel;
+            Evolves = evolves;
+            SlotIndex = slotIndex;
+            NeedsReplace = needsReplace;
+        }
+
+        public AugmentDef Card { get; }
+        /// <summary>지금 가진 레벨(스탯은 쌓인 수). 가지지 않았으면 0 이다.</summary>
+        public int Level { get; }
+        /// <summary>고른 뒤의 레벨.</summary>
+        public int NextLevel { get; }
+        public bool IsNew => Level == 0;
+        /// <summary>고르면 진화한다(규칙 5-3).</summary>
+        public bool Evolves { get; }
+        /// <summary>능동 스킬이 들 칸. 가진 능동은 그 칸, 새 능동은 가장 작은 빈 런 칸이다. 빈칸이 없거나 능동이 아니면 null 이다.</summary>
+        public int? SlotIndex { get; }
+        /// <summary>새 능동 스킬인데 런 칸이 가득이라, 고르면 교체 차례가 된다(규칙 6-2).</summary>
+        public bool NeedsReplace { get; }
+    }
+
     public enum RunChoiceKind { Pick, Skip, Replace, Cancel }
 
     /// <summary>플레이어가 낼 수 있는 선택 하나. Pick 의 Index 는 3택의 자리, Replace 의 Index 는 버릴 스킬 칸이다.</summary>

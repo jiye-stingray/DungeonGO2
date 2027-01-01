@@ -64,6 +64,33 @@ namespace DungeonGO2.Run
         }
 
         /// <summary>
+        /// 3택의 한 자리를 고르면 무엇이 되는지. 3택과 교체 차례에만 있다. 고르기(<see cref="Submit"/>)와 같은 규칙으로 정한다.
+        /// </summary>
+        public OfferCard Preview(int offerSlot)
+        {
+            if (Phase != RunPhase.Offer && Phase != RunPhase.Replace) throw new InvalidOperationException("no offer is open");
+            if (offerSlot < 0 || offerSlot >= Offer.AugmentIds.Count) throw new ArgumentOutOfRangeException(nameof(offerSlot));
+            var card = _data.Catalog[Offer.AugmentIds[offerSlot]];
+            var mine = _state.Owned.FirstOrDefault(owned => owned.AugmentId == card.Id);
+            var level = mine?.Level ?? 0;
+            var isNewActive = card.Kind == AugmentKind.ActiveSkill && mine == null;
+            var slot = card.Kind != AugmentKind.ActiveSkill ? null : mine != null ? mine.SlotIndex : FirstEmptySlot(_data, _state.Owned);
+            return new OfferCard(card, level, level + 1, card.IsSkill && level + 1 >= Config.MaxLevel, slot, isNewActive && slot == null);
+        }
+
+        /// <summary>
+        /// 다음에 싸울 판을 지금 가진 카드로 만든 것. 화면이 스킬 칸과 패시브 줄을 그릴 때 본다. 난수를 쓰지 않으므로 시드는 0 이다.
+        /// 끝난 런은 카드가 없으므로 마지막 판의 시작 플레이어다.
+        /// </summary>
+        public BattleSetup PreviewBattle()
+        {
+            var next = Phase == RunPhase.Offer || Phase == RunPhase.Replace ? _state.BattleIndex + 1 : _state.BattleIndex;
+            var setup = _data.Battle(next, 0);
+            Equip(setup.Player, _state.Owned);
+            return setup;
+        }
+
+        /// <summary>
         /// 싸울 판을 그 판의 전투 시드로 만든다. 플레이어는 시작 플레이어에 런 카드의 스킬과 보정을 입힌 것이다(규칙 1-3).
         /// 능동 스킬은 칸 순서로, 패시브는 얻은 순서로 넣는다. 전투는 같은 출처 안에서 넣은 순서대로 칸을 주므로 런이 정한 칸과 같다.
         /// </summary>
