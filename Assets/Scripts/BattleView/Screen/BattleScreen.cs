@@ -102,6 +102,7 @@ namespace DungeonGO2.Battle.View.Screen
         public bool Playing => _part != null;
         public string[] Toast => _toast;
         public int Speed => _speed;
+        public bool AutoBattle => _live != null && _live.State.AutoBattle;
         /// <summary>마지막으로 그린 장면. 테스트와 캡처가 읽는다.</summary>
         public HudScene LastScene { get; private set; }
         /// <summary>결과 창이 떴다.</summary>
@@ -523,13 +524,9 @@ namespace DungeonGO2.Battle.View.Screen
             var keyboard = Keyboard.current;
             if (keyboard != null)
             {
-                if (keyboard.spaceKey.wasPressedThisFrame) CycleSpeed();
-                if (keyboard.sKey.wasPressedThisFrame) Skip();
-                if (keyboard.aKey.wasPressedThisFrame) ToggleAuto();
-                if (keyboard.qKey.wasPressedThisFrame) PressAttack();
-                for (var i = 0; i < 4; i++)
+                foreach (var key in Keys)
                 {
-                    if (keyboard[Key.Digit1 + i].wasPressedThisFrame) PressSkill(i);
+                    if (keyboard[key].wasPressedThisFrame) PressKey(key);
                 }
             }
 
@@ -537,6 +534,29 @@ namespace DungeonGO2.Battle.View.Screen
             if (pointer == null) return;
             if (pointer.press.wasPressedThisFrame) PointerDown(ToCanvas(pointer.position.ReadValue()));
             if (pointer.press.wasReleasedThisFrame) PointerUp(ToCanvas(pointer.position.ReadValue()));
+        }
+
+        private static readonly Key[] Keys = { Key.Space, Key.S, Key.A, Key.Q, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
+
+        /// <summary>키 하나. Space 배속, S 건너뛰기, A 자동전투, Q 일반 공격, 1~4 스킬 칸.</summary>
+        public void PressKey(Key key)
+        {
+            if (_openRelic >= 0)
+            {
+                // 설명 창이 열린 동안의 키는 창을 닫기만 한다.
+                _openRelic = -1;
+                return;
+            }
+
+            switch (key)
+            {
+                case Key.Space: CycleSpeed(); return;
+                case Key.S: Skip(); return;
+                case Key.A: ToggleAuto(); return;
+                case Key.Q: PressAttack(); return;
+            }
+
+            if (key >= Key.Digit1 && key <= Key.Digit4) PressSkill(key - Key.Digit1);
         }
 
         /// <summary>누름. 버튼은 손을 뗄 때 같은 버튼 위면 눌린다. 누른 동안은 눌린 모양이다.</summary>

@@ -6,6 +6,7 @@ using DungeonGO2.AdventureScreen;
 using DungeonGO2.Battle.View.Screen;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -134,6 +135,24 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             Assert.AreEqual(steps, _screen.Battle.Steps);
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null) Shot("battle_open");
 
+            var auto = _screen.AutoBattle;
+            var speed = _screen.Speed;
+            foreach (var key in new[] { Key.Q, Key.Digit1, Key.A, Key.Space, Key.S })
+            {
+                if (_screen.OpenRelic != 2) Tap(Target(HudButton.Relic, 2).Rect);
+                yield return null;
+                Assert.AreEqual(2, _screen.OpenRelic);
+                _screen.PressKey(key);
+                yield return null;
+                Assert.AreEqual(-1, _screen.OpenRelic, $"창이 열린 동안의 {key} 키는 창을 닫는다");
+                Assert.AreEqual(steps, _screen.Battle.Steps, $"창을 닫는 {key} 키는 행동을 내지 않는다");
+                Assert.AreEqual(auto, _screen.AutoBattle, $"창을 닫는 {key} 키는 자동전투를 바꾸지 않는다");
+                Assert.AreEqual(speed, _screen.Speed, $"창을 닫는 {key} 키는 배속을 바꾸지 않는다");
+                Assert.IsTrue(_screen.AwaitingInput);
+            }
+
+            Tap(Target(HudButton.Relic, 2).Rect);
+            yield return null;
             Tap(Target(HudButton.Attack).Rect);
             yield return null;
             Assert.AreEqual(-1, _screen.OpenRelic, "창이 열린 동안의 탭은 창을 닫는다");

@@ -11,7 +11,8 @@
         "DungeonGO2.Run",
         "DungeonGO2.CardScreen",
         "DungeonGO2.AdventureScreen",
-        "DungeonGO2.Hero"
+        "DungeonGO2.Hero",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
