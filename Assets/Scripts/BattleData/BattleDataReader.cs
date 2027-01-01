@@ -176,9 +176,10 @@ namespace DungeonGO2.Battle.Data
                 Has(status, "dispellable") ? Flag(status, "dispellable") : (bool?)null, Text(status, "name"), OptionalText(status, "iconKey"));
         }
 
-        private static StatChange ToChange(XElement modifier)
+        /// <summary>stat, kind, value 세 칸의 보정. name 은 오류 문구에 쓰는 칸 이름이다.</summary>
+        private static StatChange ToChange(XElement modifier, string name = "statModifier")
         {
-            CheckObject(modifier, "statModifier", StatChangeKeys);
+            CheckObject(modifier, name, StatChangeKeys);
             return new StatChange(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"));
         }
 

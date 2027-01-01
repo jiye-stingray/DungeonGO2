@@ -25,6 +25,7 @@ namespace DungeonGO2.Battle
             IsAlive = true;
             Statuses = new ReadOnlyListView<StatusInstance>(StatusList);
             ImmuneCategories = setup.ImmuneCategories.ToArray();
+            Pattern = setup.Pattern == null ? null : new PatternCursor(setup.Pattern, Skills);
         }
 
         public int UnitId { get; }
@@ -38,6 +39,13 @@ namespace DungeonGO2.Battle
         /// <summary>붙은 순서다. 붙이고 떼는 것은 Statuses 만 한다.</summary>
         internal readonly List<StatusInstance> StatusList = new List<StatusInstance>();
         internal readonly StatusCategory[] ImmuneCategories;
+        /// <summary>행동 패턴에서의 자리. 패턴이 없으면 null 이다.</summary>
+        internal readonly PatternCursor Pattern;
+
+        /// <summary>행동 패턴의 지금 단계. 0 부터이고 패턴이 없으면 null 이다.</summary>
+        public int? PatternPhase => Pattern?.Phase;
+        /// <summary>지금 단계에서 다음에 할 행동의 자리. 0 부터이고 패턴이 없으면 null 이다.</summary>
+        public int? PatternPosition => Pattern?.Position;
 
         /// <summary>전투를 시작할 때 확정한 스탯과 내역.</summary>
         public StatSheet StartStats { get; }

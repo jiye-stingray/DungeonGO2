@@ -112,18 +112,22 @@ namespace DungeonGO2.BattleLab
         /// <summary>표와 CSV 에 쓰는 전투 이름. 파일 이름에서 확장자를 뺀 것이다.</summary>
         public static string DisplayName(string battlePath) => Path.GetFileNameWithoutExtension(battlePath);
 
-        private static GameResult[] Play(Options options, Func<int, BattleSimulation> create, PolicyChoice policy)
+        private static GameResult[] Play(Options options, Func<int, BattleSimulation> create, PolicyChoice policy) =>
+            Play(options.Seed, options.Games, options.Threads, options.StepLimit, create, policy.Create);
+
+        /// <summary>시드 firstSeed 부터 games 판을 병렬로 돌린다. 결과는 시드 순서의 자리에 넣으므로 스레드 수와 상관없이 같다. 플레이 방식은 스레드마다 하나 만든다.</summary>
+        internal static GameResult[] Play(int firstSeed, int games, int threads, int stepLimit, Func<int, BattleSimulation> create, Func<PlayStyle> style)
         {
-            var games = new GameResult[options.Games];
-            Parallel.For(0, options.Games, new ParallelOptions { MaxDegreeOfParallelism = options.Threads },
-                () => policy.Create(),
-                (i, _, style) =>
+            var results = new GameResult[games];
+            Parallel.For(0, games, new ParallelOptions { MaxDegreeOfParallelism = threads },
+                style,
+                (i, _, own) =>
                 {
-                    games[i] = GameRunner.Play(create, style, options.Seed + i, options.StepLimit);
-                    return style;
+                    results[i] = GameRunner.Play(create, own, firstSeed + i, stepLimit);
+                    return own;
                 },
                 _ => { });
-            return games;
+            return results;
         }
     }
 }

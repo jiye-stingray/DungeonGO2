@@ -21,6 +21,8 @@ namespace DungeonGO2.Battle
         public List<StatusCategory> ImmuneCategories { get; set; } = new List<StatusCategory>();
         /// <summary>플레이어만 쓴다. 앞 전투에서 남은 HP 처럼 시작 HP 를 준다. 1 이상, 보정까지 든 최대 HP 이하다. null 이면 최대 HP 다.</summary>
         public int? StartHp { get; set; }
+        /// <summary>에너지가 있는 적만 쓴다. 행동 순서를 정하는 패턴이다(기획서 12 규칙 4). null 이면 02 규칙 7-3 으로 고른다.</summary>
+        public PatternDef Pattern { get; set; }
     }
 
     public sealed class CompanionSetup
@@ -101,6 +103,14 @@ namespace DungeonGO2.Battle
             if (twice != null) throw new ArgumentException("status " + twice.Key + " has two definitions");
         }
 
+        /// <summary>패턴의 스킬은 그 유닛의 능동 스킬 하나를 가리킨다.</summary>
+        private static void ValidatePattern(UnitSetup unit)
+        {
+            if (unit.Pattern == null) return;
+            var id = unit.Pattern.Unresolved(unit.Skills.Select(skill => skill.Def));
+            if (id != null) throw new ArgumentException("pattern " + unit.Pattern.Id + ": " + id + " must be one active skill of " + unit.SourceId);
+        }
+
         private static void ValidateUnit(UnitSetup unit, UnitType unitType)
         {
             if (unit.BaseStats == null) throw new ArgumentException("base stats are null");
@@ -128,20 +138,41 @@ namespace DungeonGO2.Battle
             var hasActive = unit.Skills.Any(skill => skill.Def.Kind == SkillKind.Active);
             if (unitType == UnitType.Normal && hasActive) throw new ArgumentException("skills: an active skill is not allowed for a Normal unit");
 
-            var needsEnergy = unitType == UnitType.Player || unitType == UnitType.Boss || (unitType == UnitType.Elite && hasActive);
-            if (needsEnergy && unit.InitialEnergy == null) throw new ArgumentException("initialEnergy is required for " + unitType);
-            if (needsEnergy)
+            if (CheckEnergy(unitType, hasActive, unit.BaseStats, unit.InitialEnergy))
             {
-                if (unit.InitialEnergy < 0) throw new ArgumentException("initialEnergy is negative");
-                if (unit.InitialEnergy > unit.BaseStats[StatType.EnergyMax].Whole) throw new ArgumentException("initialEnergy is greater than EnergyMax");
+                if (unitType != UnitType.Player) ValidatePattern(unit);
+                else if (unit.Pattern != null) throw new ArgumentException("pattern is only for enemies");
                 return;
             }
 
-            if (unit.InitialEnergy != null) throw new ArgumentException("initialEnergy is not allowed for " + unitType + " without active skills");
-            foreach (var stat in new[] { StatType.EnergyMax, StatType.EnergyGainPerTurn, StatType.EnergyGainPerBasic })
-            {
-                if (unit.BaseStats[stat].Tenths != 0) throw new ArgumentException(stat + " must be 0 for " + unitType + " without active skills");
-            }
+            if (unit.Pattern != null) throw new ArgumentException("pattern is only for units with energy");
         }
+
+        /// <summary>
+        /// 에너지를 가진 유닛(플레이어, 보스, 능동 스킬이 있는 엘리트)인지 돌려준다. 가지면 시작 에너지가 0 과 상한 사이에 있어야 하고,
+        /// 없으면 시작 에너지가 없고 에너지 스탯이 모두 0 이어야 한다. 몬스터 정의도 같은 규칙을 쓴다.
+        /// </summary>
+        internal static bool CheckEnergy(UnitType unitType, bool hasActive, StatBlock stats, int? initialEnergy)
+        {
+            var needsEnergy = unitType == UnitType.Player || unitType == UnitType.Boss || (unitType == UnitType.Elite && hasActive);
+            if (needsEnergy)
+            {
+                if (initialEnergy == null) throw new ArgumentException("initialEnergy is required for " + unitType);
+                if (initialEnergy < 0) throw new ArgumentException("initialEnergy is negative");
+                if (initialEnergy > stats[StatType.EnergyMax].Whole) throw new ArgumentException("initialEnergy is greater than EnergyMax");
+                return true;
+            }
+
+            if (initialEnergy != null) throw new ArgumentException("initialEnergy is not allowed for " + unitType + " without active skills");
+            foreach (var stat in EnergyStats)
+            {
+                if (stats[stat].Tenths != 0) throw new ArgumentException(stat + " must be 0 for " + unitType + " without active skills");
+            }
+
+            return false;
+        }
+
+        /// <summary>에너지의 상한과 충전량. 에너지가 없는 유닛은 모두 0 이다.</summary>
+        internal static readonly StatType[] EnergyStats = { StatType.EnergyMax, StatType.EnergyGainPerTurn, StatType.EnergyGainPerBasic };
     }
 }

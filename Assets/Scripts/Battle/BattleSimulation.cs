@@ -577,6 +577,9 @@ namespace DungeonGO2.Battle
             _passives.Fire(SkillTrigger.OnTurnStart, unit);
             if (IsOver || !unit.IsAlive) return;
 
+            // 패턴의 단계는 턴 시작의 처리가 끝난 HP 로 정한다. 기절해 행동하지 않는 턴에도 바뀐다(12 규칙 4-3).
+            unit.Pattern?.Update(unit.CurrentHp, unit.MaxHp);
+
             State.Phase = Phase.EnergyGain;
             ChangeEnergy(unit, unit.Stats[StatType.EnergyGainPerTurn].Whole, unit);
 
@@ -682,16 +685,10 @@ namespace DungeonGO2.Battle
                 return null;
             }
 
-            SkillInstance pattern = null;
-            if (unit != Player && Ask(() => _rules.TryGetPattern(this, unit, out pattern)))
+            if (unit.Pattern != null)
             {
-                if (pattern != null && !unit.Skills.Contains(pattern))
-                {
-                    throw new ArgumentException("the pattern skill does not belong to the unit");
-                }
-
                 chosenBy = Chooser.Pattern;
-                return pattern != null && unit.CanUse(pattern) ? pattern : null;
+                return unit.Pattern.Next(unit);
             }
 
             chosenBy = Chooser.AutoBattle;
