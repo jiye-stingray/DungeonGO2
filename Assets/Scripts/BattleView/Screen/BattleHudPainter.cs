@@ -187,6 +187,10 @@ namespace DungeonGO2.Battle.View.Screen
         {
             var block = ScreenLayout.PlayerBlockOf(box, hud?.MaxEnergy ?? 0, statuses.Length);
             _headTops[unit.UnitId] = block.Top;
+            // 플레이어 둘레와 펫도 누를 자리다. 눌러도 하는 일은 없지만 빈 전장(건너뛰기)으로 치지 않는다.
+            var bottom = block.Energy.yMax;
+            _targets.Add(new HudTarget(new RectInt(block.Hp.x, block.Top.y, block.Hp.width, bottom - block.Top.y), HudButton.None, -1, null));
+            if (s.HasPet) _targets.Add(new HudTarget(ScreenLayout.Pet, HudButton.None, -1, null));
             if (block.Statuses.HasValue) StatusRow(block.Statuses.Value.x, block.Statuses.Value.y, statuses);
             PixelShapes.HpBar(_p, block.Hp.x, block.Hp.y, block.Hp.width, block.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
             _p.Text(G7, $"{unit.Hp}/{unit.MaxHp}", block.Number.x, block.Number.y, Palette.White, OverlayOrder, TextAlign.Center, Palette.Outline);
@@ -225,7 +229,9 @@ namespace DungeonGO2.Battle.View.Screen
             // 탭 자리: 그림 상자와 머리 위 줄을 덮고, 작은 적도 손가락이 닿게 폭 20·높이 24 이상이다.
             var ink = ScreenLayout.InkRect(feet, box);
             var top = Mathf.Min(ink.y, head.Top.y);
-            var rect = new RectInt(Mathf.Min(ink.x, feet.x - 10), top, Mathf.Max(ink.width, 20), Mathf.Max(feet.y - top + 2, 24));
+            var left = Mathf.Min(ink.x, head.Hp.x, feet.x - 10);
+            var right = Mathf.Max(ink.xMax, head.Hp.xMax, feet.x + 10);
+            var rect = new RectInt(left, top, right - left, Mathf.Max(feet.y - top + 2, 24));
             _targets.Add(new HudTarget(rect, HudButton.None, -1, unit.UnitId));
         }
 

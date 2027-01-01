@@ -145,7 +145,7 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
 
         private void Choose(LiveBattle live, int turn, List<Input> inputs)
         {
-            var enemyTargets = _screen.Hud.Targets.Where(target => target.UnitId.HasValue).ToArray();
+            var enemyTargets = _screen.Hud.Targets.Where(target => target.UnitId.HasValue && target.UnitId != 0).ToArray();
             Assert.IsNotEmpty(enemyTargets, "살아 있는 적을 누를 수 있다");
             var tap = enemyTargets[turn % enemyTargets.Length];
             Tap(tap.Rect);
@@ -312,6 +312,9 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             var position = _screen.director.Cursor.PositionMs;
             Tap(enemy.Rect);
             Assert.IsFalse(_screen.director.IsFinished, "적을 눌러도 건너뛰지 않는다(건너뛰기는 빈 전장)");
+            Assert.AreEqual(position, _screen.director.Cursor.PositionMs);
+            Tap(new RectInt(ScreenLayout.PlayerFeet.x - 1, ScreenLayout.PlayerFeet.y - 8, 2, 2));
+            Assert.IsFalse(_screen.director.IsFinished, "플레이어 그림을 눌러도 건너뛰지 않는다");
             Assert.AreEqual(position, _screen.director.Cursor.PositionMs);
             Assert.AreEqual(steps + 1, _screen.Battle.Steps);
         }

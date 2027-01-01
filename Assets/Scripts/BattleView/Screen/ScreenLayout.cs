@@ -158,7 +158,7 @@ namespace DungeonGO2.Battle.View.Screen
 
         /// <summary>
         /// 적의 발 가운데. order 는 슬롯 번호 순서(0 이 맨 앞)이고 count 는 처음 적 수, bossOrder 는 보스의 순서(없으면 -1)다.
-        /// 죽은 적도 처음 자리를 지킨다.
+        /// 죽은 적도 처음 자리를 지킨다. 보스 자리는 하나다(보스가 둘인 판은 자리가 없다).
         /// </summary>
         public static Vector2Int EnemyFeet(int order, int count, int bossOrder)
         {

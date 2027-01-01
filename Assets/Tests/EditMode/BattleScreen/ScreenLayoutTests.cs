@@ -15,8 +15,6 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
     public class ScreenLayoutTests
     {
         private const int StatusChips = 3;
-        private const int BossHpTextHeight = 7;
-        private const int BossHpTextWidth = 16;
 
         private static BattleScreenArt ScreenArt => AssetDatabase.LoadAssetAtPath<BattleScreenArt>("Assets/Data/BattleScreen/BattleScreenArt.asset");
         private static BattlePlaybackArt PlaybackArt => AssetDatabase.LoadAssetAtPath<BattlePlaybackArt>("Assets/Data/BattlePlayback/BattlePlaybackArt.asset");
@@ -45,6 +43,10 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
         public void UnitsAndTheirHeads_DoNotOverlapAndStayOnTheField(string normal, int count, int bossOrder)
         {
             var boxes = new SpriteBoxes(ScreenArt.spriteBoxes);
+            // 보스 HP 숫자와 플레이어 HP 글자는 가장 긴 값으로 잰다.
+            var g7 = new PixelFont(ScreenArt.galmuri7.metrics, ScreenArt.galmuri7.atlas);
+            var bossHp = g7.Measure("9999", outline: true);
+            var playerHp = g7.Measure("9999/9999", outline: true);
             var units = new List<(string Name, RectInt[] Rects)>();
 
             var player = Frames(boxes, "player");
@@ -52,7 +54,7 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
             units.Add(("player", new[]
             {
                 ScreenLayout.InkRect(ScreenLayout.PlayerFeet, player), block.Hp, block.Energy, block.Statuses.Value,
-                new RectInt(block.Number.x - 8, block.Number.y, 16, 7)
+                new RectInt(block.Number.x - playerHp.x / 2, block.Number.y, playerHp.x, playerHp.y)
             }));
             units.Add(("pet", new[] { ScreenLayout.Pet }));
 
@@ -61,10 +63,10 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
                 var boss = order == bossOrder;
                 var box = Frames(boxes, boss ? "mon_slime_king" : normal).Flipped;
                 var feet = ScreenLayout.EnemyFeet(order, count, bossOrder);
-                var head = ScreenLayout.EnemyHeadOf(feet, box, boss, true, boss ? 3 : 0, boss ? BossHpTextHeight : 0, StatusChips);
+                var head = ScreenLayout.EnemyHeadOf(feet, box, boss, true, boss ? 3 : 0, boss ? bossHp.y : 0, StatusChips);
                 var rects = new List<RectInt> { ScreenLayout.InkRect(feet, box), head.Hp, head.Statuses.Value };
                 if (head.Energy.HasValue) rects.Add(head.Energy.Value);
-                if (head.Number.HasValue) rects.Add(new RectInt(head.Number.Value.x - BossHpTextWidth / 2, head.Number.Value.y, BossHpTextWidth, BossHpTextHeight));
+                if (head.Number.HasValue) rects.Add(new RectInt(head.Number.Value.x - bossHp.x / 2, head.Number.Value.y, bossHp.x, bossHp.y));
                 units.Add(($"enemy {order}{(boss ? " (boss)" : "")} at {feet}", rects.ToArray()));
             }
 
@@ -75,6 +77,17 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
                 {
                     Assert.That(rect.xMin >= field.xMin && rect.xMax <= field.xMax && rect.yMin >= field.yMin && rect.yMax <= field.yMax,
                         $"{name}: {rect} 가 전장 {field} 밖으로 나간다");
+                }
+            }
+
+            foreach (var (name, rects) in units)
+            {
+                for (var a = 0; a < rects.Length; a++)
+                {
+                    for (var b = a + 1; b < rects.Length; b++)
+                    {
+                        Assert.IsFalse(rects[a].Overlaps(rects[b]), $"{name}: 같은 유닛의 {rects[a]} 와 {rects[b]} 가 겹친다");
+                    }
                 }
             }
 

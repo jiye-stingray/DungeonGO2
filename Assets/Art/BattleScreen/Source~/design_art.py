@@ -1,11 +1,13 @@
 """새로 찍은 그림과 공용 그리기 도구. 모든 좌표는 확대 전 원본 픽셀이다."""
+import os
+
 from PIL import Image, ImageDraw, ImageFont
 
-REPO = '/Users/jiye/orca/workspaces/DungeonGO2/dungeon-battle-screen-design'
-PACK = REPO + '/Assets/Art/External/0x72_DungeonTilesetII'
+# 이 파일은 Assets/Art/BattleScreen/Source~/ 에 있다. 저장소 루트에서 경로를 잡는다.
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..'))
+PACK = os.path.join(ROOT, 'Assets/Art/External/0x72_DungeonTilesetII')
 FRAMES = PACK + '/frames'
-STATE = '/Users/jiye/.claude/feature-orchestration/dungeon-battle-screen-design'
-FONTS = STATE + '/fonts'
+FONTS = os.path.join(ROOT, 'Assets/Art/Fonts/Galmuri~')
 
 PAL = {
     'K': '222222',
@@ -367,12 +369,11 @@ NEW['fx_crit_flash'] = sprite([
 
 # ---------------------------------------------------------------- 글꼴
 FONT_FILES = {
-    'g14': (FONTS + '/galmuri/extracted/Galmuri14.ttf', 15),
-    'g11': (FONTS + '/galmuri/extracted/Galmuri11.ttf', 12),
-    'g11b': (FONTS + '/galmuri/extracted/Galmuri11-Bold.ttf', 12),
-    'g9': (FONTS + '/galmuri/extracted/Galmuri9.ttf', 10),
-    'g7': (FONTS + '/galmuri/extracted/Galmuri7.ttf', 8),
-    'neo': (FONTS + '/neodgm/neodgm.ttf', 16),
+    'g14': (FONTS + '/Galmuri14.ttf', 15),
+    'g11': (FONTS + '/Galmuri11.ttf', 12),
+    'g11b': (FONTS + '/Galmuri11-Bold.ttf', 12),
+    'g9': (FONTS + '/Galmuri9.ttf', 10),
+    'g7': (FONTS + '/Galmuri7.ttf', 8),
 }
 _fonts = {}
 

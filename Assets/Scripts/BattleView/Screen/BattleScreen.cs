@@ -127,7 +127,7 @@ namespace DungeonGO2.Battle.View.Screen
             _battleIndex = index;
             _live = new LiveBattle(setup, new TemporaryBattleRules());
             _speed = _live.State.Speed;
-            _speedAt = Math.Max(0, IndexOf(_live.SpeedOptions, _speed));
+            _speedAt = Math.Max(0, _live.SpeedOptions.ToList().IndexOf(_speed));
             _tracker = new HudTracker(_live.StartHud, _live.StatusDefs);
             _part = null;
             _result = null;
@@ -328,6 +328,7 @@ namespace DungeonGO2.Battle.View.Screen
             var order = enemies.IndexOf(unit);
             var count = Math.Min(enemies.Count, ScreenLayout.MaxEnemies);
             if (order >= count) throw new ArgumentException($"적은 {ScreenLayout.MaxEnemies}마리까지 자리가 있다");
+            if (enemies.Count(other => other.UnitType == UnitType.Boss) > 1) throw new ArgumentException("보스가 둘 이상인 판은 화면에 자리가 없다");
             var boss = enemies.FindIndex(other => other.UnitType == UnitType.Boss);
             return ScreenLayout.EnemyFeet(order, count, boss >= count ? -1 : boss);
         }
@@ -581,14 +582,5 @@ namespace DungeonGO2.Battle.View.Screen
             }
         }
 
-        private static int IndexOf(IReadOnlyList<int> list, int value)
-        {
-            for (var i = 0; i < list.Count; i++)
-            {
-                if (list[i] == value) return i;
-            }
-
-            return -1;
-        }
     }
 }
