@@ -34,6 +34,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         private readonly List<string> _battleLines = new List<string>();
 
         private Scene _previousScene;
+        private Scene _scene;
 
         private static float Deadline() => Time.realtimeSinceStartup + TimeoutSeconds;
 
@@ -42,10 +43,14 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         public IEnumerator SetUp()
         {
             _previousScene = SceneManager.GetActiveScene();
+            var before = SceneManager.sceneCount;
             yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Additive);
-            SceneManager.SetActiveScene(SceneManager.GetSceneByName(Scene));
-            _run = Object.FindAnyObjectByType<RunScreen>();
-            _battle = Object.FindAnyObjectByType<BattleScreenView>();
+            _scene = SceneManager.GetSceneAt(before);
+            Assert.AreEqual(Scene, _scene.name);
+            SceneManager.SetActiveScene(_scene);
+            // 앞 테스트가 남긴 씬에도 전투 화면이 있을 수 있어 이 씬 안에서만 찾는다.
+            _run = _scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<RunScreen>(true)).FirstOrDefault(found => found != null);
+            _battle = _scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<BattleScreenView>(true)).FirstOrDefault(found => found != null);
             Assert.IsNotNull(_run, "씬에 런 화면이 있다");
             Assert.IsNotNull(_battle, "씬에 전투 화면이 있다");
         }
@@ -55,8 +60,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         public IEnumerator TearDown()
         {
             if (_previousScene.IsValid() && _previousScene.isLoaded) SceneManager.SetActiveScene(_previousScene);
-            var loaded = SceneManager.GetSceneByName(Scene);
-            if (loaded.isLoaded) yield return SceneManager.UnloadSceneAsync(loaded);
+            if (_scene.IsValid() && _scene.isLoaded) yield return SceneManager.UnloadSceneAsync(_scene);
         }
 
         /// <summary>씬의 런이 시작된 뒤 그 시드로 새 런을 연다. 판마다 런을 적는 기록과 판 결과 기록을 건다.</summary>
