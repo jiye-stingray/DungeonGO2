@@ -52,4 +52,4 @@
 | 유니티 PlayMode (커밋 5eb04b6) | 2개 통과 |
 | 바꾸기 전 코드와 판마다 대조 | `immediate`·`save` 가 바꾸기 전 `auto`·`save` 와 35,000판씩 같다. 회복 없는 여섯 판에서 `auto` 와 `save` 가 30,000판 같다 |
 | 기준 로그 일곱 개의 원인 확인 | 위 AC-6 의 세 대조가 일곱 판 모두 같다 |
-| CI | PR 에서 본다 |
+| CI (PR #33, 커밋 8ed9361) | Battle .NET Tests 통과(1분 54초), Unity Tests 통과(8분 26초). [실행 53063449789](https://github.com/jiye-stingray/DungeonGO2/actions/runs/53063449789) |
