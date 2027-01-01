@@ -1,0 +1,20 @@
+{
+    "name": "DungeonGO2.AdventureScreen",
+    "rootNamespace": "DungeonGO2.AdventureScreen",
+    "references": [
+        "DungeonGO2.Battle",
+        "DungeonGO2.Battle.View",
+        "DungeonGO2.CardScreen",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.2D.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
