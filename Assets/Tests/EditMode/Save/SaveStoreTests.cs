@@ -90,7 +90,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var broken = new Regex("\"hp\": [0-9]+,").Replace(json, "\"hp\": -1,", 1);
             Assert.AreNotEqual(json, broken);
-            return broken;
+            return Reseal(broken);
         }
 
         /// <summary>칸 i 에 순번 (i + shift) % 3 + 1 의 저장을 그 상태로 둔다.</summary>
@@ -175,10 +175,20 @@ namespace DungeonGO2.Tests.EditMode.Save
                         Assert.That(reloaded, Is.EqualTo(before).Or.EqualTo(after), where);
                         if (result != null && result.Succeeded) Assert.AreEqual(after, reloaded, where);
 
-                        // 다시 켰거나 실패 뒤 같은 것으로, 저장을 두 번 더 한다.
+                        // 다시 켰거나 실패 뒤 같은 것으로, 저장을 두 번 더 한다. 확인하지 못한 시도가 지키는 칸을 풀지 않아
+                        // 같은 읽기로는 쓸 칸이 없을 수 있다. 그때는 실패를 돌려주고, 다시 읽으면 저장된다.
                         var saver = load ?? LoadTrial(storage);
                         var once = next.WithSettings(new GameSettings(8, false));
-                        Assert.IsTrue(saver.Save(once).Succeeded, where + " then once");
+                        var onceResult = saver.Save(once);
+                        if (!onceResult.Succeeded)
+                        {
+                            Assert.IsNotNull(load, where + " a fresh load must be able to save");
+                            Assert.That(Key(LoadTrial(storage)), Is.EqualTo(before).Or.EqualTo(after), where + " failed retry");
+                            saver = LoadTrial(storage);
+                            onceResult = saver.Save(once);
+                        }
+
+                        Assert.IsTrue(onceResult.Succeeded, where + " then once: " + onceResult.Problem);
                         Assert.AreEqual(Json(once), Json(LoadTrial(storage).Data), where + " then once");
                         var twice = next.WithSettings(new GameSettings(7, true));
                         Assert.IsTrue(saver.Save(twice).Succeeded, where + " then twice");
@@ -549,6 +559,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                 new SaveMigration(0, root =>
                 {
                     root.Add(new System.Xml.Linq.XElement("seq", new System.Xml.Linq.XAttribute("type", "number"), "0"));
+                    root.Add(new System.Xml.Linq.XElement("checksum", new System.Xml.Linq.XAttribute("type", "string"), "migrated"));
                     return root;
                 })
             });

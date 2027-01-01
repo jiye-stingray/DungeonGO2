@@ -2,6 +2,7 @@
   "format": "dungeongo2-save",
   "version": 1,
   "seq": 1,
+  "checksum": "56992f2602169141d50113e9b93156c04cc0f58e5d6b329e16e187bbd734cc38",
   "settings": {
     "speed": 2,
     "autoBattle": false

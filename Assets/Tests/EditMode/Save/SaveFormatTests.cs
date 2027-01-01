@@ -297,7 +297,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(SaveProblem.BadShape, Assert.Throws<SaveFormatException>(() => format.Read(Encoding.UTF8.GetBytes(old))).Problem);
         }
 
-        /// <summary>테스트용 버전 0 → 1: 맨 위의 speed, autoBattle 을 settings 로 묶고, 없던 pets 를 비워 더하고, 없던 순번을 0 으로 더한다.</summary>
+        /// <summary>테스트용 버전 0 → 1: 맨 위의 speed, autoBattle 을 settings 로 묶고, 없던 pets 를 비워 더하고, 없던 순번을 0 으로, 검사합 자리를 더한다.</summary>
         private static XElement VersionZeroToOne(XElement root)
         {
             var speed = root.Element("speed") ?? throw new ArgumentException("speed is missing");
@@ -311,6 +311,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             root.Element("characters").AddAfterSelf(converted.Element("pets"));
             root.Element("characters").AddBeforeSelf(settings);
             root.Element("settings").AddBeforeSelf(new XElement("seq", new XAttribute("type", "number"), "0"));
+            root.Element("settings").AddBeforeSelf(new XElement("checksum", new XAttribute("type", "string"), "migrated"));
             return root;
         }
     }

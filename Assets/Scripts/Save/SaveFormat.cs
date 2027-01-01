@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
 using DungeonGO2.Run;
@@ -26,7 +28,9 @@ namespace DungeonGO2.Save
         /// <summary>읽혔지만 그 런을 지금 데이터로 잇지 못한다. 저장소가 읽을 때만 붙인다. 그 칸은 건드리지 않는다.</summary>
         RunDoesNotFit,
         /// <summary>저장소가 파일을 읽지 못했다(권한, 입출력 오류). 파일의 내용은 모른다.</summary>
-        CannotRead
+        CannotRead,
+        /// <summary>모양은 맞지만 내용 검사합이 맞지 않는다. 값이 깨졌거나 손으로 고친 파일이다.</summary>
+        ChecksumMismatch
     }
 
     /// <summary>저장 칸 하나에 든 것: 순번과 저장 자료.</summary>
@@ -95,15 +99,37 @@ namespace DungeonGO2.Save
         /// <summary>
         /// 저장 파일의 바이트. UTF-8(BOM 없음), 두 칸 들여쓰기의 JSON 이다.
         /// UTF-8 로 옮길 수 없는 글자(짝 없는 서로게이트)가 있으면 바꿔 적지 않고 <see cref="ArgumentException"/> 을 던진다.
+        /// "checksum" 은 <see cref="Checksum"/> 이다.
         /// </summary>
         public byte[] Write(SaveData data, int seq = 0)
         {
             if (data == null) throw new ArgumentException("data is null");
             if (seq < 0) throw new ArgumentException("seq must be 0 or more");
+            return Encode(data, seq, Checksum(data, seq));
+        }
+
+        /// <summary>
+        /// 내용 검사합: 이 파일을 "checksum" 칸만 빈 글("")로 두고 이 형식대로 쓴 바이트(UTF-8)의 SHA-256 을 소문자 16진수 64글자로 적은 것.
+        /// 읽을 때는 읽은 값으로 같은 바이트를 다시 만들어 견준다. 그래서 들여쓰기·줄바꿈만 다른 파일은 맞고, 값이 하나라도 바뀌면 맞지 않는다.
+        /// </summary>
+        public string Checksum(SaveData data, int seq)
+        {
+            using (var sha = SHA256.Create())
+            {
+                var hash = sha.ComputeHash(Encode(data, seq, ""));
+                var text = new StringBuilder(hash.Length * 2);
+                foreach (var b in hash) text.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+                return text.ToString();
+            }
+        }
+
+        private byte[] Encode(SaveData data, int seq, string checksum)
+        {
             var root = new JsonObject()
                 .Add("format", JsonNode.Of(FormatName))
                 .Add("version", JsonNode.Of(Version))
                 .Add("seq", JsonNode.Of(seq))
+                .Add("checksum", JsonNode.Of(checksum))
                 .Add("settings", new JsonObject()
                     .Add("speed", JsonNode.Of(data.Settings.Speed))
                     .Add("autoBattle", JsonNode.Of(data.Settings.AutoBattle)))
@@ -127,6 +153,7 @@ namespace DungeonGO2.Save
             var versionField = root.Elements().FirstOrDefault(child => Name(child) == "version");
             if (versionField == null) throw Bad("version is missing");
             var version = Whole(versionField, "version");
+            var migrated = version < Version;
             if (version > Version) throw new SaveFormatException(SaveProblem.NewerVersion, "the save is version " + version + ", newer than " + Version);
 
             while (version < Version)
@@ -148,20 +175,28 @@ namespace DungeonGO2.Save
                 field.Value = version.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
 
+            SavedFile file;
+            string checksum;
             try
             {
-                return ReadLatest(root);
+                file = ReadLatest(root, out checksum);
             }
             catch (ArgumentException e)
             {
                 // 값의 규칙(레벨 1 이상, 같은 펫 두 칸 등)은 자료의 생성자가 본다. 읽기에서는 모양이 틀린 것과 같다.
                 throw Bad(e.Message);
             }
+
+            // 옛 버전에서 옮긴 파일은 지금 형식으로 다시 쓴 바이트가 원래 파일과 달라 견줄 수 없다. 옛 검사합은 그 버전의 옮기기가 본다.
+            if (!migrated && checksum != Checksum(file.Data, file.Seq))
+                throw new SaveFormatException(SaveProblem.ChecksumMismatch, "the checksum does not match the content");
+            return file;
         }
 
-        private static SavedFile ReadLatest(XElement root)
+        private static SavedFile ReadLatest(XElement root, out string checksum)
         {
-            Object(root, "save", "format", "version", "seq", "settings", "characters", "pets", "run");
+            Object(root, "save", "format", "version", "seq", "checksum", "settings", "characters", "pets", "run");
+            checksum = Text(Field(root, "checksum"), "checksum");
             var settings = Object(Field(root, "settings"), "settings", "speed", "autoBattle");
             var run = Field(root, "run");
             return new SavedFile(Whole(Field(root, "seq"), "seq"), new SaveData(

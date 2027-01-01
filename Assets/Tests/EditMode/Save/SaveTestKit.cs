@@ -133,6 +133,21 @@ namespace DungeonGO2.Tests.EditMode.Save
             return result;
         }
 
+        /// <summary>
+        /// 손으로 고친 저장 글의 검사합을 다시 맞춘다. 고친 뒤에도 이 형식의 글 모양(두 칸 들여쓰기, 칸 순서)이어야 한다.
+        /// 값이 규칙 밖인 런(HP -1 등)을 "런만 깨진 칸"으로 만들 때 쓴다.
+        /// </summary>
+        public static string Reseal(string json)
+        {
+            var field = new System.Text.RegularExpressions.Regex("\"checksum\": \"[0-9a-f]*\"");
+            var blank = field.Replace(json, "\"checksum\": \"\"", 1);
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                var hash = string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(blank)).Select(b => b.ToString("x2")));
+                return field.Replace(json, "\"checksum\": \"" + hash + "\"", 1);
+            }
+        }
+
         /// <summary>그 칸에 순번과 함께 바로 써 둔다. 시험의 처음 상태를 만들 때 쓴다.</summary>
         public static void Put(MemoryStorage storage, string slot, SaveData data, int seq) => storage.Files[slot] = SaveFormat.Current.Write(data, seq);
 
