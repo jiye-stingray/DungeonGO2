@@ -83,12 +83,12 @@
         },
         {
             "id": "aug_venom_hunter",
-            "line": "독 {minstacks}스택 적 스킬 +{bonus}%",
+            "line": "공격에 독, 독 {minstacks} 적 +{bonus}%",
             "change": {
                 "label": "스킬",
                 "value": "+{bonus}%"
             },
-            "evolved": "+ 일반 공격에 독 {stacks.0}스택"
+            "evolved": "+ 스킬 피해 {coef}% 추가타"
         },
         {
             "id": "aug_atk_training",

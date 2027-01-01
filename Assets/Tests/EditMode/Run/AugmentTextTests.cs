@@ -12,39 +12,42 @@ namespace DungeonGO2.Tests.EditMode.Run
     {
         private static AugmentTexts Texts => RunFixture.Texts;
         private static AugmentDef Card(string id) => RunFixture.Trial.Catalog[id];
+        /// <summary>숫자를 # 로 바꾼 문구 모양. 수치는 밸런스로 바뀌므로 숫자가 데이터를 따르는지는 Numbers_FollowTheSkillData 가 본다.</summary>
+        private static string Shape(string text) => System.Text.RegularExpressions.Regex.Replace(text, "\\d+", "#");
 
-        [TestCase("aug_heal", "공격력 100% 만큼 회복", "100%", "120%", "+ 최대 HP 10% 쉴드")]
-        [TestCase("aug_venom", "피해 80%, 독 2스택", "80%", "96%", "+ 독을 1스택 더")]
-        [TestCase("aug_shield_bash", "피해 120%, 기절 50%", "120%", "144%", "+ 최대 HP 10% 쉴드")]
-        [TestCase("aug_war_cry", "공격력 업, 쉴드 60%", "60%", "72%", "+ 에너지 1")]
-        [TestCase("aug_cleave", "적 전체 피해 100%", "100%", "120%", "+ 적 전체 공격력 감소")]
-        [TestCase("aug_counter", "맞으면 30% 반격", "80%", "96%", "+ 반격 때 HP 3% 쉴드")]
-        [TestCase("aug_toxic_touch", "공격 뒤 30% 독", "30%", "40%", "+ 독을 1스택 더")]
-        [TestCase("aug_last_stand", "HP 30% 이하 쉴드 20%", "20%", "24%", "+ 2턴 공격력 업")]
-        [TestCase("aug_kill_energy", "처치하면 에너지 +1", "+1", "+2", "+ 최대 HP 5% 회복")]
-        [TestCase("aug_venom_hunter", "독 5스택 적 스킬 +50%", "+50%", "+60%", "+ 일반 공격에 독 1스택")]
+        [TestCase("aug_heal", "공격력 #% 만큼 회복", "#%", "#%", "+ 최대 HP #% 쉴드")]
+        [TestCase("aug_venom", "피해 #%, 독 #스택", "#%", "#%", "+ 독을 #스택 더")]
+        [TestCase("aug_shield_bash", "피해 #%, 기절 #%", "#%", "#%", "+ 최대 HP #% 쉴드")]
+        [TestCase("aug_war_cry", "공격력 업, 쉴드 #%", "#%", "#%", "+ 에너지 #")]
+        [TestCase("aug_cleave", "적 전체 피해 #%", "#%", "#%", "+ 적 전체 공격력 감소")]
+        [TestCase("aug_counter", "맞으면 #% 반격", "#%", "#%", "+ 반격 때 HP #% 쉴드")]
+        [TestCase("aug_toxic_touch", "공격 뒤 #% 독", "#%", "#%", "+ 독을 #스택 더")]
+        [TestCase("aug_last_stand", "HP #% 이하 쉴드 #%", "#%", "#%", "+ #턴 공격력 업")]
+        [TestCase("aug_kill_energy", "처치하면 에너지 +#", "+#", "+#", "+ 최대 HP #% 회복")]
+        [TestCase("aug_venom_hunter", "공격에 독, 독 # 적 +#%", "+#%", "+#%", "+ 스킬 피해 #% 추가타")]
         public void SkillCard_FillsFromLevelOneTwoAndEvolved(string id, string line, string level1, string level2, string evolved)
         {
             var card = Card(id);
 
-            Assert.That(Texts.Line(card), Is.EqualTo(line));
-            Assert.That(Texts.Change(card, 1), Is.EqualTo(level1));
-            Assert.That(Texts.Change(card, 2), Is.EqualTo(level2));
-            Assert.That(Texts.Evolved(card), Is.EqualTo(evolved));
+            Assert.That(Shape(Texts.Line(card)), Is.EqualTo(line));
+            Assert.That(Shape(Texts.Change(card, 1)), Is.EqualTo(level1));
+            Assert.That(Shape(Texts.Change(card, 2)), Is.EqualTo(level2));
+            Assert.That(Texts.Change(card, 2), Is.Not.EqualTo(Texts.Change(card, 1)), "level 2 shows the next value");
+            Assert.That(Shape(Texts.Evolved(card)), Is.EqualTo(evolved));
             Assert.That(Texts.Name(card, evolved: true), Is.EqualTo(card.EvolvedSkill.Name));
         }
 
-        [TestCase("aug_atk_training", "공격력 +10%", "+10%", "+20%")]
-        [TestCase("aug_hp_training", "최대 HP +10%", "+10%", "+20%")]
-        [TestCase("aug_def_training", "방어력 +15%", "+15%", "+30%")]
-        [TestCase("aug_crit_training", "치명타 확률 +5%p", "+5%p", "+10%p")]
+        [TestCase("aug_atk_training", "공격력 +#%", "+#%", "+#%")]
+        [TestCase("aug_hp_training", "최대 HP +#%", "+#%", "+#%")]
+        [TestCase("aug_def_training", "방어력 +#%", "+#%", "+#%")]
+        [TestCase("aug_crit_training", "치명타 확률 +#%p", "+#%p", "+#%p")]
         public void StatCard_ValueIsTheSumOfStacks(string id, string line, string one, string two)
         {
             var card = Card(id);
 
-            Assert.That(Texts.Line(card), Is.EqualTo(line));
-            Assert.That(Texts.Change(card, 1), Is.EqualTo(one));
-            Assert.That(Texts.Change(card, 2), Is.EqualTo(two));
+            Assert.That(Shape(Texts.Line(card)), Is.EqualTo(line));
+            Assert.That(Shape(Texts.Change(card, 1)), Is.EqualTo(one));
+            Assert.That(Shape(Texts.Change(card, 2)), Is.EqualTo(two));
             Assert.Throws<ArgumentException>(() => Texts.Evolved(card));
         }
 
