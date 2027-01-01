@@ -397,6 +397,11 @@ namespace DungeonGO2.Tests.EditMode.Run
             var wrongMax = new RunState(1, RunPhase.Battle, 1, 900, 1200, 0, none, null, null, Array.Empty<RunPick>());
             Assert.That(() => RunSession.Restore(data, wrongMax), Throws.ArgumentException.With.Message.Contains("maxHp"));
             Assert.That(RunSession.Restore(data, State(RunPhase.Offer, 3, none, fourth)).Phase, Is.EqualTo(RunPhase.Offer));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Won, 0, none, null)), Throws.ArgumentException.With.Message.Contains("won run"));
+            var tooHigh = new[] { new OwnedAugment("aug_atk_training", 1000000, 0, null) };
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Battle, 1, tooHigh, null)), Throws.ArgumentException.With.Message.Contains("more levels"));
+            var unknownPick = new RunState(1, RunPhase.Battle, 1, 1000, 1000, 0, none, null, null, new[] { new RunPick(0, "aug_nope", 1, null) });
+            Assert.That(() => RunSession.Restore(data, unknownPick), Throws.ArgumentException.With.Message.Contains("unknown augment: aug_nope"));
             var noActive = new AugmentOffer(3, new[] { "aug_counter", "aug_atk_training", "aug_hp_training" }, false);
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, none, noActive)), Throws.ArgumentException.With.Message.Contains("needs an active skill"));
         }
@@ -470,6 +475,23 @@ namespace DungeonGO2.Tests.EditMode.Run
 
             Assert.That(levels, Is.EqualTo(new[] { 1, 2, 3 }));
             Assert.That(run.Picks.Select(pick => pick.Level), Is.EqualTo(new[] { 1, 2, 3 }));
+        }
+
+        /// <summary>패시브가 진화해도 발동 순서(얻은 순서)는 그대로다(규칙 5-5).</summary>
+        [Test]
+        public void R5_5_EvolvedPassive_KeepsItsOrder()
+        {
+            var data = RunFixture.Trial;
+            var owned = new[] { new OwnedAugment("aug_counter", 2, 0, null), new OwnedAugment("aug_toxic_touch", 1, 1, null) };
+            var offer = new AugmentOffer(1, new[] { "aug_counter", "aug_heal", "aug_atk_training" }, false);
+            var run = RunSession.Restore(data, new RunState(1, RunPhase.Offer, 1, 1000, 1000, 2, owned, offer, null, Array.Empty<RunPick>()));
+
+            Assert.That(RunSkills(RunSession.Restore(data, new RunState(1, RunPhase.Battle, 1, 1000, 1000, 2, owned, null, null, Array.Empty<RunPick>())).PrepareBattle()),
+                Is.EqualTo(new[] { "passive_counter", "passive_toxic_touch" }));
+            Pick(run, "aug_counter");
+
+            Assert.That(run.Owned.Single(card => card.AugmentId == "aug_counter").Order, Is.EqualTo(0));
+            Assert.That(RunSkills(run.PrepareBattle()), Is.EqualTo(new[] { "passive_counter_evolved", "passive_toxic_touch" }));
         }
 
         // ---------- 6. 능동 스킬 칸 ----------

@@ -286,9 +286,16 @@ namespace DungeonGO2.Run
                 if (state.Owned.Count > 0) throw new ArgumentException("an ended run has no owned augment");
             }
 
+            if (state.Phase == RunPhase.Won && (state.BattleIndex != data.BattleCount - 1 || state.Hp < 1)) throw new ArgumentException("a won run ends alive after the last battle");
+            if (state.Picks.Count > state.BattleIndex + 1) throw new ArgumentException("picks has more offers than the battles won");
+            foreach (var pick in state.Picks)
+            {
+                if (pick.AugmentId != null && !data.Catalog.Contains(pick.AugmentId)) throw new ArgumentException("picks has an unknown augment: " + pick.AugmentId);
+                if (pick.ReplacedAugmentId != null && !data.Catalog.Contains(pick.ReplacedAugmentId)) throw new ArgumentException("picks has an unknown augment: " + pick.ReplacedAugmentId);
+            }
+
             var ended = state.Phase == RunPhase.Won || state.Phase == RunPhase.Lost;
             if (!ended && state.Hp < 1) throw new ArgumentException("a running run has at least 1 hp");
-            if (state.MaxHp != MaxHpOf(data, state.Owned)) throw new ArgumentException("maxHp does not match the owned augments");
 
             if (state.Offer != null)
             {
@@ -321,6 +328,8 @@ namespace DungeonGO2.Run
                 if (!data.Catalog.Contains(owned.AugmentId)) throw new ArgumentException("owned has an unknown augment: " + owned.AugmentId);
                 var card = data.Catalog[owned.AugmentId];
                 if (card.IsSkill && owned.Level > data.Catalog.Config.MaxLevel) throw new ArgumentException("owned " + owned.AugmentId + " is past the evolving level");
+                // 레벨은 3택마다 하나씩 오르므로 판 수를 넘지 못한다.
+                if (owned.Level > data.BattleCount) throw new ArgumentException("owned " + owned.AugmentId + " has more levels than the run has offers");
                 if (owned.SlotIndex.HasValue != (card.Kind == AugmentKind.ActiveSkill)) throw new ArgumentException("owned " + owned.AugmentId + " has a wrong slotIndex");
                 if (owned.SlotIndex < firstRunSlot || owned.SlotIndex >= SkillSlots.Count) throw new ArgumentException("owned " + owned.AugmentId + " is not in a run slot");
                 if (owned.Order >= state.NextOrder) throw new ArgumentException("owned " + owned.AugmentId + " has an order past nextOrder");
@@ -331,6 +340,9 @@ namespace DungeonGO2.Run
             var slots = state.Owned.Where(owned => owned.SlotIndex.HasValue).Select(owned => owned.SlotIndex.Value).OrderBy(slot => slot).ToList();
             // 런 칸은 앞에서부터 빈틈 없이 찬다. 전투가 같은 칸을 주려면 그래야 한다.
             if (!slots.SequenceEqual(Enumerable.Range(firstRunSlot, slots.Count))) throw new ArgumentException("owned active skills must fill the run slots from the front");
+
+            // 보유 카드를 모두 확인한 뒤에 최대 HP 를 다시 구한다.
+            if (state.MaxHp != MaxHpOf(data, state.Owned)) throw new ArgumentException("maxHp does not match the owned augments");
 
             // 교체는 런 칸이 모두 찼을 때 가지지 않은 능동 스킬을 고른 경우에만 뜬다(규칙 6-2).
             if (state.Phase == RunPhase.Replace)

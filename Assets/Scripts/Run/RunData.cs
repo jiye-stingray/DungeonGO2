@@ -207,7 +207,7 @@ namespace DungeonGO2.Run
             var weights = Need(root, "gradeWeights");
             Keys(weights, "gradeWeights", Enum.GetNames(typeof(AugmentGrade)));
             var config = new AugmentConfig(Whole(root, "choices"),
-                weights.Elements().ToDictionary(weight => Named<AugmentGrade>("gradeWeights", Name(weight)), weight => Whole(weight.Value)),
+                weights.Elements().ToDictionary(weight => Named<AugmentGrade>("gradeWeights", Name(weight)), weight => Whole(NumberText(weights, weight.Name.LocalName))),
                 Whole(root, "maxLevel"));
             var augments = Items(root, "augments").Select((augment, i) =>
             {
@@ -252,7 +252,11 @@ namespace DungeonGO2.Run
                     BattleDataReader.Number(NumberText(modifier, "value")));
             });
             return new AugmentDef(Text(augment, "id"), Named<AugmentKind>("kind", Text(augment, "kind")), Named<AugmentGrade>("grade", Text(augment, "grade")),
-                Items(augment, "tags").Select(tag => Named<AugmentTag>("tags", tag.Value)), Skill("skillId"), Skill("evolvedSkillId"), modifiers,
+                Items(augment, "tags").Select(tag =>
+                {
+                    if ((string)tag.Attribute("type") != "string") throw new ArgumentException("tags must hold strings");
+                    return Named<AugmentTag>("tags", tag.Value);
+                }), Skill("skillId"), Skill("evolvedSkillId"), modifiers,
                 augment.Element("name") == null ? null : Text(augment, "name"));
         }
 

@@ -52,8 +52,11 @@ namespace DungeonGO2.Run
 
             if (guaranteeRare && picks.All(card => card.Grade == AugmentGrade.Common))
             {
+                // 마지막 장이 능동 보장으로 뽑은 첫 장이기도 하면(한 장만 보여 줄 때) 능동 보장을 지켜 희귀 이상 능동에서 다시 뽑는다.
                 var last = picks.Count - 1;
-                var rare = candidates.Where(card => card.Grade != AugmentGrade.Common && !picks.Take(last).Contains(card)).ToList();
+                var keepActive = last == 0 && needActive && picks[0].Kind == AugmentKind.ActiveSkill;
+                var rare = candidates.Where(card => card.Grade != AugmentGrade.Common && !picks.Take(last).Contains(card))
+                    .Where(card => !keepActive || card.Kind == AugmentKind.ActiveSkill).ToList();
                 if (rare.Count > 0) picks[last] = One(config, rare, random);
             }
 

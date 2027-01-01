@@ -194,6 +194,8 @@ namespace DungeonGO2.Tests.EditMode.Run
         [TestCase(",\"Legendary\":5", "", "gradeWeights needs")]
         [TestCase("\"id\":\"aug_hp\"", "\"id\":\"aug_atk\"", "aug_atk is defined twice")]
         [TestCase("\"tags\":[]", "\"tags\":\"Heal\"", "tags must be an array")]
+        [TestCase("\"tags\":[]", "\"tags\":[{\"x\":\"Heal\"}]", "tags must hold strings")]
+        [TestCase("\"Legendary\":5", "\"Legendary\":[5]", "Legendary must be a number")]
         [TestCase("\"choices\":3", "\"choices\":1,\"choices\":3", "choices twice")]
         [TestCase("\"gradeWeights\":{", "\"gradeWeights\":{\"x\":{}},\"unused\":{", "unknown key")]
         public void Read_WrongCard_IsRejected(string from, string to, string message)
