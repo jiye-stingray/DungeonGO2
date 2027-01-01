@@ -30,6 +30,10 @@ namespace DungeonGO2.AdventureScreen
         private AdventureTarget? _down;
         private string _warning;
 
+        /// <summary>기기 화면의 크기와 안전 영역. 기본은 지금 기기 화면이고, 시험이 폰을 돌린 것처럼 바꾼다.</summary>
+        public Func<(Vector2Int Size, Rect Safe)> Device { get; set; } =
+            () => (new Vector2Int(UnityEngine.Screen.width, UnityEngine.Screen.height), UnityEngine.Screen.safeArea);
+
         /// <summary>연출 시간(초). 기본은 Time.unscaledTime 이고, 캡처처럼 한 순간을 멈춰 볼 때 바꾼다.</summary>
         public Func<float> Clock { get; set; } = () => Time.unscaledTime;
 
@@ -182,10 +186,14 @@ namespace DungeonGO2.AdventureScreen
             else _painter.DrawWarning(_warning, CurrentFit);
         }
 
+        /// <summary>감춘 동안(카드 화면)에도 기기 화면이 바뀌면(폰을 돌리면) 맞춤과 카메라를 따라 바꾼다. 카드 화면의 터치도 이 맞춤으로 옮긴다.</summary>
+        public void KeepFit() => ApplyFit();
+
         private void ApplyFit()
         {
             if (_fitPinned) return;
-            ApplyFit(new Vector2Int(UnityEngine.Screen.width, UnityEngine.Screen.height), UnityEngine.Screen.safeArea);
+            var device = Device();
+            ApplyFit(device.Size, device.Safe);
         }
 
         private void ApplyFit(Vector2Int size, Rect safe)

@@ -397,6 +397,7 @@ namespace DungeonGO2.AdventureScreen
             if (!_started) return;
             if (Flow != null)
             {
+                screen.KeepFit();
                 Flow.Update(Clock());
                 HandleInput();
                 // 고른 것은 연출을 기다리지 않고 바로 저장한다. 교체 화면은 3택의 한 걸음이라 고르기가 끝날 때 저장한다.
