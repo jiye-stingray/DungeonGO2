@@ -45,9 +45,16 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         }
 
         private static RunData _data;
+        private static RunData _withoutPets;
 
         /// <summary>화면과 같은 파일로 읽은 시험 런.</summary>
-        public static RunData Data => _data ?? (_data = RunData.Read(new RunFiles
+        public static RunData Data => _data ?? (_data = Read(Load<TextAsset>("Assets/Data/Run/trial-run.json").text));
+
+        /// <summary>시험 런에서 펫만 뺀 것. 펫이 있는 시험 런은 늘 이겨서, 지는 런을 보는 시험이 쓴다.</summary>
+        public static RunData WithoutPets => _withoutPets ?? (_withoutPets = Read(System.Text.RegularExpressions.Regex.Replace(
+            Load<TextAsset>("Assets/Data/Run/trial-run.json").text, "\"pets\":\\s*\\[[^\\]]*\\]", "\"pets\": []")));
+
+        private static RunData Read(string plan) => RunData.Read(new RunFiles
         {
             Config = Load<TextAsset>("Assets/Data/Battle/battle-config.json").bytes,
             Statuses = Load<TextAsset>("Assets/Data/Battle/statuses.json").bytes,
@@ -55,9 +62,9 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             Pets = Load<TextAsset>("Assets/Data/Battle/pets.json").bytes,
             Skills = new[] { Load<TextAsset>("Assets/Data/Battle/skills.json").bytes },
             Augments = Load<TextAsset>("Assets/Data/Run/augments.json").bytes,
-            Run = Load<TextAsset>("Assets/Data/Run/trial-run.json").bytes,
+            Run = System.Text.Encoding.UTF8.GetBytes(plan),
             Battle = name => Load<TextAsset>("Assets/Data/Run/" + name).bytes
-        }));
+        });
     }
 
     /// <summary>화면 시험이 런에서 보려는 것.</summary>

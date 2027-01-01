@@ -33,6 +33,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         private readonly List<(Result Result, int Hp)> _reported = new List<(Result, int)>();
         private readonly List<string> _battleLines = new List<string>();
 
+        private RunData _data;
         private Scene _previousScene;
         private Scene _scene;
 
@@ -64,15 +65,16 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         }
 
         /// <summary>씬의 런이 시작된 뒤 그 시드로 새 런을 연다. 판마다 런을 적는 기록과 판 결과 기록을 건다.</summary>
-        private IEnumerator Begin(int seed)
+        private IEnumerator Begin(int seed, RunData data = null)
         {
+            _data = data ?? RunScreenAssets.Data;
             yield return null;
             Assert.IsNotNull(_run.Run, "씬이 런을 시작했다");
             _run.battleHost.Finished += (result, hp) => _reported.Add((result, hp));
             _run.BattleStarted += _ => _battleLines.Add(Describe(_run.Run));
             _reported.Clear();
             _battleLines.Clear();
-            _run.StartRun(seed);
+            _run.StartRun(_data, seed);
             yield return null;
             Assert.AreEqual(seed, _run.Run.State.RunSeed);
         }
@@ -170,7 +172,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         /// </summary>
         private List<string> Bare(int seed, IEnumerable<RunChoice> picked)
         {
-            var run = new RunSession(RunScreenAssets.Data, seed);
+            var run = new RunSession(_data, seed);
             var choices = new Queue<RunChoice>(picked);
             var battles = new Queue<(Result Result, int Hp)>(_reported);
             var lines = new List<string>();
@@ -195,14 +197,17 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         }
 
         /// <summary>자동전투로만 돌린 런이 지거나 이기는 첫 시드. 화면의 자동전투도 같은 규칙이라 같은 결과가 나와야 한다.</summary>
-        private static int SeedThat(bool wins) => SeedWhere(run => (run.Phase == RunPhase.Won) == wins, evolvedBattles => true);
+        /// <summary>펫이 있는 시험 런은 늘 이긴다. 지는 런은 펫을 뺀 시험 런에서 찾는다.</summary>
+        private static RunData DataThat(bool wins) => wins ? RunScreenAssets.Data : RunScreenAssets.WithoutPets;
+
+        private static int SeedThat(bool wins) => SeedWhere(DataThat(wins), run => (run.Phase == RunPhase.Won) == wins, evolvedBattles => true);
 
         /// <summary>자동전투로만 돌린 런이 끝을 만족하고, 진화한 카드로 싸운 판 수가 evolvedBattles 를 만족하는 첫 시드.</summary>
-        private static int SeedWhere(Func<RunSession, bool> end, Func<int, bool> evolvedBattles)
+        private static int SeedWhere(RunData data, Func<RunSession, bool> end, Func<int, bool> evolvedBattles)
         {
             for (var seed = 1; seed <= 500; seed++)
             {
-                var run = new RunSession(RunScreenAssets.Data, seed);
+                var run = new RunSession(data, seed);
                 var withEvolved = 0;
                 while (!run.IsOver)
                 {
@@ -230,7 +235,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         public IEnumerator A_run_played_on_the_battle_screen_matches_the_bare_run([Values(true, false)] bool wins)
         {
             var seed = SeedThat(wins);
-            yield return Begin(seed);
+            yield return Begin(seed, DataThat(wins));
             var choices = new List<RunChoice>();
             var checkedSlots = 0;
             yield return PlayRun(choices, () =>
@@ -267,7 +272,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         {
             var dir = Environment.GetEnvironmentVariable("DUNGEONGO2_CAPTURE_DIR");
             if (string.IsNullOrWhiteSpace(dir)) Assert.Ignore("DUNGEONGO2_CAPTURE_DIR 이 없으면 찍지 않는다");
-            yield return Begin(SeedWhere(run => true, evolvedBattles => evolvedBattles > 0));
+            yield return Begin(SeedWhere(RunScreenAssets.Data, run => true, evolvedBattles => evolvedBattles > 0));
             var choices = new List<RunChoice>();
             var shots = 0;
             yield return PlayRun(choices, () =>
