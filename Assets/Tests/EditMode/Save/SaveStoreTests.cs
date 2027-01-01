@@ -127,6 +127,194 @@ namespace DungeonGO2.Tests.EditMode.Save
                 yield return (new[] { a, b, c }, shift);
         }
 
+        internal enum Cell { None, Whole, Broken, RunMisfit, Changed, OtherRun }
+
+        private static readonly Cell[] Cells = { Cell.None, Cell.Whole, Cell.Broken, Cell.RunMisfit, Cell.Changed, Cell.OtherRun };
+
+        /// <summary>순번 k 의 다른 런(시드 8)을 k-1 차례 나아간 저장. 배속은 20 + k 다.</summary>
+        private static string OtherRunJson(int seq)
+        {
+            var run = new RunSession(RunFixture.Trial, 8);
+            for (var i = 1; i < seq; i++) Step(run);
+            var data = Meta().WithSettings(new GameSettings(20 + seq, false)).WithRun(SavedRun.Of(run));
+            return Encoding.UTF8.GetString(SaveFormat.Current.Write(data, seq));
+        }
+
+        /// <summary>칸 i 에 순번 (i + shift) % 3 + 1 의 저장을 그 상태로 둔다.</summary>
+        private static MemoryStorage Filled(IReadOnlyList<Cell> cells, int shift)
+        {
+            var storage = new MemoryStorage();
+            for (var i = 0; i < Slots.Length; i++)
+            {
+                var seq = (i + shift) % Slots.Length + 1;
+                var json = SaveJson(seq);
+                switch (cells[i])
+                {
+                    case Cell.Whole:
+                        storage.Files[Slots[i]] = Encoding.UTF8.GetBytes(json);
+                        break;
+                    case Cell.Broken:
+                        var bytes = Encoding.UTF8.GetBytes(json);
+                        storage.Files[Slots[i]] = bytes.Take(bytes.Length / 2).ToArray();
+                        break;
+                    case Cell.RunMisfit:
+                        storage.Files[Slots[i]] = Encoding.UTF8.GetBytes(WithHpMinusOne(json));
+                        break;
+                    case Cell.Changed:
+                        storage.Files[Slots[i]] = Encoding.UTF8.GetBytes(MemoryStorage.TripleHp(json));
+                        break;
+                    case Cell.OtherRun:
+                        storage.Files[Slots[i]] = Encoding.UTF8.GetBytes(OtherRunJson(seq));
+                        break;
+                }
+            }
+
+            return storage;
+        }
+
+        private static readonly Dictionary<string, string> Resumed = new Dictionary<string, string>();
+
+        /// <summary>런을 시험 런 데이터로 이어 본 상태의 글. 잇지 못하면 null 이다.</summary>
+        private static string Resumes(SavedRun run)
+        {
+            var text = Json(SaveData.Empty.WithRun(run));
+            if (Resumed.TryGetValue(text, out var snapshot)) return snapshot;
+            var resume = run.Resume(RunFixture.Trial);
+            snapshot = resume.Succeeded ? Snapshot(resume.Session) : null;
+            Resumed[text] = snapshot;
+            return snapshot;
+        }
+
+        /// <summary>
+        /// 지금 파일을 읽으면 나와야 하는 것(<see cref="Key"/> 와 같은 모양). 저장소의 읽기 규칙을 부르지 않고 규칙 문장대로 따로 구한다:
+        /// 온전한 칸 가운데 순번이 가장 큰 것(같으면 이름 순서)의 런 밖 상태, 거기서 순번이 큰 것부터 같은 런(런 순서, 시드)을 찾다 다른 런을 만나면 멈추고, 처음 이어지는 런.
+        /// </summary>
+        private static string Expected(MemoryStorage storage)
+        {
+            var readable = new List<(string Name, SavedFile File)>();
+            foreach (var name in Slots)
+            {
+                if (!storage.Files.TryGetValue(name, out var bytes) || bytes.Length == 0) continue;
+                try
+                {
+                    readable.Add((name, SaveFormat.Current.ReadFile(bytes)));
+                }
+                catch (SaveFormatException)
+                {
+                }
+            }
+
+            if (readable.Count == 0) return "null|none";
+            readable = readable.OrderByDescending(slot => slot.File.Seq).ThenBy(slot => slot.Name, StringComparer.Ordinal).ToList();
+            var newest = readable[0].File.Data;
+            if (newest.Run == null) return Json(newest) + "|none";
+            foreach (var (_, file) in readable)
+            {
+                var run = file.Data.Run;
+                if (run == null || run.RunId != newest.Run.RunId || run.State.RunSeed != newest.Run.State.RunSeed) break;
+                var snapshot = Resumes(run);
+                if (snapshot != null) return Json(newest.WithRun(run)) + "|" + snapshot;
+            }
+
+            return Json(newest.WithRun(null)) + "|none";
+        }
+
+        /// <summary>그 자료를 저장했다면 읽을 때 나와야 하는 것.</summary>
+        private static string ExpectedAfter(SaveData data) => Json(data) + "|" + (data.Run == null ? "none" : Resumes(data.Run));
+
+        /// <summary>
+        /// 완료조건의 중심(전수): 칸 상태 여섯(없음, 온전, 깨짐, 런만 잇지 못함, 값이 바뀜, 다른 런) × 순번 배치 셋 ×
+        /// 읽은 뒤 저장 전에 깨지는 칸(없음, 칸 셋) × 저장의 모든 동작에서 꺼짐·실패·일부만 쓰임·값이 바뀐 채 쓰임 × 그 뒤 한 번 더 저장.
+        /// 매번 다시 읽은 것이 "시도 직전에 읽었다면 나왔을 것" 이거나 새로 저장한 것이다. 기대값은 저장소의 읽기 규칙을 부르지 않고 따로 구한다.
+        /// 새로 읽은 것으로 하는 저장이 쓸 칸을 찾지 못하는 경우도 센다(없어야 한다).
+        /// </summary>
+        [Test]
+        public void SaveAttempt_EveryCellAndBreakAndFault_NeverGoesBehindALoad()
+        {
+            var scenarios = 0;
+            var stuck = new List<string>();
+            foreach (var shift in new[] { 0, 1, 2 })
+            foreach (var a in Cells)
+            foreach (var b in Cells)
+            foreach (var c in Cells)
+            {
+                var cells = new[] { a, b, c };
+                for (var breakAt = -1; breakAt < Slots.Length; breakAt++)
+                {
+                    var name = string.Join(",", cells) + " shift " + shift + " break " + breakAt;
+                    MemoryStorage Start(out SaveLoad load)
+                    {
+                        var storage = Filled(cells, shift);
+                        load = LoadTrial(storage);
+                        if (breakAt >= 0) storage.Files[Slots[breakAt]] = Encoding.UTF8.GetBytes("{broken after the load");
+                        return storage;
+                    }
+
+                    var baseline = Start(out var baselineLoad);
+                    var next = (baselineLoad.Data ?? Meta()).WithSettings(new GameSettings(9, true));
+                    var begin = baseline.Operations;
+                    var baselineResult = baselineLoad.Save(next);
+                    var count = Math.Max(baseline.Operations - begin, 4);
+
+                    foreach (var fault in new[] { Fault.Crash, Fault.Fail, Fault.Torn, Fault.Corrupt })
+                    {
+                        for (var at = 0; at <= count; at++)
+                        {
+                            var where = name + " " + fault + " at " + at;
+                            var storage = Start(out var load);
+                            var before = Expected(storage);
+                            var after = ExpectedAfter(next);
+                            if (at > 0)
+                            {
+                                storage.FaultAt = storage.Operations + at;
+                                storage.FaultKind = fault;
+                            }
+
+                            SaveResult result = null;
+                            try
+                            {
+                                result = load.Save(next);
+                            }
+                            catch (Crash)
+                            {
+                                load = null;
+                            }
+
+                            storage.FaultAt = null;
+                            var reloaded = Key(LoadTrial(storage));
+                            Assert.That(reloaded, Is.EqualTo(before).Or.EqualTo(after), where);
+                            Assert.AreEqual(Expected(storage), reloaded, where + " reads as the rule says");
+                            if (result != null && result.Succeeded) Assert.AreEqual(after, reloaded, where + " saved");
+
+                            // 한 번 더: 꺼졌으면 다시 읽은 것으로, 아니면 같은 읽기 결과로.
+                            var saver = load ?? LoadTrial(storage);
+                            var before2 = Expected(storage);
+                            var once = next.WithSettings(new GameSettings(8, false));
+                            var after2 = ExpectedAfter(once);
+                            var onceResult = saver.Save(once);
+                            var reloaded2 = Key(LoadTrial(storage));
+                            Assert.That(reloaded2, Is.EqualTo(before2).Or.EqualTo(after2), where + " then once");
+                            if (onceResult.Succeeded) Assert.AreEqual(after2, reloaded2, where + " then once saved");
+                            else if (load == null && at == 0) stuck.Add(where + ": " + onceResult.Problem);
+
+                            // 새로 읽은 것으로는 저장할 수 있어야 한다.
+                            var fresh = LoadTrial(storage);
+                            var last = (fresh.Data ?? Meta()).WithSettings(new GameSettings(7, true));
+                            var lastResult = fresh.Save(last);
+                            if (!lastResult.Succeeded) stuck.Add(where + " fresh: " + lastResult.Problem);
+                            else Assert.AreEqual(ExpectedAfter(last), Key(LoadTrial(storage)), where + " fresh saved");
+                            scenarios++;
+                        }
+                    }
+
+                    if (baselineResult.Succeeded) Assert.AreEqual(ExpectedAfter(next), Key(LoadTrial(baseline)), name + " baseline");
+                }
+            }
+
+            TestContext.WriteLine(scenarios + " scenarios, " + stuck.Count + " stuck");
+            Assert.IsEmpty(stuck, string.Join("\n", stuck.Take(20)));
+        }
+
         /// <summary>
         /// 완료조건의 중심: 저장을 시도한 뒤 어떤 일이 있어도 시도하기 전보다 오래된 상태로 돌아가지 않는다.
         /// 세 칸의 상태(없음, 온전, 깨짐, 런만 깨짐)와 순번 배치의 모든 조합에서, 저장의 모든 동작마다 꺼짐·실패·일부만 쓰임을 넣는다.
@@ -632,7 +820,10 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(Json(Second), Json(LoadTrial(storage).Data));
         }
 
-        /// <summary>남긴 파일이 이미 다섯 벌인데 가장 오래된 것을 지우지 못하면, 남기지 못한 것으로 보고 그 칸에 쓰지 않는다. 다섯 벌을 넘지 않는다.</summary>
+        /// <summary>
+        /// 남긴 파일이 이미 다섯 벌인데 새것을 남긴 뒤 가장 오래된 것을 지우지 못하면, 남기지 못한 것으로 보고 그 칸에 쓰지 않는다.
+        /// 옛것은 모두 그대로다. 지우기가 되면 다시 다섯 벌이 된다.
+        /// </summary>
         [Test]
         public void CopiesThatCannotBePruned_StopTheOverwrite()
         {
@@ -642,10 +833,11 @@ namespace DungeonGO2.Tests.EditMode.Save
             storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{two");
             for (var n = 1; n <= SaveStore.KeptCopies; n++) storage.Files[SaveStore.CopyPrefix + n + SaveStore.CopySuffix] = Encoding.UTF8.GetBytes("old " + n);
             var load = LoadTrial(storage);
-            var dump = storage.Dump();
             storage.DeletesFail = true;
             Assert.IsFalse(load.Save(Second).Succeeded);
-            Assert.AreEqual(dump, storage.Dump());
+            Assert.AreEqual("{one", storage.Text(Slots[1]));
+            Assert.AreEqual("{two", storage.Text(Slots[2]));
+            for (var n = 1; n <= SaveStore.KeptCopies; n++) Assert.AreEqual("old " + n, storage.Text(SaveStore.CopyPrefix + n + SaveStore.CopySuffix));
 
             storage.DeletesFail = false;
             var result = load.Save(Second);

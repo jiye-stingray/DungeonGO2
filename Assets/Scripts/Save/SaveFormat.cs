@@ -199,6 +199,11 @@ namespace DungeonGO2.Save
                 // UTF-8 로 적을 수 없는 글자(짝 없는 서로게이트)는 이 형식이 쓴 적이 없는 글이다.
                 throw Bad("the content cannot be written as UTF-8: " + e.Message);
             }
+            catch (CryptographicException e)
+            {
+                // 검사값을 잴 수 없으면 이 칸이 온전한지 모른다. 저장소가 읽지 못한 칸과 같이 다룬다.
+                throw new SaveFormatException(SaveProblem.CannotRead, "the checksum cannot be computed: " + e.Message);
+            }
 
             if (checksum != expected) throw new SaveFormatException(SaveProblem.ChecksumMismatch, "the checksum does not match the content");
             return file;
