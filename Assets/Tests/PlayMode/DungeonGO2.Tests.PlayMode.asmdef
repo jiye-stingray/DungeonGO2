@@ -12,7 +12,9 @@
         "DungeonGO2.CardScreen",
         "DungeonGO2.AdventureScreen",
         "DungeonGO2.Hero",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "DungeonGO2.Adventure",
+        "DungeonGO2.Save"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
