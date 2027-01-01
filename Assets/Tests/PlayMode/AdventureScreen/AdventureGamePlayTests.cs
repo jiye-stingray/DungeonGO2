@@ -551,5 +551,23 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             Assert.IsNotNull(_game.Adventure, "새 모험을 시작한다");
             Assert.IsTrue(_game.InBattle, "첫 방으로 간다");
         }
+
+        [UnityTest]
+        public IEnumerator Turning_the_phone_on_the_card_screen_refits_the_taps()
+        {
+            yield return Launch();
+            var size = new Vector2Int(1080, 1920);
+            var safe = new Rect(0, 0, 1080, 1920);
+            _screen.Device = () => (size, safe);
+            for (var step = 0; step < MaxSteps && _game.Flow == null; step++) yield return Step();
+            Assert.IsNotNull(_game.Flow, "3택에 닿았다");
+            yield return null;
+            size = new Vector2Int(1920, 1080);
+            safe = new Rect(0, 0, 1920, 1080);
+            yield return null;
+            yield return null;
+            var expected = ScreenFit.For(size.x, size.y, safe);
+            Assert.AreEqual(expected.ToString(), _screen.Fit.ToString(), "카드 화면에서 폰을 돌리면 터치를 새 화면에 맞춘다");
+        }
     }
 }
