@@ -51,6 +51,15 @@ for format in table csv json trace; do
   diff "$tmp/one" "$tmp/many"
 done
 
+# 모험 방식: 스레드 수와 부른 폴더가 달라도 표와 JSON 이 글자까지 같고, 막히거나 오류 난 모험이 없다.
+adventure="$PWD/Assets/Data/Adventure/chapter-1.json"
+for format in table json; do
+  "$dotnet" "$lab" --adventure "$adventure" --games 100 --route random,safe,elite --format "$format" --threads 1 >"$tmp/one" 2>/dev/null
+  (cd /tmp && "$dotnet" "$lab" --adventure "$adventure" --games 100 --route random,safe,elite --format "$format" --threads 8 >"$tmp/many" 2>/dev/null)
+  diff "$tmp/one" "$tmp/many"
+done
+"$dotnet" "$lab" --adventure "$adventure" --games 100 --route random,safe,elite 2>/dev/null | awk '$1 ~ /^(random|safe|elite)$/ && NF > 8 { n++; if ($7 != 0 || $8 != 0) { print "FAIL: " $0; exit 1 } } END { if (n != 3) { print "FAIL: adventure routes=" n; exit 1 } }'
+
 # 시험 런의 판 파일은 적만 있다. 예시 판의 플레이어를 붙이면 BattleCli 의 엄격한 읽기로도 읽힌다.
 cli="$PWD/Tools/BattleCli/bin/Debug/net10.0/BattleCli.dll"
 "$dotnet" build Tools/BattleCli -v q >/dev/null
