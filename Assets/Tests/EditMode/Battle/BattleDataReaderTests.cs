@@ -150,6 +150,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void Files_WithAUtf8Bom_AreReadLikeTheCli()
+        {
+            var bom = new byte[] { 0xEF, 0xBB, 0xBF };
+            var reader = new BattleDataReader(new[] { BattleDataFile.Bytes("skills.json"), bom.Concat(Encoding.UTF8.GetBytes(ExtraSkills)).ToArray() },
+                new[] { bom.Concat(BattleDataFile.Bytes("statuses.json")).ToArray() }, BattleDataFile.Bytes("battle-config.json"));
+
+            Assert.AreEqual("extra_poke", reader.Skills.Last().Id);
+        }
+
+        [Test]
         public void Skills_CannotBeChangedFromOutside()
         {
             var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));

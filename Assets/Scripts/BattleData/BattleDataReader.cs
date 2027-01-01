@@ -117,7 +117,7 @@ namespace DungeonGO2.Battle.Data
                 StartHp = OptionalWhole(unit, "startHp"),
                 Skills = List(unit, "skills").Select(skill => OwnedSkill(skill)).Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level")))
                     .ToList(),
-                ImmuneCategories = List(unit, "immuneCategories").Select(name => Parse<StatusCategory>("immuneCategories", name.Value)).ToList()
+                ImmuneCategories = List(unit, "immuneCategories").Select(name => Parse<StatusCategory>("immuneCategories", ItemText(name, "immuneCategories"))).ToList()
             };
         }
 
@@ -294,6 +294,8 @@ namespace DungeonGO2.Battle.Data
 
         private static XElement Parse(byte[] json)
         {
+            // 터미널 도구처럼 UTF-8 BOM 으로 시작하는 파일도 읽는다.
+            if (json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF) json = json.Skip(3).ToArray();
             XElement root;
             using (var reader = JsonReaderWriterFactory.CreateJsonReader(json, XmlDictionaryReaderQuotas.Max)) root = XElement.Load(reader);
             // XML 이름으로 읽지 못한 칸 이름(이스케이프를 쓴 이름 등)은 item 속성에 온다. XML 이름이 될 수 있는 것은 그 이름으로 옮겨 같은 칸으로 찾는다.
@@ -375,6 +377,14 @@ namespace DungeonGO2.Battle.Data
             return parent.Element(name);
         }
 
+        /// <summary>글자 목록의 항목. 목록·객체·숫자·참거짓·null 은 거절한다.</summary>
+        private static string ItemText(XElement item, string name)
+        {
+            var type = (string)item.Attribute("type");
+            if (type != null && type != "string") throw new ArgumentException(name + " must have texts: " + item);
+            return item.Value;
+        }
+
         private static string OptionalText(XElement parent, string name) => Has(parent, name) ? Text(parent, name) : null;
 
         private static IEnumerable<XElement> Items(XElement parent, string name) => parent.Element(name)?.Elements() ?? Enumerable.Empty<XElement>();
@@ -389,6 +399,7 @@ namespace DungeonGO2.Battle.Data
         {
             if (!Has(parent, name)) return Enumerable.Empty<XElement>();
             if ((string)parent.Element(name).Attribute("type") != type) throw new ArgumentException(name + " must be " + what + " in " + parent);
+            if (parent.Element(name).Attribute("__type") != null) throw new ArgumentException(name + " has an unknown field: __type");
             return parent.Element(name).Elements();
         }
 

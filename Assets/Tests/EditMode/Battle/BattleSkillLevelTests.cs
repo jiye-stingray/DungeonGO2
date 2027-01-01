@@ -185,6 +185,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase("\"startHp\": 400, \"startHp\": 500, ", "player has startHp twice")]
         [TestCase("\"startHP\": 400, ", "player has an unknown field: startHP")]
         [TestCase("\"immuneCategories\": \"Dot\", ", "immuneCategories must be a list")]
+        [TestCase("\"immuneCategories\": [ { \"foo\": \"Dot\" } ], ", "immuneCategories must have texts")]
 
         public void Reader_RejectsWhatTheToolRejectsInTheBattleFile(string field, string word)
         {
@@ -302,6 +303,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"levelTable\": { \"2\": { \"__type\": \"bad\", \"coefPercent\": 120 } } }", "levelTable has an unknown field: __type")]
         [TestCase("{ \"__type\": \"bad\", \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ] }",
             "skills has an unknown field: __type")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"levelTable\": { \"__type\": \"bad\", \"2\": { \"coefPercent\": 120 } } }", "levelTable has an unknown field: __type")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"levelTable\": { \"2\": { \"effects\": { \"__type\": \"bad\", \"0\": { \"coefPercent\": 120 } } } } }", "effects has an unknown field: __type")]
         public void Reader_RejectsWhatTheToolRejects(string json, string word)
         {
             StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);
