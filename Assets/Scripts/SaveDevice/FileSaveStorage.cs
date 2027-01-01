@@ -20,10 +20,22 @@ namespace DungeonGO2.Save
 
         public string Folder => _folder;
 
+        /// <summary>파일 내용. 파일이나 폴더가 없을 때만 null 이고, 권한·입출력 오류는 예외 그대로 나간다(없는 것과 가르기 위해).</summary>
         public byte[] Read(string name)
         {
             var path = PathOf(name);
-            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            try
+            {
+                return File.ReadAllBytes(path);
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return null;
+            }
         }
 
         public void WriteDurably(string name, byte[] bytes)

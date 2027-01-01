@@ -194,6 +194,86 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.Greater(scenarios, 1000);
         }
 
+        /// <summary>
+        /// 읽을 때 저장소가 한 칸을 잠깐 읽지 못했다면, 그 읽기로는 어느 칸을 지켜야 하는지 알 수 없다. 그 뒤의 저장은 칸이 읽은 때와 달라졌으므로
+        /// 쓰지 않고 실패를 돌려준다. 모든 조합과 읽기의 모든 동작에서, 다시 읽으면 시도하기 전 상태 그대로다.
+        /// </summary>
+        [Test]
+        public void FaultWhileLoading_ThenSaving_NeverGoesBack()
+        {
+            foreach (var (states, shift) in Combinations())
+            {
+                var before = Key(LoadTrial(Prepared(states, shift)));
+                for (var at = 1; at <= Slots.Length; at++)
+                {
+                    var where = string.Join(",", states) + " shift " + shift + " read " + at;
+                    var storage = Prepared(states, shift);
+                    storage.FaultAt = at;
+                    storage.FaultKind = Fault.Fail;
+                    var load = LoadTrial(storage);
+                    storage.FaultAt = null;
+                    var dump = storage.Dump();
+                    var result = load.Save((load.Data ?? Meta()).WithSettings(new GameSettings(9, true)));
+                    Assert.IsFalse(result.Succeeded, where);
+                    Assert.AreEqual(dump, storage.Dump(), where);
+                    Assert.AreEqual(before, Key(LoadTrial(storage)), where);
+                }
+            }
+        }
+
+        /// <summary>읽은 뒤 다른 읽기가 저장해 칸이 바뀌었으면, 먼저 읽은 것으로는 저장하지 않는다.</summary>
+        [Test]
+        public void SlotChangedSinceTheLoad_StopsSaving()
+        {
+            var storage = new MemoryStorage();
+            SaveOnce(storage, First);
+            var stale = LoadTrial(storage);
+            SaveOnce(storage, Second);
+            var dump = storage.Dump();
+            var result = stale.Save(Third);
+            Assert.IsFalse(result.Succeeded);
+            StringAssert.Contains("load again", result.Problem);
+            Assert.AreEqual(dump, storage.Dump());
+        }
+
+        /// <summary>런 데이터 없이 읽은 것으로는 저장하지 않는다. 어느 칸의 런을 지켜야 하는지 모른다.</summary>
+        [Test]
+        public void LoadWithoutRunData_CannotSave()
+        {
+            var storage = new MemoryStorage();
+            SaveOnce(storage, Third);
+            var dump = storage.Dump();
+            Assert.IsFalse(new SaveStore(storage).Load(null).Save(First).Succeeded);
+            Assert.AreEqual(dump, storage.Dump());
+        }
+
+        /// <summary>순번이 끝에 닿으면 더 작은 순번으로 쓰지 않고 실패를 돌려준다.</summary>
+        [Test]
+        public void SaveNumberAtItsLimit_StopsSaving()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, int.MaxValue);
+            var dump = storage.Dump();
+            var result = LoadTrial(storage).Save(Second);
+            Assert.IsFalse(result.Succeeded);
+            Assert.AreEqual(dump, storage.Dump());
+        }
+
+        /// <summary>
+        /// 순번이 큰 것부터 같은 런을 찾다가 다른 런을 만나면 멈춘다. 그보다 오래된 칸의 같은 이름·시드의 런은 앞서 끝낸 다른 판이라 되살리지 않는다(AI 결정).
+        /// </summary>
+        [Test]
+        public void AnotherRunInBetween_StopsTheSearch()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], Third, 1);
+            Put(storage, Slots[1], Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1))), 2);
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes(WithHpMinusOne(Encoding.UTF8.GetString(SaveFormat.Current.Write(Third, 3))));
+            var load = LoadTrial(storage);
+            Assert.IsNull(load.Run);
+            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
+        }
+
         /// <summary>읽기의 모든 동작에서 저장소가 실패해도 읽기는 예외를 내지 않고, 읽지 못한 칸을 알린다.</summary>
         [Test]
         public void LoadWithAFailingStorage_NeverThrows()
@@ -276,6 +356,27 @@ namespace DungeonGO2.Tests.EditMode.Save
             storage.WritesFail = false;
             Assert.IsTrue(load.Save(Second).Succeeded);
             Assert.AreEqual(Json(Second), Json(LoadTrial(storage).Data));
+        }
+
+        /// <summary>남긴 파일이 이미 다섯 벌인데 가장 오래된 것을 지우지 못하면, 남기지 못한 것으로 보고 그 칸에 쓰지 않는다. 다섯 벌을 넘지 않는다.</summary>
+        [Test]
+        public void CopiesThatCannotBePruned_StopTheOverwrite()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes("{one");
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{two");
+            for (var n = 1; n <= SaveStore.KeptCopies; n++) storage.Files[SaveStore.CopyPrefix + n + SaveStore.CopySuffix] = Encoding.UTF8.GetBytes("old " + n);
+            var load = LoadTrial(storage);
+            var dump = storage.Dump();
+            storage.DeletesFail = true;
+            Assert.IsFalse(load.Save(Second).Succeeded);
+            Assert.AreEqual(dump, storage.Dump());
+
+            storage.DeletesFail = false;
+            var result = load.Save(Second);
+            Assert.IsTrue(result.Succeeded);
+            Assert.AreEqual(SaveStore.KeptCopies, storage.Files.Keys.Count(name => name.StartsWith(SaveStore.CopyPrefix, StringComparison.Ordinal)));
         }
 
         /// <summary>어느 칸을 읽을 수조차 없으면(권한) 그 칸의 순번을 몰라 저장하지 않는다. 읽기는 나머지로 된다.</summary>

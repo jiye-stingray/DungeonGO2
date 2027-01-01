@@ -6,6 +6,7 @@ using System.Text;
 using DungeonGO2.Battle;
 using DungeonGO2.Run;
 using DungeonGO2.Save;
+using DungeonGO2.Tests.EditMode.Run;
 
 namespace DungeonGO2.Tests.EditMode.Save
 {
@@ -33,6 +34,8 @@ namespace DungeonGO2.Tests.EditMode.Save
         public readonly HashSet<string> CannotRead = new HashSet<string>();
         /// <summary>켜면 모든 쓰기가 <see cref="IOException"/> 이다(디스크 가득, 읽기 전용 폴더). 파일은 바뀌지 않는다.</summary>
         public bool WritesFail { get; set; }
+        /// <summary>켜면 모든 지우기가 <see cref="IOException"/> 이다.</summary>
+        public bool DeletesFail { get; set; }
 
         public int Operations => _operations;
 
@@ -70,7 +73,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var fault = Tick();
             if (fault == Fault.Crash) throw new Crash();
-            if (fault == Fault.Fail) throw new IOException("cannot delete " + name);
+            if (fault == Fault.Fail || DeletesFail) throw new IOException("cannot delete " + name);
             Files.Remove(name);
         }
 
@@ -105,10 +108,10 @@ namespace DungeonGO2.Tests.EditMode.Save
 
         public static string Json(SaveData data) => Encoding.UTF8.GetString(SaveFormat.Current.Write(data));
 
-        /// <summary>그 저장소를 읽고 한 번 저장한다. 성공해야 한다.</summary>
+        /// <summary>그 저장소를 시험 런 데이터로 읽고 한 번 저장한다. 성공해야 한다.</summary>
         public static SaveResult SaveOnce(ISaveStorage storage, SaveData data)
         {
-            var result = new SaveStore(storage).Load(null).Save(data);
+            var result = new SaveStore(storage).Load(RunFixture.Trial).Save(data);
             NUnit.Framework.Assert.IsTrue(result.Succeeded, result.Problem);
             return result;
         }
