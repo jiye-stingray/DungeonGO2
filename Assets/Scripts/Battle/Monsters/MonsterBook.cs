@@ -23,7 +23,6 @@ namespace DungeonGO2.Battle.Monsters
             var tableList = Unique(tables, table => table.Id, "encounter table");
             var encounterList = Unique(encounters, encounter => encounter.Id, "encounter");
             if (monsterList.Length == 0 || tableList.Length == 0 || encounterList.Length == 0) throw new ArgumentException("monsters, tables and encounters must not be empty");
-            foreach (var monster in monsterList) CheckStats(monster, traits, limits);
 
             var sprite = monsterList.GroupBy(monster => monster.SpriteKey).FirstOrDefault(group => group.Count() > 1);
             if (sprite != null) throw new ArgumentException("monsters " + string.Join(", ", sprite.Select(monster => monster.Id)) + " share the sprite " + sprite.Key);
@@ -34,27 +33,44 @@ namespace DungeonGO2.Battle.Monsters
             Encounters = Array.AsReadOnly(encounterList);
             foreach (var encounter in encounterList) Check(encounter, maxEnemies);
             foreach (var table in tableList) CheckCovered(table);
+            foreach (var encounter in encounterList)
+            foreach (var monster in encounter.MonsterIds.Distinct().Select(id => _monsters[id]))
+                CheckStats(monster, traits, limits, encounter.Depths.Max);
+            foreach (var monster in monsterList.Where(monster => encounterList.All(encounter => !encounter.MonsterIds.Contains(monster.Id))))
+                CheckStats(monster, traits, limits, 1);
             var heavy = tableList.FirstOrDefault(table => encounterList.Where(encounter => encounter.TableId == table.Id).Sum(encounter => (long)encounter.Weight) > int.MaxValue);
             if (heavy != null) throw new ArgumentException("encounter table " + heavy.Id + ": the weights add up past " + int.MaxValue);
         }
 
         /// <summary>
-        /// 기본 스탯(엘리트는 특성마다 더한 것까지)이 전투의 스탯 한도 안이어야 한다. 배율은 한도가 없는 Hp·Atk 만 키우므로 따로 보지 않는다.
+        /// 그 구성이 나오는 가장 깊은 진행도(챕터 1)에서 배율을 곱한 스탯(엘리트는 특성마다 더한 것까지)이 전투의 스탯 한도 안이어야 한다.
+        /// 배율은 Hp·Atk 만 키우므로 가장 깊은 곳이 가장 크다. 챕터가 더 큰 곳은 조립할 때 거절된다.
         /// </summary>
-        private static void CheckStats(MonsterDef monster, EliteTraits traits, StatLimits limits)
+        private void CheckStats(MonsterDef monster, EliteTraits traits, StatLimits limits, int depth)
         {
+            var place = monster.Id + " at depth " + depth;
+            StatBlock scaled;
+            try
+            {
+                scaled = Scaling.Apply(monster.BaseStats, depth, 1);
+            }
+            catch (ArgumentException e)
+            {
+                throw new ArgumentException("monster " + place + ": " + e.Message);
+            }
+
             var variants = monster.UnitType == UnitType.Elite
-                ? traits.Traits.Select(trait => (Name: " with " + trait.Id, Stats: trait.ApplyTo(monster.BaseStats))).Prepend(("", monster.BaseStats))
-                : new[] { (Name: "", Stats: monster.BaseStats) };
+                ? traits.Traits.Select(trait => (Name: " with " + trait.Id, Stats: trait.ApplyTo(scaled))).Prepend(("", scaled))
+                : new[] { (Name: "", Stats: scaled) };
             foreach (var (name, stats) in variants)
             {
                 try
                 {
                     _ = new StatSheet(stats, new StatModifier[0], limits);
                 }
-                catch (ArgumentException e)
+                catch (Exception e) when (e is ArgumentException || e is OverflowException)
                 {
-                    throw new ArgumentException("monster " + monster.Id + name + ": " + e.Message);
+                    throw new ArgumentException("monster " + place + name + ": " + e.Message);
                 }
             }
         }

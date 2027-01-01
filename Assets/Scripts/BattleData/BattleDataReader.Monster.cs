@@ -31,6 +31,9 @@ namespace DungeonGO2.Battle.Data
         {
             var patterns = Unique(ParseList(patternsJson, "patterns").Select(ToPattern).ToList(), pattern => pattern.Id, "pattern").ToDictionary(pattern => pattern.Id);
             var monsters = ParseList(monstersJson, "monsters").Select(monster => ToMonster(monster, patterns)).ToList();
+            // 패턴의 스킬 참조는 그 패턴을 쓰는 몬스터가 검사한다. 쓰는 몬스터가 없는 패턴은 검사할 수 없어 두지 않는다.
+            var unused = patterns.Keys.FirstOrDefault(id => monsters.All(monster => monster.Pattern?.Id != id));
+            if (unused != null) throw new ArgumentException("pattern " + unused + " is not used by any monster");
 
             var encounters = Parse(encountersJson);
             CheckObject(encounters, "encounters.json", EncounterFileKeys);
