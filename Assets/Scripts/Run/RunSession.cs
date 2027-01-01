@@ -93,7 +93,7 @@ namespace DungeonGO2.Run
             }
 
             if (hpLeft == 0) throw new ArgumentException("a won battle leaves the player alive");
-            var hp = Math.Min(s.MaxHp, Math.Min(hpLeft, s.MaxHp) + (int)((long)s.MaxHp * _data.Plan.WinHealPercent / 100));
+            var hp = (int)Math.Min(s.MaxHp, (long)Math.Min(hpLeft, s.MaxHp) + (long)s.MaxHp * _data.Plan.WinHealPercent / 100);
             if (s.BattleIndex == _data.BattleCount - 1)
             {
                 _state = With(RunPhase.Won, hp: hp);
@@ -282,6 +282,18 @@ namespace DungeonGO2.Run
             var slots = state.Owned.Where(owned => owned.SlotIndex.HasValue).Select(owned => owned.SlotIndex.Value).OrderBy(slot => slot).ToList();
             // 런 칸은 앞에서부터 빈틈 없이 찬다. 전투가 같은 칸을 주려면 그래야 한다.
             if (!slots.SequenceEqual(Enumerable.Range(firstRunSlot, slots.Count))) throw new ArgumentException("owned active skills must fill the run slots from the front");
+
+            // 교체는 런 칸이 모두 찼을 때 가지지 않은 능동 스킬을 고른 경우에만 뜬다(규칙 6-2).
+            if (state.Phase == RunPhase.Replace)
+            {
+                var pending = state.Offer.AugmentIds[state.PendingPick.Value];
+                if (data.Catalog[pending].Kind != AugmentKind.ActiveSkill || state.Owned.Any(owned => owned.AugmentId == pending))
+                {
+                    throw new ArgumentException("pendingPick must be a new active skill");
+                }
+
+                if (slots.Count != data.RunSlotCount) throw new ArgumentException("Replace needs every run slot to be full");
+            }
         }
     }
 }

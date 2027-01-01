@@ -121,6 +121,7 @@ namespace DungeonGO2.Run
     public sealed class AugmentCatalog
     {
         private readonly Dictionary<string, AugmentDef> _byId;
+        private readonly Dictionary<string, AugmentDef> _bySkill;
 
         public AugmentCatalog(AugmentConfig config, IEnumerable<AugmentDef> augments)
         {
@@ -135,9 +136,15 @@ namespace DungeonGO2.Run
                 _byId.Add(augment.Id, augment);
             }
 
-            var skills = Augments.Where(augment => augment.IsSkill).SelectMany(augment => new[] { augment.Skill.Id, augment.EvolvedSkill.Id });
-            var twice = skills.GroupBy(id => id).FirstOrDefault(group => group.Count() > 1);
-            if (twice != null) throw new ArgumentException("skill " + twice.Key + " is given by two augments");
+            _bySkill = new Dictionary<string, AugmentDef>();
+            foreach (var augment in Augments.Where(augment => augment.IsSkill))
+            {
+                foreach (var skill in new[] { augment.Skill.Id, augment.EvolvedSkill.Id })
+                {
+                    if (_bySkill.ContainsKey(skill)) throw new ArgumentException("skill " + skill + " is given by two augments");
+                    _bySkill.Add(skill, augment);
+                }
+            }
 
             // 스탯 카드는 몇 번이든 나오므로, 그 수가 한 번에 보여 주는 수 이상이면 후보가 모자라지 않는다(규칙 4-7).
             var stats = Augments.Count(augment => augment.Kind == AugmentKind.Stat);
@@ -150,5 +157,8 @@ namespace DungeonGO2.Run
         public AugmentDef this[string id] => _byId.TryGetValue(id ?? "", out var augment) ? augment : throw new ArgumentException("unknown augment: " + id);
 
         public bool Contains(string id) => id != null && _byId.ContainsKey(id);
+
+        /// <summary>그 스킬(레벨 1 이든 진화든)을 주는 카드. 어느 카드도 주지 않으면 null 이다.</summary>
+        public AugmentDef OfSkill(string skillId) => skillId != null && _bySkill.TryGetValue(skillId, out var augment) ? augment : null;
     }
 }

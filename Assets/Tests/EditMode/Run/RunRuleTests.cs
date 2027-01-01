@@ -325,6 +325,22 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(Describe(copy), Is.EqualTo(Describe(original)));
         }
 
+        /// <summary>교체는 런 칸이 모두 찼고 새 능동 스킬을 골랐을 때만 뜬다. 그렇지 않은 교체 상태는 잇지 않는다(규칙 6-2).</summary>
+        [Test]
+        public void R6_2_ReplaceStateWithoutFullSlotsOrANewActive_IsRejected()
+        {
+            var data = ThreeActivesData();
+            var offer = new AugmentOffer(0, new[] { "aug_war_cry", "aug_heal", "aug_atk" }, false);
+            RunState Replace(int pendingPick, params OwnedAugment[] owned) =>
+                new RunState(1, RunPhase.Replace, 0, 1000, 1000, 2, owned, offer, pendingPick, Array.Empty<RunPick>());
+            var full = new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_venom", 1, 1, 3) };
+
+            Assert.That(() => RunSession.Restore(data, Replace(0, new OwnedAugment("aug_heal", 1, 0, 2))), Throws.ArgumentException.With.Message.Contains("every run slot"));
+            Assert.That(() => RunSession.Restore(data, Replace(1, full)), Throws.ArgumentException.With.Message.Contains("new active skill"));
+            Assert.That(() => RunSession.Restore(data, Replace(2, full)), Throws.ArgumentException.With.Message.Contains("new active skill"));
+            Assert.That(RunSession.Restore(data, Replace(0, full)).Choices(), Is.EqualTo(new[] { RunChoice.Replace(2), RunChoice.Replace(3), RunChoice.Cancel }));
+        }
+
         [Test]
         public void R4_9_WrongState_IsRejected()
         {

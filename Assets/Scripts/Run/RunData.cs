@@ -58,15 +58,17 @@ namespace DungeonGO2.Run
     public sealed class RunData
     {
         private readonly BattleDataReader _battles;
-        private readonly byte[][] _battleFiles;
+        /// <summary>판 순서대로 판 파일의 이름과, 읽을 때 복사해 둔 내용.</summary>
+        private readonly (string Name, byte[] Bytes)[] _battleFiles;
         private readonly bool[] _rareAfter;
 
-        private RunData(BattleDataReader battles, AugmentCatalog catalog, RunPlan plan, byte[][] battleFiles)
+        private RunData(BattleDataReader battles, AugmentCatalog catalog, RunPlan plan, (string Name, byte[] Bytes)[] battleFiles)
         {
             _battles = battles;
             Catalog = catalog;
             Plan = plan;
             _battleFiles = battleFiles;
+            CheckSamePlayer(battleFiles);
 
             var first = Battle(0, 0);
             StartPlayer = first.Player;
@@ -96,42 +98,72 @@ namespace DungeonGO2.Run
         public BattleSetup Battle(int battleIndex, int seed)
         {
             if (battleIndex < 0 || battleIndex >= BattleCount) throw new ArgumentException("battleIndex is out of range");
-            return _battles.Battle(_battleFiles[battleIndex], seed);
+            return _battles.Battle(_battleFiles[battleIndex].Bytes, seed);
         }
 
         /// <summary>그 판에 엘리트나 보스가 있어, 이기면 희귀 이상을 보장하는가(규칙 1-2).</summary>
         public bool GuaranteesRare(int battleIndex) => _rareAfter[battleIndex];
 
+        /// <summary>
+        /// 파일 내용을 읽어 확인한다. 잘못된 내용은 ArgumentException 이다. 받은 바이트는 복사해 두므로, 부른 쪽이 나중에 배열을 바꿔도 읽은 데이터는 그대로다.
+        /// </summary>
         public static RunData Read(RunFiles files)
         {
             if (files == null) throw new ArgumentException("files is null");
-            // 두 스킬 파일을 한 읽기에 넣는다. 읽기를 둘로 나누면 같은 상태가 정의 둘로 갈려 전투가 판을 거절한다.
-            var battles = new BattleDataReader(Concat(Need(files.Skills, "skills"), Need(files.RunSkills, "runSkills")), Need(files.Statuses, "statuses"),
-                Need(files.Config, "config"));
-            var skills = battles.Skills.ToDictionary(skill => skill.Id);
+            try
+            {
+                // 두 스킬 파일을 한 읽기에 넣는다. 읽기를 둘로 나누면 같은 상태가 정의 둘로 갈려 전투가 판을 거절한다.
+                var battles = new BattleDataReader(RunDataReader.Skills(Need(files.Skills, "skills"), Need(files.RunSkills, "runSkills")),
+                    Need(files.Statuses, "statuses"), Need(files.Config, "config"));
+                var skills = battles.Skills.ToDictionary(skill => skill.Id);
 
-            var catalog = AugmentReader.Catalog(Need(files.Augments, "augments"), skills);
-            var plan = AugmentReader.Plan(Need(files.Run, "run"));
-            if (files.Battle == null) throw new ArgumentException("battle is null");
-            var battleFiles = plan.Battles.Select(name => files.Battle(name) ?? throw new ArgumentException("battle " + name + " is missing")).ToArray();
-            CheckSamePlayer(plan, battleFiles);
-            return new RunData(battles, catalog, plan, battleFiles);
+                var catalog = RunDataReader.Catalog(Need(files.Augments, "augments"), skills);
+                var plan = RunDataReader.Plan(Need(files.Run, "run"));
+                if (files.Battle == null) throw new ArgumentException("battle is null");
+                var battleFiles = plan.Battles
+                    .Select(name => (name, (byte[])(files.Battle(name) ?? throw new ArgumentException("battle " + name + " is missing")).Clone()))
+                    .ToArray();
+                return new RunData(battles, catalog, plan, battleFiles);
+            }
+            catch (KeyNotFoundException e)
+            {
+                // 전투 데이터 읽기는 없는 스킬·상태를 가리키면 이 예외를 던진다.
+                throw new ArgumentException(e.Message);
+            }
         }
 
         private static byte[] Need(byte[] bytes, string name) => bytes ?? throw new ArgumentException(name + " is null");
 
-        /// <summary>JSON 배열 글에서 바깥 대괄호를 뗀 안쪽.</summary>
-        private static string Inner(byte[] array)
+        /// <summary>플레이어 조립(08)이 들어오기 전까지 판 파일의 player 가 시작 플레이어다. 판마다 다르면 런이 어느 것을 쓸지 모른다.</summary>
+        private static void CheckSamePlayer((string Name, byte[] Bytes)[] battleFiles)
         {
-            var text = Encoding.UTF8.GetString(array).Trim().TrimStart('\uFEFF').Trim();
-            return text.Substring(1, text.Length - 2).Trim();
+            var first = RunDataReader.Player(battleFiles[0].Bytes);
+            foreach (var other in battleFiles.Skip(1))
+            {
+                if (!XNode.DeepEquals(first, RunDataReader.Player(other.Bytes))) throw new ArgumentException("battle " + other.Name + " has another player than " + battleFiles[0].Name);
+            }
         }
 
-        /// <summary>스킬 배열 둘을 하나로 잇는다. 같은 id 가 두 파일에 있으면 거절한다.</summary>
-        private static byte[] Concat(byte[] skills, byte[] runSkills)
+        /// <summary>런 카드가 주는 것은 카드에서만 온다.</summary>
+        private static void CheckStartPlayer(UnitSetup player)
         {
-            var all = AugmentReader.Parse(skills);
-            var more = AugmentReader.Parse(runSkills);
+            var run = player.Skills.FirstOrDefault(skill => skill.Source == SkillSource.Run);
+            if (run != null) throw new ArgumentException("the start player cannot have the Run skill " + run.Def.Id);
+            if (player.Modifiers.Any(modifier => modifier.Source.Kind == StatSourceKind.Run)) throw new ArgumentException("the start player cannot have a Run modifier");
+        }
+    }
+
+    /// <summary>
+    /// 런 데이터의 JSON 형식을 읽는다. 카드 파일과 런 순서 파일은 모르는 키와 빠진 키를 거절한다.
+    /// 스킬 파일 둘을 한 배열로 잇고, 판 파일에서 플레이어 부분을 꺼낸다. 런 규칙은 모른다.
+    /// </summary>
+    internal static class RunDataReader
+    {
+        /// <summary>스킬 배열 둘을 하나로 잇는다. 같은 id 가 두 파일에 있으면 거절한다.</summary>
+        public static byte[] Skills(byte[] skills, byte[] runSkills)
+        {
+            var all = Parse(skills);
+            var more = Parse(runSkills);
             if ((string)all.Attribute("type") != "array" || (string)more.Attribute("type") != "array") throw new ArgumentException("a skills file must be an array");
 
             var ids = new HashSet<string>(all.Elements().Select(skill => (string)skill.Element("id")));
@@ -145,28 +177,16 @@ namespace DungeonGO2.Run
             return Encoding.UTF8.GetBytes("[" + joined + "]");
         }
 
-        /// <summary>플레이어 조립(08)이 들어오기 전까지 판 파일의 player 가 시작 플레이어다. 판마다 다르면 런이 어느 것을 쓸지 모른다.</summary>
-        private static void CheckSamePlayer(RunPlan plan, byte[][] battleFiles)
+        /// <summary>판 파일의 player. 없으면 null 이다.</summary>
+        public static XElement Player(byte[] battle) => Parse(battle).Element("player");
+
+        /// <summary>JSON 배열 글에서 바깥 대괄호를 뗀 안쪽.</summary>
+        private static string Inner(byte[] array)
         {
-            var players = battleFiles.Select(bytes => AugmentReader.Parse(bytes).Element("player")).ToArray();
-            for (var i = 1; i < players.Length; i++)
-            {
-                if (!XNode.DeepEquals(players[0], players[i])) throw new ArgumentException("battle " + plan.Battles[i] + " has another player than " + plan.Battles[0]);
-            }
+            var text = Encoding.UTF8.GetString(array).Trim().TrimStart('\uFEFF').Trim();
+            return text.Substring(1, text.Length - 2).Trim();
         }
 
-        /// <summary>런 카드가 주는 것은 카드에서만 온다.</summary>
-        private static void CheckStartPlayer(UnitSetup player)
-        {
-            var run = player.Skills.FirstOrDefault(skill => skill.Source == SkillSource.Run);
-            if (run != null) throw new ArgumentException("the start player cannot have the Run skill " + run.Def.Id);
-            if (player.Modifiers.Any(modifier => modifier.Source.Kind == StatSourceKind.Run)) throw new ArgumentException("the start player cannot have a Run modifier");
-        }
-    }
-
-    /// <summary>카드 파일과 런 순서 파일을 읽는다. 모르는 키와 빠진 키는 거절한다.</summary>
-    internal static class AugmentReader
-    {
         public static AugmentCatalog Catalog(byte[] json, IReadOnlyDictionary<string, SkillDef> skills)
         {
             var root = Parse(json);

@@ -27,9 +27,12 @@ namespace DungeonGO2.Tests.EditMode.Run
             return this;
         }
 
-        public RunData Read()
+        public RunData Read() => RunData.Read(Files());
+
+        /// <summary>읽기에 넘기는 파일 내용. 판 파일은 Battle 로 바꾼 것이 먼저다.</summary>
+        public RunFiles Files()
         {
-            return RunData.Read(new RunFiles
+            return new RunFiles
             {
                 Config = Bytes("Battle", "battle-config.json"),
                 Statuses = Bytes("Battle", "statuses.json"),
@@ -38,7 +41,7 @@ namespace DungeonGO2.Tests.EditMode.Run
                 Augments = Encoding.UTF8.GetBytes(Augments),
                 Run = Encoding.UTF8.GetBytes(Run),
                 Battle = name => _battles.TryGetValue(name, out var bytes) ? bytes : File.Exists(RunPath(name)) ? File.ReadAllBytes(RunPath(name)) : null
-            });
+            };
         }
 
         private static RunData _trial;

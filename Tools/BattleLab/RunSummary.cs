@@ -81,7 +81,7 @@ namespace DungeonGO2.BattleLab
             var picked = finished.Where(run => run.Offers.Any(offer => offer.PickedId == card.Id)).ToList();
             RunsPicked = picked.Count;
             if (RunsPicked > 0) WinIfPicked = (double)picked.Count(run => run.Outcome == Outcome.Win) / RunsPicked;
-            if (RunsPicked > 0) UsesPerRun = picked.Average(run => run.Uses.TryGetValue(card.Id, out var uses) ? uses : 0);
+            if (RunsPicked > 0 && card.IsSkill) UsesPerRun = picked.Average(run => run.Uses.TryGetValue(card.Id, out var uses) ? uses : 0);
 
             var firsts = finished
                 .Select(run => (Run: run, First: run.Offers.FirstOrDefault(offer => offer.Ids.Contains(card.Id))))
@@ -117,7 +117,7 @@ namespace DungeonGO2.BattleLab
         public int RunsPicked { get; }
         /// <summary>이 카드를 한 번이라도 고른 런의 승률. 오래 산 런 쪽으로 쏠린 날것이다.</summary>
         public double? WinIfPicked { get; }
-        /// <summary>고른 런에서 이 카드의 스킬이 전투에서 쓰이거나 발동한 평균 횟수.</summary>
+        /// <summary>고른 런에서 이 카드의 스킬이 전투에서 쓰이거나 발동한 평균 횟수. 스킬이 없는 스탯 카드와 고른 런이 없는 카드는 null 이다.</summary>
         public double? UsesPerRun { get; }
         /// <summary>처음 나온 3택에서 고른 런 수. 견줄 상대가 있는 3택 번호의 것만 센다.</summary>
         public int FirstTook { get; }

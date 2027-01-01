@@ -39,16 +39,17 @@ namespace DungeonGO2.BattleLab
         public int MaxHp { get; set; }
     }
 
-    /// <summary>런 안의 3택 하나와 그때 한 일.</summary>
+    /// <summary>런 안의 3택 하나와 그때 한 일. 고른 결과(레벨, 버린 카드)는 런이 확정한 <see cref="RunPick"/> 이다.</summary>
     internal sealed class OfferRecord
     {
-        public int OfferIndex { get; set; }
         public IReadOnlyList<string> Ids { get; set; }
         /// <summary>고른 자리.</summary>
         public int Picked { get; set; }
-        public int LevelAfter { get; set; }
+        public RunPick Result { get; set; }
+        public int OfferIndex => Result.OfferIndex;
+        public int LevelAfter => Result.Level;
         /// <summary>칸을 비우려고 버린 카드. 없으면 null 이다.</summary>
-        public string Replaced { get; set; }
+        public string Replaced => Result.ReplacedAugmentId;
         public string PickedId => Ids[Picked];
     }
 
@@ -86,8 +87,6 @@ namespace DungeonGO2.BattleLab
         /// <summary>AI 가 쓰는 난수 줄기의 번호. 방법이 달라도 같은 줄기에서 시작한다.</summary>
         private const int PickerSalt = 1;
 
-        public static RunResult Play(RunData data, CardPicker picker, int seed, int stepLimit) => Play(data, picker, (_, __) => new AutoStyle(), seed, stepLimit);
-
         public static RunResult Play(RunData data, CardPicker picker, Func<AutoBattlePolicy, BattleState, PlayStyle> play, int seed, int stepLimit)
         {
             var result = new RunResult { Seed = seed };
@@ -106,16 +105,12 @@ namespace DungeonGO2.BattleLab
                     var offer = run.Offer;
                     var at = picker.Pick(run, random);
                     if (!run.Submit(RunChoice.Pick(at))) throw new InvalidOperationException("the run did not accept the pick of the picker");
-                    var record = new OfferRecord { OfferIndex = offer.OfferIndex, Ids = offer.AugmentIds, Picked = at };
-                    if (run.Phase == RunPhase.Replace)
+                    if (run.Phase == RunPhase.Replace && !run.Submit(RunChoice.Replace(CardPicker.Replace(run))))
                     {
-                        var slot = CardPicker.Replace(run);
-                        record.Replaced = run.Owned.Single(card => card.SlotIndex == slot).AugmentId;
-                        if (!run.Submit(RunChoice.Replace(slot))) throw new InvalidOperationException("the run did not accept the replace of the picker");
+                        throw new InvalidOperationException("the run did not accept the replace of the picker");
                     }
 
-                    record.LevelAfter = run.Owned.Single(card => card.AugmentId == record.PickedId).Level;
-                    result.Offers.Add(record);
+                    result.Offers.Add(new OfferRecord { Ids = offer.AugmentIds, Picked = at, Result = run.Picks[run.Picks.Count - 1] });
                 }
 
                 result.Outcome = run.Phase == RunPhase.Won ? Outcome.Win : Outcome.Lose;
@@ -134,8 +129,8 @@ namespace DungeonGO2.BattleLab
         private static bool Fight(RunSession run, RunResult result, Func<AutoBattlePolicy, BattleState, PlayStyle> play, int stepLimit)
         {
             var setup = run.PrepareBattle();
-            var startHp = run.State.Hp;
             var battle = BattleFiles.Start(setup);
+            var startHp = battle.State.Units[0].CurrentHp;
             var game = GameRunner.Play(_ => battle, play(setup.AutoBattlePolicy, battle.State), setup.Seed, stepLimit);
             result.Battles.Add(new BattleRecord
             {
@@ -159,12 +154,8 @@ namespace DungeonGO2.BattleLab
         private static void CountUses(RunSession run, BattleSimulation battle, Dictionary<string, int> uses)
         {
             var player = battle.State.Units[0];
-            var cards = new Dictionary<int, string>();
-            foreach (var skill in player.Skills.Where(skill => skill.Source == SkillSource.Run))
-            {
-                var card = run.Data.Catalog.Augments.First(def => def.IsSkill && (def.Skill == skill.Def || def.EvolvedSkill == skill.Def));
-                cards[skill.InstanceId] = card.Id;
-            }
+            var cards = player.Skills.Where(skill => skill.Source == SkillSource.Run)
+                .ToDictionary(skill => skill.InstanceId, skill => run.Data.Catalog.OfSkill(skill.Def.Id).Id);
 
             foreach (var e in battle.State.Events)
             {

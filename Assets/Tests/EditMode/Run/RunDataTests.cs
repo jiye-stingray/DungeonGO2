@@ -63,6 +63,47 @@ namespace DungeonGO2.Tests.EditMode.Run
             }
         }
 
+        /// <summary>
+        /// 진화는 기본 효과를 그대로 두고 하나를 더한다(규칙 5-3). 기본 스킬의 효과와 발동 조건이 속성 하나까지 같은지 본다. 독 중첩만 하나 늘 수 있다.
+        /// 진화 스킬은 기본 스킬의 수치를 run-skills.json 에 다시 적으므로, 기본 수치가 바뀌면 이 시험이 알린다.
+        /// </summary>
+        [Test]
+        public void TrialData_EvolvedSkills_KeepEveryBaseValue()
+        {
+            foreach (var card in RunFixture.Trial.Catalog.Augments.Where(card => card.IsSkill))
+            {
+                var before = card.Skill;
+                var after = card.EvolvedSkill;
+                Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
+                Assert.That(after.TriggerParam, Is.EqualTo(before.TriggerParam), card.Id);
+                Assert.That(after.MaxTriggersPerTurn, Is.EqualTo(before.MaxTriggersPerTurn), card.Id);
+                Assert.That(after.VfxKey, Is.EqualTo(before.VfxKey), card.Id);
+                for (var i = 0; i < before.Effects.Count; i++) Same(before.Effects[i], after.Effects[i], card.Id + ".effects[" + i + "]");
+            }
+        }
+
+        private static void Same(object before, object after, string where)
+        {
+            Assert.That(after.GetType(), Is.EqualTo(before.GetType()), where);
+            foreach (var property in before.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                var a = property.GetValue(before);
+                var b = property.GetValue(after);
+                var at = where + "." + property.Name;
+                if (a is StatusDef status) Assert.That(((StatusDef)b).Id, Is.EqualTo(status.Id), at);
+                else if (a is StatusGrant grant) SameGrant(grant, (StatusGrant)b, at);
+                else Assert.That(b, Is.EqualTo(a), at);
+            }
+        }
+
+        private static void SameGrant(StatusGrant before, StatusGrant after, string where)
+        {
+            Assert.That(after.Status.Id, Is.EqualTo(before.Status.Id), where);
+            Assert.That(after.DurationTurns, Is.EqualTo(before.DurationTurns), where);
+            var poisonUp = before.Status.Id == "status_poison" ? 1 : 0;
+            Assert.That(after.Stacks, Is.InRange(before.Stacks, before.Stacks + poisonUp), where);
+        }
+
         private static int PoisonStacks(SkillDef skill) =>
             skill.Effects.OfType<ApplyStatusEffect>().Where(effect => effect.Grant.Status.Id == "status_poison").Sum(effect => effect.Grant.Stacks);
 
@@ -74,6 +115,36 @@ namespace DungeonGO2.Tests.EditMode.Run
             var fixture = new RunFixture().Battle("trial-2-battle.json", other);
 
             Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("has another player"));
+        }
+
+        /// <summary>판 파일이 없는 스킬을 가리키면 ArgumentException 이다. 부르는 쪽은 ArgumentException 하나만 받으면 된다.</summary>
+        [Test]
+        public void Read_BattleWithUnknownSkill_IsRejected()
+        {
+            var fixture = new RunFixture();
+            foreach (var i in Enumerable.Range(1, 5))
+            {
+                fixture.Battle("trial-" + i + "-battle.json", RunFixture.TrialBattle(i).Replace("\"skill_fireball\"", "\"skill_missing\""));
+            }
+
+            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("skill_missing"));
+        }
+
+        /// <summary>읽은 뒤 부른 쪽이 바이트 배열을 바꿔도 읽은 데이터의 판은 그대로다.</summary>
+        [Test]
+        public void Read_KeepsItsOwnCopyOfTheBattleFiles()
+        {
+            var fixture = new RunFixture();
+            var given = new System.Collections.Generic.Dictionary<string, byte[]>();
+            var files = fixture.Files();
+            var read = files.Battle;
+            files.Battle = name => given.TryGetValue(name, out var bytes) ? bytes : given[name] = read(name);
+            var data = RunData.Read(files);
+            var before = data.Battle(0, 1).Enemies.Count;
+
+            foreach (var bytes in given.Values) Array.Clear(bytes, 0, bytes.Length);
+
+            Assert.That(data.Battle(0, 1).Enemies.Count, Is.EqualTo(before));
         }
 
         [Test]

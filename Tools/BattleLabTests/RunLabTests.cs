@@ -37,6 +37,9 @@ namespace DungeonGO2.BattleLabTests
 
         private static RunData Data() => RunData.Read(RunExperiment.ReadFiles(new RunOptions { Run = RunFile }));
 
+        /// <summary>지금 자동전투(auto)로 런 하나를 돌린다.</summary>
+        private static RunResult Auto(CardPicker picker, int seed, int stepLimit) => RunRunner.Play(Data(), picker, (_, __) => new AutoStyle(), seed, stepLimit);
+
         [Test]
         public void Output_IsTheSameForAnyThreadCount()
         {
@@ -93,9 +96,8 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void SameSeed_SameRun_AndTheBattleSeedsComeFromTheRunSeed()
         {
-            var data = Data();
-            var a = RunRunner.Play(data, new TagPicker(), 31, 100000);
-            var b = RunRunner.Play(Data(), new TagPicker(), 31, 100000);
+            var a = Auto(new TagPicker(), 31, 100000);
+            var b = Auto(new TagPicker(), 31, 100000);
 
             Assert.That(Describe(a), Is.EqualTo(Describe(b)));
             Assert.That(a.Battles.Select(battle => battle.Seed), Is.EqualTo(a.Battles.Select(battle => RunSeeds.Battle(31, battle.BattleIndex))));
@@ -109,9 +111,68 @@ namespace DungeonGO2.BattleLabTests
             RunPlays.TryGet("runfirst", out var runFirst);
             for (var seed = 1; seed <= 40; seed++)
             {
-                var auto = RunRunner.Play(Data(), new RandomPicker(), seed, 100000).Battles[0];
+                var auto = Auto(new RandomPicker(), seed, 100000).Battles[0];
                 var other = RunRunner.Play(Data(), new RandomPicker(), runFirst, seed, 100000).Battles[0];
                 Assert.That((other.Outcome, other.Rounds, other.HpLeft), Is.EqualTo((auto.Outcome, auto.Rounds, auto.HpLeft)), "seed " + seed);
+            }
+        }
+
+        /// <summary>
+        /// 나(runfirst)는 자동전투를 다시 구현한 것이라, 같은 코스트의 런 스킬과 겨루지 않는 턴은 자동전투(AutoBattlePolicy.Choose)와 같은 것을 골라야 한다.
+        /// 회복(코스트 1, HP 가 낮을 때만 후보)과 전체 베기(코스트 3)를 가진 런으로 시험 런 다섯 판을 플레이어 턴마다 맞대어 본다.
+        /// 회복 먼저, 모으기, 전체 공격이 모두 나온다.
+        /// </summary>
+        [Test]
+        public void RunFirst_ChoosesLikeTheAutoBattlePolicy_WithoutACostTie()
+        {
+            var data = Data();
+            var owned = new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) };
+            var turns = 0;
+            var kinds = new HashSet<string>();
+            for (var battleIndex = 0; battleIndex < data.BattleCount; battleIndex++)
+            {
+                for (var seed = 1; seed <= 20; seed++)
+                {
+                    var state = new RunState(seed, RunPhase.Battle, battleIndex, 1000, 1000, 2, owned, null, null, Array.Empty<RunPick>());
+                    var setup = RunSession.Restore(data, state).PrepareBattle();
+                    var battle = BattleFiles.Start(setup);
+                    var style = new Compare(setup.AutoBattlePolicy, battle.State);
+                    var game = GameRunner.Play(_ => battle, style, seed, 100000);
+                    Assert.That(game.Error, Is.Null);
+                    turns += style.Turns;
+                    kinds.UnionWith(style.Kinds);
+                }
+            }
+
+            Assert.That(turns, Is.GreaterThan(1000));
+            Assert.That(kinds, Is.SupersetOf(new[] { "basic", "heal", "aoe" }));
+        }
+
+        /// <summary>턴마다 나와 자동전투의 고름을 맞대고, 같으면 그것을 낸다.</summary>
+        private sealed class Compare : PlayStyle
+        {
+            private readonly AutoBattlePolicy _policy;
+            private readonly BattleState _state;
+            private readonly RunFirstStyle _runFirst;
+
+            public Compare(AutoBattlePolicy policy, BattleState state)
+            {
+                _policy = policy;
+                _state = state;
+                _runFirst = new RunFirstStyle(policy, state);
+            }
+
+            public int Turns { get; private set; }
+            public HashSet<string> Kinds { get; } = new HashSet<string>();
+
+            public override Decision Decide(BattleUnit player)
+            {
+                var auto = _policy.Choose(player, RunPlays.LivingEnemies(_state, player));
+                var mine = _runFirst.Decide(player);
+                Assert.That(mine.Skill, Is.SameAs(auto), "turn " + Turns);
+                Turns++;
+                Kinds.Add(auto == null ? "basic" : auto.Def.Heals ? "heal" : auto.Def.TargetType == TargetType.AllEnemies ? "aoe" : "single");
+                return mine;
             }
         }
 
@@ -120,7 +181,7 @@ namespace DungeonGO2.BattleLabTests
         public void Rotate_UsesTheCheapRunSkill()
         {
             RunPlays.TryGet("rotate", out var rotate);
-            var auto = Enumerable.Range(1, 80).Select(seed => RunRunner.Play(Data(), new TagPicker(), seed, 100000)).ToList();
+            var auto = Enumerable.Range(1, 80).Select(seed => Auto(new TagPicker(), seed, 100000)).ToList();
             var rotated = Enumerable.Range(1, 80).Select(seed => RunRunner.Play(Data(), new TagPicker(), rotate, seed, 100000)).ToList();
             int Venom(IEnumerable<RunResult> runs) => runs.Sum(run => run.Uses.TryGetValue("aug_venom", out var uses) ? uses : 0);
 
@@ -217,7 +278,7 @@ namespace DungeonGO2.BattleLabTests
             RunResult Run(int seed, bool won, params (int Index, string[] Ids, int Picked)[] offers)
             {
                 var run = new RunResult { Seed = seed, Outcome = won ? Outcome.Win : Outcome.Lose, LostAt = won ? (int?)null : 5 };
-                foreach (var offer in offers) run.Offers.Add(new OfferRecord { OfferIndex = offer.Index, Ids = offer.Ids, Picked = offer.Picked, LevelAfter = 1 });
+                foreach (var offer in offers) run.Offers.Add(new OfferRecord { Ids = offer.Ids, Picked = offer.Picked, Result = new RunPick(offer.Index, offer.Ids[offer.Picked], 1, null) });
                 if (offer(run, "aug_heal")) run.Uses["aug_heal"] = 3;
                 return run;
             }
@@ -262,7 +323,7 @@ namespace DungeonGO2.BattleLabTests
             var runs = Enumerable.Range(1, 5).Select(seed =>
             {
                 var run = new RunResult { Seed = seed, Outcome = Outcome.Win };
-                run.Offers.Add(new OfferRecord { OfferIndex = 0, Ids = new[] { "aug_cleave", "aug_heal", "aug_venom" }, Picked = 0, LevelAfter = 1 });
+                run.Offers.Add(new OfferRecord { Ids = new[] { "aug_cleave", "aug_heal", "aug_venom" }, Picked = 0, Result = new RunPick(0, "aug_cleave", 1, null) });
                 return run;
             }).ToList();
             var card = new CardSummary(Data().Catalog["aug_cleave"], runs);
@@ -275,7 +336,7 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void StepLimit_StopsTheRunAsUnfinished()
         {
-            var result = RunRunner.Play(Data(), new RandomPicker(), 3, 1);
+            var result = Auto(new RandomPicker(), 3, 1);
 
             Assert.That(result.Outcome, Is.EqualTo(Outcome.Unfinished));
             Assert.That(result.Battles.Count, Is.EqualTo(1));
