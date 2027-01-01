@@ -25,7 +25,22 @@ namespace DungeonGO2.Battle.View.Screen
         public int InstanceId;
         public string SkillId;
         public bool FromPet;
+        /// <summary>펫의 배틀 스킬이면 그 펫의 그림. 칸에 스킬 아이콘 대신 그린다.</summary>
+        public Sprite PetSprite;
+        /// <summary>펫의 배틀 스킬이 다음에 발동할 때까지 남은 라운드. 이번 라운드 끝에 발동하면 1 이다. 펫이 아니면 null.</summary>
+        public int? RoundsLeft;
         public bool Lit;
+    }
+
+    /// <summary>전장에 선 펫 하나. 그림은 재생이 그리고, HUD 는 발밑 표시만 그린다.</summary>
+    public sealed class CompanionView
+    {
+        public int CompanionId;
+        public int Slot;
+        /// <summary>발 가운데(캔버스).</summary>
+        public Vector2Int Feet;
+        /// <summary>누를 자리. 돌진해 나간 자리까지 든다.</summary>
+        public RectInt Tap;
     }
 
     /// <summary>결과 창에 보일 값.</summary>
@@ -60,7 +75,8 @@ namespace DungeonGO2.Battle.View.Screen
         public IReadOnlyDictionary<int, Vector2Int> Feet;
         /// <summary>unitId → 그 유닛의 모든 프레임을 합친 불투명 상자(뒤집기 전). HUD 자리를 이것으로 잰다.</summary>
         public IReadOnlyDictionary<int, SpriteBox> UnitBoxes;
-        public bool HasPet;
+        /// <summary>장착 칸 순서의 펫. 없으면 비어 있다.</summary>
+        public IReadOnlyList<CompanionView> Companions = new CompanionView[0];
         public List<PassiveView> Passives = new List<PassiveView>();
         public SkillSlotView[] Slots = new SkillSlotView[0];
         public int Speed = 1;

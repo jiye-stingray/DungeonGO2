@@ -56,7 +56,9 @@ namespace DungeonGO2.Battle
                 AutoBattle = setup.AutoBattle
             };
 
-            var petSkills = setup.Companions.SelectMany((companion, id) => companion.Skills.Select(def => new SkillSetup(def, id)));
+            // 펫 번호와 패시브 순서는 장착 칸 순서다. 같은 라운드의 펫 발동이 칸 번호가 작은 것부터 나간다(09 규칙 3-4).
+            var companions = setup.Companions.OrderBy(companion => companion.Slot).ToArray();
+            var petSkills = companions.SelectMany((companion, id) => companion.Skills.Select(def => new SkillSetup(def, id)));
             State.UnitList.Add(new BattleUnit(0, Side.Ally, UnitType.Player, setup.Player, setup.Config.StatLimits, setup.Player.Skills.Concat(petSkills), 0));
             State.Slots = new SkillSlots(Player.Skills);
             var skillCount = State.UnitList[0].Skills.Count;
@@ -67,7 +69,7 @@ namespace DungeonGO2.Battle
                 State.UnitList.Add(unit);
             }
 
-            foreach (var companion in setup.Companions)
+            foreach (var companion in companions)
             {
                 var id = State.CompanionList.Count;
                 var skillIds = Player.Skills

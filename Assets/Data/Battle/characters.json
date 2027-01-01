@@ -1,0 +1,12 @@
+[
+    {
+        "id": "char_knight", "name": "기사", "grade": "Rare", "skillIds": ["skill_smash"],
+        "baseStats": {
+            "hp": 1000, "atk": 100, "def": 50, "spd": 10, "critRate": 5, "critDmg": 150, "dodge": 5, "accuracy": 100,
+            "energyMax": 3, "energyGainPerTurn": 0, "energyGainPerBasic": 1,
+            "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+        },
+        "growthPerLevel": { "hp": 100, "atk": 10, "def": 5 },
+        "initialEnergy": 2, "spriteKey": "knight_m"
+    }
+]
