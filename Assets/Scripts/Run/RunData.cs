@@ -138,10 +138,13 @@ namespace DungeonGO2.Run
         }
 
         /// <summary>시작 구성(<see cref="RunPlan.Start"/>)의 새 로드아웃. 런 스킬·런 보정·시작 HP 는 비어 있어 부르는 쪽이 채운다.</summary>
-        public PlayerLoadout StartLoadout()
+        public PlayerLoadout StartLoadout() => Loadout(_character, Plan.Start.Level, _weapon, _pets);
+
+        /// <summary>캐릭터, 레벨, 무기와 앞 칸부터 채운 펫(레벨 1, 진화 0)의 로드아웃. 읽을 때의 확인과 런이 같은 것을 쓴다.</summary>
+        private static PlayerLoadout Loadout(CharacterDef character, int level, SkillDef weapon, IReadOnlyList<PetDef> pets)
         {
-            var loadout = new PlayerLoadout { Character = _character, Level = Plan.Start.Level, WeaponSkill = _weapon };
-            for (var slot = 0; slot < _pets.Length; slot++) loadout.Pets[slot] = new PetInstance(_pets[slot]);
+            var loadout = new PlayerLoadout { Character = character, Level = level, WeaponSkill = weapon };
+            for (var slot = 0; slot < pets.Count; slot++) loadout.Pets[slot] = new PetInstance(pets[slot]);
             return loadout;
         }
 
@@ -178,9 +181,7 @@ namespace DungeonGO2.Run
                 // 조립이 한 번 되는지(무기가 능동인지, 같은 펫이 두 칸인지) 읽을 때 본다.
                 try
                 {
-                    var loadout = new PlayerLoadout { Character = character, Level = start.Level, WeaponSkill = weapon };
-                    for (var slot = 0; slot < startPets.Length; slot++) loadout.Pets[slot] = new PetInstance(startPets[slot]);
-                    PartyAssembler.Assemble(loadout);
+                    PartyAssembler.Assemble(Loadout(character, start.Level, weapon, startPets));
                 }
                 catch (ArgumentException e)
                 {
