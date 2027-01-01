@@ -1,0 +1,50 @@
+# 모험 화면 — 만든 기록 (1단계: 손으로 채운 값으로 그린 화면)
+
+- 무엇: 15방 모험의 화면을 만들었다. 갈림길(문 그림), 이벤트, 쉼터, 보물, 유물 고르기, 결과, 시작 화면(저장 문제 알림 띠 포함), 그리고 전투 화면 위쪽 벽의 유물 줄이다. 이번 단계에서는 규칙 대신 손으로 채운 값으로 화면을 그리고 시안과 맞췄다. 실제 모험 규칙에 잇는 일은 규칙 두 갈래(모험 진행, 몬스터·유물)가 머지된 뒤 2단계에서 한다.
+- 언제: 2027-01-02
+- 일감: [GH-56](https://github.com/jiye-stingray/DungeonGO2/issues/56) · 결정: [decisions.md](../decisions.md) · 아트 기준: [style.md](../art/style.md) · 기획서 11, 11-1, 12-1
+
+## 왜 이렇게 설계했나
+
+- **화면은 규칙을 다시 계산하지 않는다.** 화면은 `AdventureViews.cs` 의 보기 값(`CrossroadView`, `EventView`, `CampView`, `RelicPickView`, `AdventureResultView`, `StartView`)만 읽는다. 고르기 전 결과 숫자(예: `HP 640 → 790 / 1000`), 고를 수 없는 이유, 문마다의 적·특성·유물은 모두 보기 값에 들어 있다. 2단계에서 규칙의 창구(`AdventureSession.Preview` 등)가 이 값을 채운다.
+- **눌림 규칙은 한 곳에 있다.** `AdventureUi` 는 탭과 시간만 받는다. 화면이 바뀐 뒤 0.3초 동안 누른 것은 떼어도 고르지 않는다(카드 화면과 같은 규칙). 훈련 목록과 "새로 시작" 확인 창이 열릴 때도 다시 막는다. 도움말(유물 설명)이 열려 있을 때 누르면 닫기만 하고, 건너뛰기는 두 번 눌러야 한다. 유니티 없이 EditMode 시험으로 돈다.
+- **글이 칸에 드는지 시험이 잰다.** 문 명패는 #54 브랜치의 실제 조우 11가지와 특성 넷을 모두 넣어 폭을 잰다. 슬라임 다섯 마리 줄이 옆 문을 침범해 몬스터 간격을 명패 폭에 맞춰 줄였다. 유물 이름·설명, 선택지 칩, 시작·결과 문구도 잰다.
+- **전투 화면 유물 줄은 전투 화면 HUD 의 일부다.** 유물은 전투 규칙에 들어가지 않으므로(BattleSetup 에 유물 없음) 화면이 모험의 유물 목록을 따로 받는다. 전투 중 유물 패시브가 발동하면 그 칸이 0.3초 빛난다. 유물 패시브는 아래 패시브 줄에서 뺐다.
+- **어둡게 해도 팩 색 안이다.** 확인 창 뒤, 고르지 않은 유물 카드는 `PixelPainter.Tint` 로 카드 화면과 같은 어둡게 하는 셰이더를 씌운다.
+
+## 확인한 것과 증거
+
+PlayMode 시험 `AdventureScreenPlayTests.Capture_the_design_states` 가 손으로 채운 값 30가지 상태를 1080×1920, 540×960, 1170×2532 에서 찍는다. 시작 씬에는 아직 잇지 않았다.
+
+| 장면 | 그림 (180×320 을 3배) |
+|---|---|
+| 갈림길 문 셋 | ![갈림길](images/adventure-screen/cross_a_3.png) |
+| 보스 갈림길 | ![보스](images/adventure-screen/cross_boss.png) |
+| 이벤트(수상한 상자) | ![이벤트](images/adventure-screen/event_box.png) |
+| 이벤트 결과 | ![이벤트 결과](images/adventure-screen/event_box_result.png) |
+| 쉼터 | ![쉼터](images/adventure-screen/rest_main.png) |
+| 쉼터 단련 목록 | ![단련](images/adventure-screen/rest_train.png) |
+| 보물 | ![보물](images/adventure-screen/treasure.png) |
+| 유물 고르기 | ![유물 둘](images/adventure-screen/relic_two.png) |
+| 유물을 고른 직후 | ![고른 직후](images/adventure-screen/relic_picked.png) |
+| 결과(승리) | ![승리](images/adventure-screen/result_win.png) |
+| 결과(패배) | ![패배](images/adventure-screen/result_lose.png) |
+| 시작 화면, 저장 알림 띠 | ![시작](images/adventure-screen/start_prev.png) |
+| "새로 시작" 확인 창 | ![확인](images/adventure-screen/start_confirm.png) |
+| 전투 화면 유물 줄 | ![유물 줄](images/adventure-screen/battle_strip.png) |
+| 유물 줄 도움말 | ![도움말](images/adventure-screen/battle_open.png) |
+
+시안 | 유니티 | 다른 픽셀(빨강): ![갈림길 비교](images/adventure-screen/compare-cross_a_3.png) ![시작 비교](images/adventure-screen/compare-start_prev.png) ![전투 비교](images/adventure-screen/compare-battle_open.png)
+
+팩 원본 조각, 새로 찍은 그림, 유니티 캡처를 같은 3배로: ![타일셋 비교](images/adventure-screen/tileset-compare.png)
+
+시안과 다른 점은 아래가 전부다.
+
+- 바닥 금 무늬의 자리: 유니티는 전투 화면과 같은 바닥 배치(칸 좌표 해시)를, 시안은 무작위 시드를 쓴다. 시작 화면 차이 픽셀의 대부분이다.
+- 가운데·오른쪽 맞춤 글이 1px 오른쪽: 시안은 글 폭을 PIL 글꼴 상자(잉크 + 1~2px)로 재고, 유니티는 잉크 폭으로 잰다. 칩도 조각마다 1px 좁다. 전투·카드 화면과 같은 규칙이라 그대로 둔다.
+- 유물을 고른 직후: 시안은 고르지 않은 카드의 사각형 전체(모서리 바닥 포함)를 어둡게 하고, 유니티는 카드 모양만 어둡게 한다.
+- 전투 화면의 펫: 시안은 예전 펫 그림(고양이)을, 유니티는 #52 의 실제 펫 셋을 그린다. 아래 패시브 줄 아이콘도 그래서 다르다.
+
+## 남은 것
+
+- 2단계: 시작 화면 → 모험 → 결과를 한 흐름으로 잇고, 11 규칙 7-3 의 때마다 저장하고, 이어하기·배속·자동전투 설정 저장을 잇는다. 그때 15방을 이기고 지는 PlayMode 시험, 차례마다 껐다 켜는 시험, 화면 모험 = 규칙만의 모험 시험을 더한다.
