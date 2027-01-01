@@ -337,7 +337,7 @@ namespace DungeonGO2.Adventure
             return def.Options.Select((option, index) =>
             {
                 var views = option.Branches.Select(branch => Apply(branch, Depth).View).ToList();
-                var block = views.Any(view => view.HpAfter <= 0) ? EventBlock.NotEnoughHp : views.Any(view => view.CoinsAfter < 0) ? EventBlock.NotEnoughCoins : EventBlock.None;
+                var block = views.Any(view => view.HpAfter <= 0) ? EventBlock.NotEnoughHp : Coins < option.Cost ? EventBlock.NotEnoughCoins : EventBlock.None;
                 return new EventOptionView(index, option, block, views);
             }).ToList();
         }

@@ -66,19 +66,29 @@ namespace DungeonGO2.Adventure
         public IReadOnlyList<StatChange> Modifiers => Effects.Where(effect => effect.Kind == EventEffectKind.Modifier).Select(effect => effect.Change).ToArray();
     }
 
-    /// <summary>선택지 하나(규칙 5-1). 갈래 확률의 합은 100 이다.</summary>
+    /// <summary>
+    /// 선택지 하나(규칙 5-1). 갈래 확률의 합은 100 이다.
+    /// 코인을 잃는 선택지의 문구에는 비용 자리표 <see cref="CostToken"/> 를 두고, 그 자리에 <see cref="Cost"/> 를 넣는다. 비용은 갈래의 코인에서만 온다.
+    /// </summary>
     public sealed class EventOption
     {
+        public const string CostToken = "{cost}";
+
         public EventOption(string text, IEnumerable<EventBranch> branches)
         {
             if (string.IsNullOrEmpty(text)) throw new ArgumentException("option text is empty");
-            Text = text;
             Branches = Array.AsReadOnly((branches ?? throw new ArgumentException("branches is null")).ToArray());
             if (Branches.Count == 0 || Branches.Contains(null)) throw new ArgumentException("branches is empty or has a null value");
             if (Branches.Sum(branch => branch.Chance) != 100) throw new ArgumentException("option " + text + ": branch chances must add up to 100");
+            Cost = Math.Max(0, -Branches.Min(branch => branch.Effects.Where(effect => effect.Kind == EventEffectKind.Coins).Sum(effect => (long)effect.Value)));
+            if ((Cost > 0) != text.Contains(CostToken)) throw new ArgumentException("option " + text + ": the text must show " + CostToken + " exactly when the option costs coins");
+            Text = text.Replace(CostToken, Cost.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        /// <summary>보여 줄 문구. 비용 자리표는 비용으로 바뀌어 있다.</summary>
         public string Text { get; }
+        /// <summary>고르려면 있어야 하는 코인: 갈래 가운데 가장 많이 잃는 코인. 잃지 않으면 0 이다.</summary>
+        public long Cost { get; }
         public IReadOnlyList<EventBranch> Branches { get; }
         /// <summary>어느 갈래에도 잃는 것이 없다(규칙 5-4).</summary>
         public bool IsSafe => Branches.All(branch => branch.Effects.All(effect => !effect.IsLoss));

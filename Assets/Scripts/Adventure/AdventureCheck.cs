@@ -48,7 +48,9 @@ namespace DungeonGO2.Adventure
 
         /// <summary>
         /// 들어간 방과 기록으로 지금 있을 수 있는 코인. 이긴 전투·유물 대신·이벤트 결과의 코인은 방에서 정해진다.
-        /// 보물에서 코인과 회복 중 무엇을 골랐는지는 적지 않으므로 보물 방마다 두 갈래다. 포기한 모험의 마지막 방은 어디까지 했는지 몰라 모두 받는다.
+        /// 보물에서 코인과 회복 중 무엇을 골랐는지는 적지 않으므로 보물 방마다 두 갈래다.
+        /// 이벤트 선택지는 그 방에 들어갈 때의 코인으로 고를 수 있었던 갈래만 남긴다(코인이 모자란 선택지는 고를 수 없다).
+        /// 포기한 모험의 마지막 방은 어디까지 했는지 몰라 모두 받는다. 단, 그 방에 카드나 유물 기록이 있으면 전투 보상을 이미 받았다.
         /// HP 는 전투 결과를 적지 않아 이렇게 셀 수 없다.
         /// </summary>
         private static HashSet<long> PossibleCoins(AdventureData data, AdventureState s, int open)
@@ -58,14 +60,19 @@ namespace DungeonGO2.Adventure
             for (var i = 0; i < s.Rooms.Count; i++)
             {
                 var room = s.Rooms[i];
+                var cost = EventCost(data, room);
+                var rewarded = s.Gains.Any(gain => gain.Depth == i && (gain.Kind == AdventureGainKind.Card || gain.Kind == AdventureGainKind.Relic));
                 var here = i != open ? RoomCoins(data, s, room)
-                    : s.Phase == AdventurePhase.Lost && i == last ? RoomCoins(data, s, room).Concat(PartialCoins(data, s, room)).Append(0L)
+                    : s.Phase == AdventurePhase.Lost && i == last ? (rewarded ? RoomCoins(data, s, room) : RoomCoins(data, s, room).Concat(PartialCoins(data, s, room)).Append(0L))
                     : OpenCoins(data, s, room);
-                totals = new HashSet<long>(totals.SelectMany(total => here.Select(add => total + add)));
+                totals = new HashSet<long>(totals.Where(total => total >= cost).SelectMany(total => here.Select(add => total + add)));
             }
 
             return totals;
         }
+
+        /// <summary>고른 이벤트 선택지를 고르는 데 있어야 했던 코인. 이벤트가 아니거나 고르기 전이면 0 이다.</summary>
+        private static long EventCost(AdventureData data, Room room) => room.Option == null ? 0 : data.Event(room.EventId).Options[room.Option.Value].Cost;
 
         /// <summary>끝난 방의 코인. 보물은 코인 또는 회복이다.</summary>
         private static IEnumerable<long> RoomCoins(AdventureData data, AdventureState s, Room room)

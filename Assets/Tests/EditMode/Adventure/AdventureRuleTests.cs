@@ -265,6 +265,19 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             Assert.LessOrEqual(adventure.Hp, adventure.MaxHp);
         }
 
+        /// <summary>최대 HP 를 올리는 카드를 얻으면 늘어난 만큼 지금 HP 도 오른다(규칙 3-5).</summary>
+        [Test]
+        public void MaxHpGain_RaisesHpByTheSameAmount()
+        {
+            var adventure = Reach(a => a.Phase == AdventurePhase.Offer && a.Offer.AugmentIds.Contains("aug_hp_training") && a.Hp < a.MaxHp, loss: 30);
+            var slot = adventure.Offer.AugmentIds.ToList().IndexOf("aug_hp_training");
+            var (hp, max) = (adventure.Hp, adventure.MaxHp);
+            adventure.Submit(AdventureChoice.Pick(slot));
+            Assert.Greater(adventure.MaxHp, max);
+            Assert.AreEqual(Math.Min(adventure.MaxHp, hp + (adventure.MaxHp - max)), adventure.Hp);
+            Assert.Greater(adventure.Hp, hp);
+        }
+
         // ---- 규칙 4: 보상 순서 ----
 
         [Test]
@@ -475,6 +488,19 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             }
         }
 
+        /// <summary>선택지의 비용 문구는 갈래의 코인에서 온다. 코인을 바꾸면 문구도 따라 바뀐다.</summary>
+        [Test]
+        public void EventCostText_FollowsTheCoins()
+        {
+            var pay = Data.Event("evt_wandering_smith").Options[0];
+            Assert.AreEqual(30, pay.Cost);
+            Assert.AreEqual("코인 30 을 낸다", pay.Text);
+            Assert.AreEqual(0, Data.Event("evt_wandering_smith").Options[1].Cost);
+            var text = AdventureFixture.Text("Adventure", "events.json");
+            var changed = new AdventureFixture { Events = AdventureFixture.Replace(text, "\"coins\": -30", "\"coins\": -40") }.Read();
+            Assert.AreEqual("코인 40 을 낸다", changed.Event("evt_wandering_smith").Options[0].Text);
+        }
+
         [Test]
         public void EventData_IsChecked()
         {
@@ -485,6 +511,8 @@ namespace DungeonGO2.Tests.EditMode.Adventure
                 Problem(AdventureFixture.Replace(text, "\"text\": \"이야기만 나눈다\",\n                    \"branches\": [\n                        {\n                            \"chance\": 100,\n                            \"effects\": [\n                                {\n                                    \"hpPercent\": 10",
                     "\"text\": \"이야기만 나눈다\",\n                    \"branches\": [\n                        {\n                            \"chance\": 100,\n                            \"effects\": [\n                                {\n                                    \"hpPercent\": -10")));
             StringAssert.Contains("unknown key", Problem(AdventureFixture.Replace(text, "\"coins\": 20", "\"gold\": 20")));
+            StringAssert.Contains(EventOption.CostToken, Problem(AdventureFixture.Replace(text, "코인 {cost} 을 낸다", "코인 30 을 낸다")));
+            StringAssert.Contains(EventOption.CostToken, Problem(AdventureFixture.Replace(text, "이야기만 나눈다", "이야기만 나눈다 {cost}")));
             StringAssert.Contains("unknown event evt_missing",
                 Assert.Throws<ArgumentException>(() => new AdventureFixture { Chapter = AdventureFixture.Replace(AdventureFixture.Text("Adventure", "chapter-1.json"), "\"evt_old_spring\"", "\"evt_missing\"") }.Read()).Message);
         }
@@ -494,6 +522,7 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         {
             string Problem(Func<AdventureFixture, AdventureFixture> change) => Assert.Throws<ArgumentException>(() => change(new AdventureFixture()).Read()).Message;
             var chapter = AdventureFixture.Text("Adventure", "chapter-1.json");
+            StringAssert.Contains("roomWeights.Battle must be a number", Problem(f => { f.Chapter = AdventureFixture.Replace(chapter, "\"Battle\": 45", "\"Battle\": \"45\""); return f; }));
             StringAssert.Contains("roomWeights has no Shop", Problem(f => { f.Chapter = AdventureFixture.Replace(chapter, ",\n        \"Shop\": 10", ""); return f; }));
             StringAssert.Contains("has enemies", Problem(f => { f.Frame = AdventureFixture.Replace(f.Frame, "\"enemies\": []", "\"enemies\": [" + TrialEnemy() + "]"); return f; }));
             // 구성표에 깊이 0 의 일반 전투가 없으면 첫 방을 만들 수 없다.
@@ -749,6 +778,40 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             var won = Reach(a => a.Phase == AdventurePhase.Offer && a.Depth == 0).State;
             Assert.AreEqual(Data.Chapter.Coins.Battle, won.Coins);
             Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(won, coins: 0)));
+        }
+
+        /// <summary>
+        /// 이벤트 선택지는 그 방에 들어갈 때의 코인으로 고를 수 있던 것이어야 한다. 게임에서는 막히는 선택이므로 손으로 고친 저장만 이렇게 된다.
+        /// </summary>
+        [Test]
+        public void Restore_RejectsAnEventOptionTheCoinsCouldNotPay()
+        {
+            var smith = Data.Event("evt_wandering_smith");
+            var change = smith.Options[0].Branches[0].Modifiers.Single();
+            AdventureState Paid(AdventureState at) => new AdventureState(at.RunSeed, at.ChapterId, at.Challenge, at.Start, AdventurePhase.Lost, 0, at.Coins - (int)smith.Options[0].Cost,
+                at.Rooms.Take(at.Rooms.Count - 1).Append(new Room(at.Rooms.Last().Depth, RoomKind.Event, eventId: smith.Id, option: 0, branch: 0)),
+                Array.Empty<Door>(), at.Gains.Append(AdventureGain.Modifier(at.Rooms.Last().Depth, change)), null, null, Array.Empty<string>());
+
+            var rich = Reach(a => a.Phase == AdventurePhase.Event && a.CurrentEvent.Id == smith.Id && a.Coins >= smith.Options[0].Cost,
+                AdventurePilot.Prefer(RoomKind.Event, RoomKind.Battle)).State;
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, Paid(rich)));
+
+            var poor = Reach(a => a.Phase == AdventurePhase.Event && a.CurrentEvent.Id == smith.Id && a.Coins < smith.Options[0].Cost,
+                AdventurePilot.Prefer(RoomKind.Event, RoomKind.Battle)).State;
+            StringAssert.Contains("coins", Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Paid(poor))).Message);
+        }
+
+        /// <summary>포기한 마지막 방에 카드 기록이 있으면 그 전투를 이기고 코인을 받은 것이다. 코인을 받기 전 값은 잇지 않는다.</summary>
+        [Test]
+        public void Restore_RejectsALostRoomWithACardButNoBattleCoins()
+        {
+            var adventure = Reach(a => a.Phase == AdventurePhase.Offer && a.Depth == 0);
+            adventure.Submit(AdventureChoice.Skip);
+            Assert.IsTrue(adventure.Abandon());
+            var s = adventure.State;
+            Assert.AreEqual(Data.Chapter.Coins.Battle, s.Coins);
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, s));
+            StringAssert.Contains("coins", Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(s, coins: 0))).Message);
         }
 
         /// <summary>첫 전투는 가득 찬 HP 로 시작한다. HP 는 전투 결과를 적지 않아 그 밖에는 범위만 본다.</summary>

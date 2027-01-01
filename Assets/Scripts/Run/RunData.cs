@@ -380,10 +380,12 @@ namespace DungeonGO2.Run
 
         public static int Whole(XElement parent, string key) => Whole(NumberText(parent, key));
 
-        public static string NumberText(XElement parent, string key)
+        public static string NumberText(XElement parent, string key) => NumberOf(Need(parent, key), key);
+
+        /// <summary>JSON 숫자인 값의 글자. 문자열로 적은 숫자("45")는 거절한다. what 은 오류에 쓸 이름이다.</summary>
+        public static string NumberOf(XElement element, string what)
         {
-            var element = Need(parent, key);
-            if ((string)element.Attribute("type") != "number") throw new ArgumentException(key + " must be a number");
+            if ((string)element.Attribute("type") != "number") throw new ArgumentException(what + " must be a number");
             return element.Value;
         }
 

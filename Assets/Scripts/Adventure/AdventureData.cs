@@ -206,7 +206,7 @@ namespace DungeonGO2.Adventure
             var doors = RunJson.Need(root, "doorCounts");
             RunJson.Keys(doors, "doorCounts", "min", "max");
             var weights = RunJson.Need(root, "roomWeights");
-            var kinds = weights.Elements().ToDictionary(element => RunJson.Named<RoomKind>("roomWeights", RunJson.Name(element)), element => RunJson.Whole(element.Value));
+            var kinds = weights.Elements().ToDictionary(element => RunJson.Named<RoomKind>("roomWeights", RunJson.Name(element)), element => RunJson.Whole(RunJson.NumberOf(element, "roomWeights." + RunJson.Name(element))));
             var heal = RunJson.Need(root, "heal");
             RunJson.Keys(heal, "heal", "winPercent", "stageEndPercent", "restPercent", "treasurePercent");
             var coins = RunJson.Need(root, "coins");
