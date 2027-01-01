@@ -140,8 +140,19 @@ namespace DungeonGO2.Tests.EditMode.Save
             return Encoding.UTF8.GetString(SaveFormat.Current.Write(data, seq));
         }
 
-        /// <summary>칸 i 에 순번 (i + shift) % 3 + 1 의 저장을 그 상태로 둔다.</summary>
+        private static readonly Dictionary<string, Dictionary<string, byte[]>> FilledFiles = new Dictionary<string, Dictionary<string, byte[]>>();
+
+        /// <summary>칸 i 에 순번 (i + shift) % 3 + 1 의 저장을 그 상태로 둔다. 같은 배치의 내용은 한 번만 만든다.</summary>
         private static MemoryStorage Filled(IReadOnlyList<Cell> cells, int shift)
+        {
+            var key = string.Join(",", cells) + "/" + shift;
+            if (!FilledFiles.TryGetValue(key, out var files)) FilledFiles[key] = files = Fill(cells, shift).Files;
+            var storage = new MemoryStorage();
+            foreach (var file in files) storage.Files[file.Key] = file.Value.ToArray();
+            return storage;
+        }
+
+        private static MemoryStorage Fill(IReadOnlyList<Cell> cells, int shift)
         {
             var storage = new MemoryStorage();
             for (var i = 0; i < Slots.Length; i++)
@@ -189,7 +200,16 @@ namespace DungeonGO2.Tests.EditMode.Save
         /// 지금 파일을 읽으면 나와야 하는 것(<see cref="Key"/> 와 같은 모양). 저장소의 읽기 규칙을 부르지 않고 규칙 문장대로 따로 구한다:
         /// 온전한 칸 가운데 순번이 가장 큰 것(같으면 이름 순서)의 런 밖 상태, 거기서 순번이 큰 것부터 같은 런(런 순서, 시드)을 찾다 다른 런을 만나면 멈추고, 처음 이어지는 런.
         /// </summary>
+        private static readonly Dictionary<string, string> ExpectedByFiles = new Dictionary<string, string>();
+
         private static string Expected(MemoryStorage storage)
+        {
+            var files = string.Join("\n", Slots.Select(name => storage.Files.TryGetValue(name, out var bytes) ? Convert.ToBase64String(bytes) : "-"));
+            if (!ExpectedByFiles.TryGetValue(files, out var expected)) ExpectedByFiles[files] = expected = Compute(storage);
+            return expected;
+        }
+
+        private static string Compute(MemoryStorage storage)
         {
             var readable = new List<(string Name, SavedFile File)>();
             foreach (var name in Slots)
@@ -231,6 +251,10 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void SaveAttempt_EveryCellAndBreakAndFault_NeverGoesBehindALoad()
         {
+#if UNITY_EDITOR
+            // 유니티 EditMode 에서는 수십 분이 걸린다. 저장 규칙은 엔진을 쓰지 않으므로 같은 파일을 Tools/save-check.sh(.NET, CI 의 Battle .NET Tests)가 돌린다.
+            Assert.Ignore("the exhaustive save matrix runs in Tools/save-check.sh");
+#endif
             var scenarios = 0;
             var stuck = new List<string>();
             foreach (var shift in new[] { 0, 1, 2 })
@@ -295,14 +319,17 @@ namespace DungeonGO2.Tests.EditMode.Save
                             var reloaded2 = Key(LoadTrial(storage));
                             Assert.That(reloaded2, Is.EqualTo(before2).Or.EqualTo(after2), where + " then once");
                             if (onceResult.Succeeded) Assert.AreEqual(after2, reloaded2, where + " then once saved");
-                            else if (load == null && at == 0) stuck.Add(where + ": " + onceResult.Problem);
+                            else if (load == null) stuck.Add(where + ": " + onceResult.Problem);
 
-                            // 새로 읽은 것으로는 저장할 수 있어야 한다.
-                            var fresh = LoadTrial(storage);
-                            var last = (fresh.Data ?? Meta()).WithSettings(new GameSettings(7, true));
-                            var lastResult = fresh.Save(last);
-                            if (!lastResult.Succeeded) stuck.Add(where + " fresh: " + lastResult.Problem);
-                            else Assert.AreEqual(ExpectedAfter(last), Key(LoadTrial(storage)), where + " fresh saved");
+                            // 같은 읽기로 저장하지 못했으면, 새로 읽은 것으로는 저장할 수 있어야 한다.
+                            if (!onceResult.Succeeded)
+                            {
+                                var fresh = LoadTrial(storage);
+                                var last = (fresh.Data ?? Meta()).WithSettings(new GameSettings(7, true));
+                                var lastResult = fresh.Save(last);
+                                if (!lastResult.Succeeded) stuck.Add(where + " fresh: " + lastResult.Problem);
+                                else Assert.AreEqual(ExpectedAfter(last), Key(LoadTrial(storage)), where + " fresh saved");
+                            }
                             scenarios++;
                         }
                     }
