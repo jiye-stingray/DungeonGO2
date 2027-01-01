@@ -21,16 +21,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public Action<BattleSimulation, BattleUnit> OnFilterTargets;
         /// <summary>주면 후보 대신 이 결과를 돌려준다.</summary>
         public Func<IReadOnlyList<BattleUnit>, IReadOnlyList<BattleUnit>> Filter;
-        /// <summary>주면 패턴이 있다고 답한다. 돌려준 null 은 일반 공격이다.</summary>
-        public Func<BattleUnit, SkillInstance> Pattern;
-
-        public bool TryGetPattern(BattleSimulation battle, BattleUnit unit, out SkillInstance skill)
-        {
-            _log.Add("TryGetPattern " + unit.UnitId);
-            skill = Pattern?.Invoke(unit);
-            return Pattern != null;
-        }
-
         public IReadOnlyList<BattleUnit> FilterTargets(BattleSimulation battle, BattleUnit actor,
             IReadOnlyList<BattleUnit> candidates)
         {
