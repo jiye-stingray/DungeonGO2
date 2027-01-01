@@ -384,6 +384,23 @@ namespace DungeonGO2.Tests.EditMode.Save
             foreach (var odd in new[] { "01", "02", "03", "04", "05", "+7", "8 " }) Assert.AreEqual("someone " + odd, storage.Text(SaveStore.CopyPrefix + odd + SaveStore.CopySuffix));
         }
 
+        /// <summary>같은 저장소에서 다시 읽으면 앞서 돌려준 읽기 결과로는 저장할 수 없다. 살아 있는 읽기 결과는 하나다.</summary>
+        [Test]
+        public void LoadingAgain_RetiresTheOlderLoad()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            var store = new SaveStore(storage);
+            var older = store.Load(RunFixture.Trial);
+            var newer = store.Load(RunFixture.Trial);
+            var before = storage.Dump();
+            var result = older.Save(Second);
+            Assert.IsFalse(result.Succeeded, "the older load cannot save");
+            StringAssert.Contains("load again", result.Problem);
+            Assert.AreEqual(before, storage.Dump(), "the older load writes nothing");
+            Assert.IsTrue(newer.Save(Second).Succeeded, "the newest load saves");
+        }
+
         /// <summary>다른 칸의 글자 값이 짝 없는 서로게이트(`\\ud800`)여도 읽기는 예외를 내지 않고 온전한 칸으로 잇는다.</summary>
         [Test]
         public void LoneSurrogateInAnotherSlot_DoesNotStopTheLoad()
