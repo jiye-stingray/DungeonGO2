@@ -27,6 +27,7 @@ namespace DungeonGO2.AdventureScreen
 
         public bool ShowingOffer => _adventure.Phase == AdventurePhase.Offer;
         public bool ShowingReplace => _adventure.Phase == AdventurePhase.Replace;
+        public int? PendingPick => _adventure.State.PendingPick;
         public int OfferCount => _adventure.Offer.AugmentIds.Count;
         public OfferCard Preview(int offerSlot) => _adventure.PreviewOffer(offerSlot);
         public bool Pick(int offerSlot) => _adventure.Submit(AdventureChoice.Pick(offerSlot));

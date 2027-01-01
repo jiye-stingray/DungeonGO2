@@ -4,6 +4,7 @@ using DungeonGO2.AdventureScreen;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.View;
 using DungeonGO2.Battle.View.Screen;
+using DungeonGO2.CardScreen;
 using DungeonGO2.Tests.EditMode.Battle;
 using NUnit.Framework;
 using UnityEditor;
@@ -100,7 +101,7 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
             {
                 var (name, description) = (relic.Name, relic.Description);
                 Fits(_g11, name, 80, "유물 카드 이름(획득! 띠 옆)");
-                Fits(_g9, name + " 획득!", 94, "유물 고르기 제목");
+                Fits(_g9, name + " 획득!", 177 - CardScreenPainter.TopBarTitleX, "유물 고르기 제목(고른 뒤라 건너뛰기가 없다)");
                 Lines(_g9, description, 118, 2, "유물 카드 효과");
                 Lines(_g9, description, RelicTooltip.TextWidth, 2, "유물 설명 창");
             }

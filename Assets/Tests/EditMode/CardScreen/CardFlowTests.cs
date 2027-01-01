@@ -377,6 +377,28 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
             Assert.That(CardRuns.Describe(screen), Is.EqualTo(CardRuns.Describe(bare)));
         }
 
+        [Test]
+        public void A_run_already_replacing_opens_on_the_replace_screen_holding_its_card()
+        {
+            var (run, index) = CardRuns.Find(card => card.NeedsReplace);
+            Assert.That(run.Submit(RunChoice.Pick(index)), Is.True);
+            Assert.That(run.Phase, Is.EqualTo(RunPhase.Replace));
+
+            var flow = Opened(run);
+            Assert.That(flow.Stage, Is.EqualTo(CardStage.Replace), "교체 화면에서 시작한다");
+            Assert.That(flow.Picked, Is.EqualTo(index), "고른 카드를 든 채다");
+            Assert.That(flow.Title, Is.EqualTo("칸 교체 · 버릴 스킬 고르기"));
+
+            Assert.That(flow.TapCancel(), Is.True);
+            Assert.That(flow.Stage, Is.EqualTo(CardStage.Offer));
+            Assert.That(run.Phase, Is.EqualTo(RunPhase.Offer));
+            Assert.That(flow.TapCard(index), Is.True);
+            var runSlot = flow.Before.Slots.ToList().FindIndex(slot => slot.Card != null && !slot.Locked);
+            flow.TapSlot(runSlot);
+            Assert.That(flow.TapReplace(), Is.True);
+            Assert.That(flow.Stage, Is.EqualTo(CardStage.Picked));
+        }
+
         private static CardFlow Opened(RunSession run)
         {
             var flow = new CardFlow(run, RunFixture.Texts, T, 0f);

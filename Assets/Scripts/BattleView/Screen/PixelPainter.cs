@@ -7,6 +7,29 @@ namespace DungeonGO2.Battle.View.Screen
     public enum TextAlign { Left, Center, Right }
 
     /// <summary>
+    /// 이번 프레임에 찍은 것 하나의 자리. Layer 는 정렬 순서(sortingOrder)이고, 같은 층에서는 Sequence 가 큰 것이 위다.
+    /// Text 는 글자일 때의 글이고 면이면 null 이다.
+    /// </summary>
+    public readonly struct DrawnBox
+    {
+        public DrawnBox(RectInt box, int layer, int sequence, string text)
+        {
+            Box = box;
+            Layer = layer;
+            Sequence = sequence;
+            Text = text;
+        }
+
+        public RectInt Box { get; }
+        public int Layer { get; }
+        public int Sequence { get; }
+        public string Text { get; }
+
+        /// <summary>이것이 other 보다 위에 그려진다.</summary>
+        public bool Above(DrawnBox other) => Layer != other.Layer ? Layer > other.Layer : Sequence > other.Sequence;
+    }
+
+    /// <summary>
     /// 180×320 원본 픽셀 캔버스(왼쪽 위가 0, 아래로 갈수록 y 가 크다)에 매 프레임 그린다.
     /// 그릴 때마다 스프라이트 렌더러를 빌려 쓰고, End 에서 쓰지 않은 것을 숨긴다. 위치는 언제나 1px 의 배수다.
     /// 면은 색마다 만든 1×1 텍스처를 정수배로 늘리고(정점 색을 곱하지 않아 색이 그대로 나간다), 글자는 PixelFont 로 찍은 텍스처다.
@@ -21,6 +44,8 @@ namespace DungeonGO2.Battle.View.Screen
         private readonly Dictionary<Color32, Sprite> _solids = new Dictionary<Color32, Sprite>();
         private readonly Dictionary<string, Sprite> _texts = new Dictionary<string, Sprite>();
         private readonly Dictionary<(Sprite, RectInt), Sprite> _crops = new Dictionary<(Sprite, RectInt), Sprite>();
+        private readonly List<DrawnBox> _drawnTexts = new List<DrawnBox>();
+        private readonly List<DrawnBox> _drawnSolids = new List<DrawnBox>();
         private int _used;
 
         /// <param name="root">캔버스의 왼쪽 위가 놓일 곳.</param>
@@ -47,10 +72,18 @@ namespace DungeonGO2.Battle.View.Screen
         /// <summary>이번 프레임에 그린 렌더러 수.</summary>
         public int Used => _used;
 
+        /// <summary>이번 프레임에 <see cref="Text"/> 로 찍은 글자 상자. 글자끼리 겹치지 않는지 볼 때 쓴다.</summary>
+        public IReadOnlyList<DrawnBox> Texts => _drawnTexts;
+
+        /// <summary>이번 프레임에 <see cref="Rect"/> 로 칠한 면. 글자 밑에 바탕이 깔렸는지 볼 때 쓴다.</summary>
+        public IReadOnlyList<DrawnBox> Solids => _drawnSolids;
+
         /// <summary>새 프레임을 시작한다. 글자 그림이 너무 쌓였으면 이때 비운다(그리는 도중에 비우면 이미 놓은 글자가 사라진다).</summary>
         public void Begin()
         {
             _used = 0;
+            _drawnTexts.Clear();
+            _drawnSolids.Clear();
             if (_texts.Count > MaxCachedTexts) ClearTexts();
         }
 
@@ -66,6 +99,7 @@ namespace DungeonGO2.Battle.View.Screen
         public void Rect(int x, int y, int w, int h, Color32 color, int order)
         {
             if (w <= 0 || h <= 0) return;
+            _drawnSolids.Add(new DrawnBox(new RectInt(x, y, w, h), order + OrderOffset, _used, null));
             var r = Next(order, Solid(color), Tint);
             r.flipX = false;
             r.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(x, -(y + h)), Depth);
@@ -100,8 +134,10 @@ namespace DungeonGO2.Battle.View.Screen
             var w = PixelSnap.Width(sprite);
             if (align == TextAlign.Center) x -= w / 2;
             else if (align == TextAlign.Right) x -= w;
+            var h = PixelSnap.Height(sprite);
+            _drawnTexts.Add(new DrawnBox(new RectInt(x, y, w, h), order + OrderOffset, _used, text));
             Sprite(sprite, x, y, order);
-            return new Vector2Int(w, PixelSnap.Height(sprite));
+            return new Vector2Int(w, h);
         }
 
         /// <summary>글자 그림. 같은 글꼴·글자·색이면 한 번만 만든다.</summary>

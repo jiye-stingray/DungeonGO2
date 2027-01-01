@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle.View;
 using DungeonGO2.Battle.View.Screen;
+using DungeonGO2.CardScreen;
 using UnityEngine;
 
 namespace DungeonGO2.AdventureScreen
@@ -358,7 +359,11 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>단련할 카드 목록. 한 쪽에 다섯 줄이고, 넘치면 아래에 쪽 넘기기가 생긴다. 줄의 순서는 목록 전체의 순서다.</summary>
         private void DrawTrain(CampView view, AdventureUi ui)
         {
-            _p.Text(G9, "단련할 카드를 고르세요", 90, 56, Palette.Gold, Order, TextAlign.Center);
+            // 제목은 벽 윗면의 밝은 띠에 걸리므로 런 막대와 같은 판을 깔아 읽히게 한다.
+            const string title = "단련할 카드를 고르세요";
+            var w = G9.Measure(title).x;
+            PixelShapes.Panel(_p, 90 - w / 2 - 6, 52, w + 12, 17, Order);
+            _p.Text(G9, title, 90, 56, Palette.Gold, Order, TextAlign.Center);
             var first = ui.TrainPage * AdventureUi.TrainRowsPerPage;
             for (var i = first; i < Math.Min(view.TrainRows.Count, first + AdventureUi.TrainRowsPerPage); i++)
             {
@@ -411,10 +416,9 @@ namespace DungeonGO2.AdventureScreen
             var armed = ui.SkipArmed(now);
 
             PixelShapes.Panel(_p, 0, 0, ScreenLayout.Width, 24, Order);
-            _p.Text(G7, "스테이지", 3, 3, Palette.Stone3, Order);
-            _p.Text(G9, view.Where ?? "", 19, 12, Palette.White, Order, TextAlign.Center);
+            CardScreenPainter.TopBarPlace(_p, G7, "스테이지", view.Where, Order);
             var title = picked.HasValue ? view.Offers[picked.Value].Relic.Name + " 획득!" : "유물을 고르세요";
-            _p.Text(G9, title, 38, 8, Palette.Gold, Order);
+            _p.Text(G9, title, CardScreenPainter.TopBarTitleX, CardScreenPainter.TopBarTitleY, Palette.Gold, Order);
             if (!picked.HasValue)
             {
                 var b = SkipButton;

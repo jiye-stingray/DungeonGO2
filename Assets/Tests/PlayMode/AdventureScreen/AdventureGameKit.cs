@@ -197,12 +197,32 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
         /// <summary>플레이어가 판 안에서 배속이나 자동전투를 바꾼 것처럼.</summary>
         public void Change(int speed, bool autoBattle) => ChangeSettings(speed, autoBattle);
 
+        /// <summary>승패가 나 결과 창이 떠 있다. 결과 창을 닫으면 사라진다.</summary>
+        public (Result Result, int Hp)? Shown;
+
+        /// <summary>판을 자동전투로 끝내고 결과 창을 닫는다.</summary>
         public void Resolve()
+        {
+            Decide();
+            Close();
+        }
+
+        /// <summary>판을 자동전투로 끝내 결과 창을 띄운다(아직 닫지 않는다).</summary>
+        public void Decide()
         {
             var make = _pending ?? throw new InvalidOperationException("no battle is waiting");
             _pending = null;
             var (result, hp) = HeadlessBattleHost.RunAutoBattle(make());
-            Finish(result, hp);
+            Shown = (result, hp);
+            Decide(result, hp);
+        }
+
+        /// <summary>결과 창의 "계속"을 누른다.</summary>
+        public void Close()
+        {
+            var shown = Shown ?? throw new InvalidOperationException("no result is shown");
+            Shown = null;
+            Finish(shown.Result, shown.Hp);
         }
     }
 }

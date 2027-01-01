@@ -57,6 +57,17 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>마지막으로 그린 프레임에서 누를 수 있는 자리. 나중에 그린 것(위에 있는 것)이 뒤에 온다.</summary>
         public IReadOnlyList<AdventureTarget> Targets => _targets;
 
+        /// <summary>
+        /// 마지막으로 그린 프레임에서 벽 윗면 줄(밝은 띠가 있는 16px 줄). 글자가 이 줄에 걸치면 그 밑에 바탕을 깔아야 읽힌다.
+        /// </summary>
+        public IReadOnlyList<DrawnBox> WallCaps => _wallCaps;
+
+        private readonly List<DrawnBox> _wallCaps = new List<DrawnBox>();
+        private readonly List<DrawnBox> _targetBoxes = new List<DrawnBox>();
+
+        /// <summary><see cref="Targets"/> 와 같은 차례의 누를 자리와 그 자리를 정한 때(그 뒤에 그린 것은 그 자리보다 위다). 누를 수 없는 자리(None)는 Text 가 null 이다.</summary>
+        public IReadOnlyList<DrawnBox> TargetBoxes => _targetBoxes;
+
         public AdventureTarget? HitTest(Vector2Int canvas)
         {
             for (var i = _targets.Count - 1; i >= 0; i--)
@@ -72,6 +83,8 @@ namespace DungeonGO2.AdventureScreen
         {
             _p.Begin();
             _targets.Clear();
+            _targetBoxes.Clear();
+            _wallCaps.Clear();
             _down = down;
             _chosen = ui.Chosen;
             var visible = fit.VisibleCanvas;
@@ -95,6 +108,8 @@ namespace DungeonGO2.AdventureScreen
         {
             _p.Begin();
             _targets.Clear();
+            _targetBoxes.Clear();
+            _wallCaps.Clear();
             _down = null;
             _chosen = null;
             if (warning != null) WarningBand(warning, fit.VisibleCanvas);
@@ -106,6 +121,8 @@ namespace DungeonGO2.AdventureScreen
         {
             _p.Begin();
             _targets.Clear();
+            _targetBoxes.Clear();
+            _wallCaps.Clear();
             _p.End();
         }
 
@@ -132,7 +149,11 @@ namespace DungeonGO2.AdventureScreen
             _down.HasValue && _down.Value.Button == button && _down.Value.Index == index
             || _chosen.HasValue && _chosen.Value.Button == button && _chosen.Value.Index == index;
 
-        private void Target(RectInt rect, AdventureButton button, int index = -1) => _targets.Add(new AdventureTarget(rect, button, index));
+        private void Target(RectInt rect, AdventureButton button, int index = -1)
+        {
+            _targets.Add(new AdventureTarget(rect, button, index));
+            _targetBoxes.Add(new DrawnBox(rect, Order + _p.OrderOffset, _p.Used, button == AdventureButton.None ? null : button.ToString()));
+        }
 
         private void Rounded(int x, int y, int w, int h, Color32 color) => PixelShapes.Rounded(_p, x, y, w, h, color, Order);
 
@@ -214,6 +235,7 @@ namespace DungeonGO2.AdventureScreen
             for (var y = top; y < bottom; y += 16)
             {
                 var row = (y - wallTop) / 16;
+                if (row == 0) _wallCaps.Add(new DrawnBox(new RectInt(0, y, ScreenLayout.Width, 16), Order + _p.OrderOffset, _p.Used, null));
                 for (var x = 0; x < ScreenLayout.Width; x += 16)
                 {
                     var width = Math.Min(16, ScreenLayout.Width - x);

@@ -208,57 +208,78 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
 
         // ---------------------------------------------------------------- 시험
 
-        /// <summary>시안의 상태를 모두 띄워 찍는다. 한 화면 안의 상태(단련 목록, 고른 직후, 건너뛰기 한 번, 포기 확인, 설명 창)는 눌러서 만든다.</summary>
+        /// <summary>시안의 상태를 모두 띄워 찍는다.</summary>
         [UnityTest]
         public IEnumerator Capture_the_design_states()
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("그래픽 장치가 없어 화면을 그리지 않는다");
+            yield return EveryState(Shoot);
+        }
+
+        /// <summary>모든 모험 화면의 모든 상태에서 글자끼리 겹치거나 누를 자리에 걸치지 않고, 벽 윗면 줄 위의 글자에는 바탕이 있다.</summary>
+        [UnityTest]
+        public IEnumerator Text_boxes_do_not_touch_on_any_adventure_screen()
+        {
+            var checkedStates = 0;
+            yield return EveryState(state =>
+            {
+                TextLayoutCheck.AssertClean(_screen.Painter.Painter,
+                    _screen.Painter.TargetBoxes,
+                    _screen.Painter.WallCaps, state);
+                checkedStates++;
+            });
+            Assert.Greater(checkedStates, AdventureSamples.Names.Length, "모든 견본과 눌러서 만든 상태를 봤다");
+        }
+
+        /// <summary>시안의 상태를 모두 띄운다. 한 화면 안의 상태(단련 목록, 고른 직후, 건너뛰기 한 번, 포기 확인, 설명 창)는 눌러서 만든다. 상태마다 at 을 부른다.</summary>
+        private IEnumerator EveryState(Action<string> at)
+        {
             foreach (var name in AdventureSamples.Names)
             {
                 yield return Show(name);
-                Shoot(name);
+                at(name);
             }
 
             yield return Show("rest_main");
             Tap(AdventureButton.Second);
             Assert.IsTrue(_screen.Ui.TrainOpen, "단련을 누르면 목록이 열린다");
             yield return PastBlock();
-            Shoot("rest_train");
+            at("rest_train");
 
             yield return Show("rest_many");
             Tap(AdventureButton.Second);
             yield return PastBlock();
-            Shoot("rest_train_many");
+            at("rest_train_many");
             Tap(AdventureButton.TrainNext);
             yield return PastBlock();
-            Shoot("rest_train_many_2");
+            at("rest_train_many_2");
 
             yield return Show("relic_two");
             Tap(AdventureButton.Skip);
             yield return Frames();
-            Shoot("relic_skip_armed");
+            at("relic_skip_armed");
 
             yield return Show("relic_two");
             Tap(AdventureButton.RelicCard, 0);
             yield return null;
             Assert.AreEqual(0, _screen.Ui.PickedRelic, "유물을 한 번 누르면 고른다");
-            Shoot("relic_picked");
+            at("relic_picked");
 
             yield return Show("start_run");
             Tap(AdventureButton.NewRun);
             Assert.IsTrue(_screen.Ui.ConfirmOpen, "진행 중인 모험이 있으면 새로 시작은 확인 창을 띄운다");
             yield return PastBlock();
-            Shoot("start_confirm");
+            at("start_confirm");
 
             yield return Show("cross_a_3");
             Tap(AdventureButton.BarRelic, 1);
             yield return null;
-            Shoot("cross_a_3_relic_open");
+            at("cross_a_3_relic_open");
 
             yield return Show("result_win");
             Tap(AdventureButton.ResultRelic, 2);
             yield return null;
-            Shoot("result_win_relic_open");
+            at("result_win_relic_open");
         }
 
         /// <summary>화면마다 그 화면의 누를 자리를 한 번 누르면 바로 고르거나(확인 단계 없음) 그 화면 안의 상태가 바뀐다.</summary>

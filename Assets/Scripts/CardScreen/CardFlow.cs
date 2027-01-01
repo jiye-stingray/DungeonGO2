@@ -37,6 +37,7 @@ namespace DungeonGO2.CardScreen
 
     /// <summary>
     /// 한 번의 3택 화면. 입력은 시간 하나(초)와 탭뿐이고, 고른 것은 모두 <see cref="ICardRun"/> 으로 낸다.
+    /// 런이 교체 중이면(이어하기) 들고 있던 카드의 교체 화면에서 시작한다.
     /// 카드 규칙(레벨, 칸, 교체 여부)은 그 창구(<see cref="ICardRun.Preview"/>, <see cref="ICardRun.CanReplace"/>)에서 받는다. 시험 런과 모험이 같이 쓴다.
     /// 그리는 쪽은 이 흐름의 값만 읽는다. 엔진을 참조하지 않아 시간을 손으로 넣어 시험한다.
     /// </summary>
@@ -56,7 +57,7 @@ namespace DungeonGO2.CardScreen
             _run = run ?? throw new ArgumentNullException(nameof(run));
             if (texts == null) throw new ArgumentNullException(nameof(texts));
             _t = timings ?? throw new ArgumentNullException(nameof(timings));
-            if (!run.ShowingOffer) throw new InvalidOperationException("the run is not showing an offer");
+            if (!run.ShowingOffer && !run.ShowingReplace) throw new InvalidOperationException("the run is not showing an offer");
             _shownAt = _now = now;
             PlaceLabel = run.PlaceLabel;
             PlaceValue = run.PlaceValue;
@@ -64,12 +65,17 @@ namespace DungeonGO2.CardScreen
             Cards = Enumerable.Range(0, run.OfferCount).Select(i => CardFace.Of(run.Preview(i), texts)).ToList();
             Before = Loadout.Of(run);
             Stage = CardStage.Offer;
+            if (run.ShowingReplace)
+            {
+                Stage = CardStage.Replace;
+                Picked = run.PendingPick ?? throw new InvalidOperationException("the run is replacing without a pending pick");
+            }
         }
 
         public ICardRun Run => _run;
         public CardTimings Timings => _t;
         public IReadOnlyList<CardFace> Cards { get; }
-        /// <summary>위 막대 왼쪽의 작은 글자("전투", "스테이지")와 그 아래 값(방금 이긴 판 "2/5", 모험의 방 "2-3").</summary>
+        /// <summary>위 막대 윗줄의 작은 글자("전투", "스테이지")와 그 옆 값(방금 이긴 판 "2/5", 모험의 방 "2-3").</summary>
         public string PlaceLabel { get; }
         public string PlaceValue { get; }
         /// <summary>엘리트나 보스가 있던 판이라 희귀 이상을 보장한 3택이다.</summary>

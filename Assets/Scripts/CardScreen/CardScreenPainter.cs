@@ -53,6 +53,7 @@ namespace DungeonGO2.CardScreen
         private readonly Material _stone;
         private readonly SpriteBoxes _boxes;
         private readonly List<CardTarget> _targets = new List<CardTarget>();
+        private readonly List<DrawnBox> _targetBoxes = new List<DrawnBox>();
 
         public CardScreenPainter(Transform canvasRoot, CardScreenArt art, Material spriteMaterial)
         {
@@ -83,6 +84,15 @@ namespace DungeonGO2.CardScreen
         public PixelPainter Painter => _p;
         public IReadOnlyList<CardTarget> Targets => _targets;
 
+        /// <summary><see cref="Targets"/> 와 같은 차례의 누를 자리와 그 자리를 정한 때(그 뒤에 그린 것은 그 자리보다 위다).</summary>
+        public IReadOnlyList<DrawnBox> TargetBoxes => _targetBoxes;
+
+        private void AddTarget(CardTarget target)
+        {
+            _targets.Add(target);
+            _targetBoxes.Add(new DrawnBox(target.Rect, Order + _p.OrderOffset, _p.Used, target.Button.ToString()));
+        }
+
         /// <summary>3택의 index 번째 카드 자리(제자리).</summary>
         public static RectInt CardRect(int index) => new RectInt(CardX, CardTop + CardStep * index, CardWidth, CardHeight);
 
@@ -107,6 +117,7 @@ namespace DungeonGO2.CardScreen
         {
             _p.Begin();
             _targets.Clear();
+            _targetBoxes.Clear();
             DrawField(fit.VisibleCanvas);
             DrawTopBar(flow, pressed);
             var replacing = flow.Stage == CardStage.Replace || flow.ReplacedSlot.HasValue;
@@ -125,6 +136,7 @@ namespace DungeonGO2.CardScreen
         {
             _p.Begin();
             _targets.Clear();
+            _targetBoxes.Clear();
             var visible = fit.VisibleCanvas;
             DrawField(visible);
             _p.Rect(visible.x, visible.y, visible.width, visible.height, Palette.Dim, Order);
@@ -147,7 +159,7 @@ namespace DungeonGO2.CardScreen
             var button = RunResultView.Button(result.Cards.Count);
             var face = PixelShapes.Button(_p, button.x, button.y, button.width, button.height, ButtonKind.Blue, pressed, Order);
             _p.Text(G11, "처음부터", face.x + face.width / 2, face.y + 5, Palette.Outline, Order, TextAlign.Center);
-            _targets.Add(new CardTarget(button, CardButton.Restart, -1));
+            AddTarget(new CardTarget(button, CardButton.Restart, -1));
             _p.End();
         }
 
@@ -156,6 +168,7 @@ namespace DungeonGO2.CardScreen
         {
             _p.Begin();
             _targets.Clear();
+            _targetBoxes.Clear();
             _p.End();
         }
 
@@ -193,9 +206,8 @@ namespace DungeonGO2.CardScreen
         private void DrawTopBar(CardFlow flow, CardButton pressed)
         {
             PixelShapes.Panel(_p, 0, 0, ScreenLayout.Width, 24, Order);
-            _p.Text(G7, flow.PlaceLabel, 3, 3, Palette.Stone3, Order);
-            _p.Text(G9, flow.PlaceValue, 14, 12, Palette.White, Order, TextAlign.Center);
-            _p.Text(G9, flow.Title, 30, 8, Palette.Gold, Order);
+            TopBarPlace(_p, G7, flow.PlaceLabel, flow.PlaceValue, Order);
+            _p.Text(G9, flow.Title, TopBarTitleX, TopBarTitleY, Palette.Gold, Order);
             if (flow.Stage != CardStage.Offer) return;
 
             var armed = flow.SkipArmed;
@@ -203,7 +215,20 @@ namespace DungeonGO2.CardScreen
             var face = PixelShapes.Button(_p, at.x, at.y, at.width, at.height, armed ? ButtonKind.Red : ButtonKind.Stone, pressed == CardButton.Skip, Order);
             var label = _p.TextSprite(G7, armed ? "한 번 더" : "건너뛰기", Palette.White, armed ? Palette.Outline : (Color32?)null);
             _p.Sprite(label, face.x + (face.width - PixelSnap.Width(label)) / 2, face.y + 4 - (armed ? 1 : 0), Order);
-            _targets.Add(new CardTarget(at, CardButton.Skip, -1));
+            AddTarget(new CardTarget(at, CardButton.Skip, -1));
+        }
+
+        /// <summary>위 막대 아랫줄 제목의 왼쪽 위. 윗줄은 <see cref="TopBarPlace"/> 의 자리다.</summary>
+        public const int TopBarTitleX = 4;
+        public const int TopBarTitleY = 13;
+
+        /// <summary>
+        /// 위 막대 윗줄: 작은 글자(회색)와 그 옆의 값(흰색). 패널 윗변의 밝은 줄과 1px 떨어지고, 아랫줄의 제목, 오른쪽의 건너뛰기와도 떨어져 있다.
+        /// </summary>
+        public static void TopBarPlace(PixelPainter p, PixelFont g7, string label, string value, int order)
+        {
+            var w = p.Text(g7, label ?? "", TopBarTitleX, 3, Palette.Stone3, order).x;
+            p.Text(g7, value ?? "", TopBarTitleX + w + 4, 3, Palette.White, order);
         }
 
         // ---------------------------------------------------------------- 카드
@@ -218,7 +243,7 @@ namespace DungeonGO2.CardScreen
                 var rect = CardRect(i);
                 var dim = picked.HasValue && picked.Value != i;
                 DrawCard(flow.Cards[i], rect.x, rect.y + drop.Value, dim, picked == i, flow.SparkPhase);
-                if (flow.Stage == CardStage.Offer) _targets.Add(new CardTarget(rect, CardButton.Card, i));
+                if (flow.Stage == CardStage.Offer) AddTarget(new CardTarget(rect, CardButton.Card, i));
             }
         }
 
@@ -431,7 +456,7 @@ namespace DungeonGO2.CardScreen
             {
                 var stone = done && flow.StoneFrame && i == flow.ReplacedSlot;
                 DrawRow(i, slots[i], !done && flow.ChosenSlot == i, stone);
-                if (!done) _targets.Add(new CardTarget(RowRect(i), CardButton.Slot, i));
+                if (!done) AddTarget(new CardTarget(RowRect(i), CardButton.Slot, i));
             }
 
             var panel = ScreenLayout.BottomPanel;
@@ -450,8 +475,8 @@ namespace DungeonGO2.CardScreen
             if (chosen.HasValue) _p.Text(G9, ReplaceLabel(G9, flow.Before.Slots[chosen.Value].Skill.Name), face.x + face.width / 2, face.y + 13, Palette.White, Order, TextAlign.Center, Palette.Outline);
             else _p.Text(G9, "버릴 칸을 고르세요", face.x + face.width / 2, face.y + 13, Palette.Stone4, Order, TextAlign.Center);
             if (done) return;
-            _targets.Add(new CardTarget(cancel, CardButton.Cancel, -1));
-            _targets.Add(new CardTarget(replace, CardButton.Replace, -1));
+            AddTarget(new CardTarget(cancel, CardButton.Cancel, -1));
+            AddTarget(new CardTarget(replace, CardButton.Replace, -1));
         }
 
         /// <summary>교체 버튼 안에 글자가 들어가는 폭(버튼 108 에서 양옆 4px).</summary>

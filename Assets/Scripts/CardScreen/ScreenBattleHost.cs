@@ -7,7 +7,7 @@ using UnityEngine;
 namespace DungeonGO2.CardScreen
 {
     /// <summary>
-    /// 판을 전투 화면(BattleScreen)으로 직접 하게 한다. 결과 창의 "계속"을 누르면 결과와 플레이어의 남은 HP 를 런에 알린다.
+    /// 판을 전투 화면(BattleScreen)으로 직접 하게 한다. 결과 창이 뜨면 승패를, "계속"을 누르면 다시 결과와 플레이어의 남은 HP 를 런에 알린다.
     /// 런 도중에는 진 판을 "다시"로 되돌릴 수 없다. 카드 화면이나 런 결과가 떠 있는 동안 전투 화면은 입력을 받지 않는다.
     /// </summary>
     public sealed class ScreenBattleHost : RunBattleHost
@@ -19,6 +19,7 @@ namespace DungeonGO2.CardScreen
         private void Awake()
         {
             screen.AllowRetry = false;
+            screen.Ended += OnEnded;
             screen.Closed += OnClosed;
             screen.SettingsChanged += OnSettingsChanged;
             _subscribed = true;
@@ -27,6 +28,7 @@ namespace DungeonGO2.CardScreen
         private void OnDestroy()
         {
             if (!_subscribed || screen == null) return;
+            screen.Ended -= OnEnded;
             screen.Closed -= OnClosed;
             screen.SettingsChanged -= OnSettingsChanged;
         }
@@ -47,10 +49,10 @@ namespace DungeonGO2.CardScreen
 
         private void OnSettingsChanged() => ChangeSettings(screen.Speed, screen.AutoBattleSetting);
 
-        private void OnClosed(ResultView result)
-        {
-            var hp = result.Result == Result.Win ? screen.Battle.State.Units[0].CurrentHp : 0;
-            Finish(result.Result, hp);
-        }
+        private void OnEnded(ResultView result) => Decide(result.Result, HpLeft(result));
+
+        private void OnClosed(ResultView result) => Finish(result.Result, HpLeft(result));
+
+        private int HpLeft(ResultView result) => result.Result == Result.Win ? screen.Battle.State.Units[0].CurrentHp : 0;
     }
 }
