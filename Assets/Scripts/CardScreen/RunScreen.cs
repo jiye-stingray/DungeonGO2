@@ -166,8 +166,11 @@ namespace DungeonGO2.CardScreen
             if (pointer.press.wasReleasedThisFrame) PointerUp(ToCanvas(pointer.position.ReadValue()));
         }
 
-        /// <summary>누름. 손을 뗄 때 같은 것 위면 눌린다(전투 화면과 같다).</summary>
-        public void PointerDown(Vector2Int canvas) => _down = _painter.HitTest(canvas);
+        /// <summary>
+        /// 누름. 손을 뗄 때 같은 것 위면 눌린다(전투 화면과 같다). 누름을 받지 않는 동안(입력 막기) 누른 것은 기억하지 않아,
+        /// 막기가 끝난 뒤 떼어도 눌리지 않는다.
+        /// </summary>
+        public void PointerDown(Vector2Int canvas) => _down = RunResult != null || Flow != null && Flow.AcceptsInput ? _painter.HitTest(canvas) : null;
 
         public void PointerUp(Vector2Int canvas)
         {

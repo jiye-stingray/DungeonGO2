@@ -94,6 +94,9 @@ namespace DungeonGO2.CardScreen
         /// <summary>카드와 건너뛰기를 누를 수 있다. 카드가 다 자리 잡고 입력 막기가 끝난 뒤다(명세 11-4).</summary>
         public bool InputOpen => Stage == CardStage.Offer && Elapsed >= _t.Settled(Cards.Count) + _t.InputBlockSeconds;
 
+        /// <summary>지금 누름을 받는지. 3택은 입력 막기가 끝난 뒤, 교체 화면은 언제나, 고른 뒤에는 받지 않는다.</summary>
+        public bool AcceptsInput => Stage == CardStage.Offer ? InputOpen : Stage == CardStage.Replace;
+
         public string Title
         {
             get

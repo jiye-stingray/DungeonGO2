@@ -69,8 +69,13 @@ namespace DungeonGO2.CardScreen
                 chip.Add(new ChipPart(card.IsSkill ? $"Lv{offer.NextLevel}" : $"{offer.NextLevel}개째", ChipTone.Plain));
                 chip.Add(new ChipPart(label.Length > 0 ? label + " " + change : change, ChipTone.Number));
             }
+            else
+            {
+                var newChip = texts.NewChip(card);
+                if (newChip != null) chip.Add(new ChipPart(newChip, ChipTone.Plain));
+            }
 
-            return new CardFace(offer, card.Name, texts.Line(card), chip);
+            return new CardFace(offer, card.Name, texts.Line(card, offer.NextLevel), chip);
         }
 
         /// <summary>고른 직후 위 막대의 제목(명세 4). 처음이면 "획득!", 레벨업이면 "Lv2!", 진화면 "진화!" 다. 스탯은 쌓여도 "획득!" 이다.</summary>

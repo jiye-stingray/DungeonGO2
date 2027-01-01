@@ -204,11 +204,11 @@ namespace DungeonGO2.Run
                 var id = (string)text.Element("id");
                 try
                 {
-                    Keys(text, "augment text", "id", "line", "change", "evolved");
+                    Keys(text, "augment text", "id", "line", "change", "evolved", "newChip");
                     var change = Need(text, "change");
                     Keys(change, "change", "label", "value");
                     return new AugmentTextDef(Text(text, "id"), Text(text, "line"), change.Element("label") == null ? null : Text(change, "label"), Text(change, "value"),
-                        text.Element("evolved") == null ? null : Text(text, "evolved"));
+                        text.Element("evolved") == null ? null : Text(text, "evolved"), text.Element("newChip") == null ? null : Text(text, "newChip"));
                 }
                 catch (ArgumentException e)
                 {

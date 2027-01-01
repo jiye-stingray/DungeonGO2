@@ -371,6 +371,32 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             Assert.AreNotEqual(CardStage.Offer, flow.Stage);
         }
 
+        /// <summary>입력을 막는 동안 누른 것은 막기가 끝난 뒤 떼어도 눌리지 않는다. 누름과 뗌이 모두 막기가 끝난 뒤여야 한다.</summary>
+        [UnityTest]
+        public IEnumerator A_press_during_the_input_block_does_not_count_after_it_opens([Values(CardButton.Card, CardButton.Skip)] CardButton button)
+        {
+            _manualClock = true;
+            yield return Build(3);
+            for (var frame = 0; frame < MaxFrames && _screen.Flow == null; frame++) yield return null;
+            var flow = _screen.Flow;
+            Assert.IsNotNull(flow);
+            Assert.IsFalse(flow.InputOpen);
+            var at = Center(Target(button, button == CardButton.Card ? 0 : -1).Rect);
+            _screen.PointerDown(at);
+            _clock += flow.Timings.Settled(flow.Cards.Count) + flow.Timings.InputBlockSeconds + 1f;
+            yield return null;
+            Assert.IsTrue(flow.InputOpen);
+            _screen.PointerUp(at);
+            Assert.AreEqual(CardStage.Offer, flow.Stage, "막는 동안 누른 카드는 고르지 않는다");
+            Assert.IsFalse(flow.SkipArmed, "막는 동안 누른 건너뛰기는 눌리지 않는다");
+
+            _screen.PointerDown(at);
+            _screen.PointerUp(at);
+            Assert.IsTrue(button == CardButton.Card ? flow.Stage != CardStage.Offer : flow.SkipArmed, "막기가 끝난 뒤 누르고 떼면 눌린다");
+        }
+
+        private static Vector2Int Center(RectInt rect) => new Vector2Int(rect.x + rect.width / 2, rect.y + rect.height / 2);
+
         // ---------------------------------------------------------------- 캡처
 
         private static string CaptureDir

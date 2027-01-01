@@ -12,8 +12,9 @@ namespace DungeonGO2.Run
     /// </summary>
     public sealed class AugmentTextDef
     {
-        public AugmentTextDef(string augmentId, string line, string changeLabel, string changeValue, string evolvedLine)
+        public AugmentTextDef(string augmentId, string line, string changeLabel, string changeValue, string evolvedLine, string newChip = null)
         {
+            if (newChip != null && newChip.Length == 0) throw new ArgumentException("newChip is empty");
             if (string.IsNullOrEmpty(augmentId)) throw new ArgumentException("augmentId is empty");
             if (string.IsNullOrEmpty(line)) throw new ArgumentException("line is empty");
             if (string.IsNullOrEmpty(changeValue)) throw new ArgumentException("change.value is empty");
@@ -22,10 +23,11 @@ namespace DungeonGO2.Run
             ChangeLabel = changeLabel ?? "";
             ChangeValue = changeValue;
             EvolvedLine = evolvedLine;
+            NewChip = newChip;
         }
 
         public string AugmentId { get; }
-        /// <summary>카드의 한 줄 설명. 레벨 1(스탯은 한 벌)의 값으로 채운다.</summary>
+        /// <summary>카드의 한 줄 설명. 얻게 될 레벨(스탯은 한 벌)의 값으로 채운다.</summary>
         public string Line { get; }
         /// <summary>레벨이 오를 때 바뀌는 값의 이름("피해"). 없으면 빈 글이다.</summary>
         public string ChangeLabel { get; }
@@ -33,6 +35,8 @@ namespace DungeonGO2.Run
         public string ChangeValue { get; }
         /// <summary>진화하면 더해지는 것. 진화한 스킬로 채운다. 스탯 카드는 null 이다.</summary>
         public string EvolvedLine { get; }
+        /// <summary>처음 얻는 카드의 빈 칩 자리에 적는 것(한 줄에 다 못 쓴 효과). 레벨 1 의 값으로 채운다. 없으면 null 이다.</summary>
+        public string NewChip { get; }
     }
 
     /// <summary>
@@ -67,8 +71,14 @@ namespace DungeonGO2.Run
                 {
                     // 카드가 보일 수 있는 모든 레벨에서 채워 본다. 스탯은 쌓인 수의 끝이 없으니 한 벌과 두 벌만 본다.
                     var top = card.IsSkill ? catalog.Config.MaxLevel - 1 : 2;
+                    for (var level = 1; level <= top; level++)
+                    {
+                        Change(card, level);
+                        if (card.IsSkill) Line(card, level);
+                    }
+
                     Line(card);
-                    for (var level = 1; level <= top; level++) Change(card, level);
+                    NewChip(card);
                     if (card.IsSkill) Evolved(card);
                 }
                 catch (ArgumentException e)
@@ -90,8 +100,15 @@ namespace DungeonGO2.Run
         /// <summary>카드 이름. 진화 카드는 진화한 스킬의 이름이다.</summary>
         public string Name(AugmentDef card, bool evolved = false) => evolved ? Need(card).EvolvedSkill.Name : card.Name;
 
-        /// <summary>처음 얻을 때의 한 줄 설명. 레벨 1 의 값이다.</summary>
-        public string Line(AugmentDef card) => Fill(this[card.Id].Line, card, 1, false);
+        /// <summary>한 줄 설명. 스킬 카드는 그 레벨의 값이고(레벨업 카드는 얻게 될 레벨), 스탯 카드는 한 벌의 값이다.</summary>
+        public string Line(AugmentDef card, int level = 1) => Fill(this[card.Id].Line, card, card.IsSkill ? level : 1, false);
+
+        /// <summary>처음 얻는 카드의 칩 글. 문구 파일에 없으면 null 이다.</summary>
+        public string NewChip(AugmentDef card)
+        {
+            var template = this[card.Id].NewChip;
+            return template == null ? null : Fill(template, card, 1, false);
+        }
 
         /// <summary>진화하면 더해지는 것("+ 독을 한 스택 더").</summary>
         public string Evolved(AugmentDef card) => Fill(this[Need(card).Id].EvolvedLine, card, 0, true);

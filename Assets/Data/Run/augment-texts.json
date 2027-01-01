@@ -83,7 +83,8 @@
         },
         {
             "id": "aug_venom_hunter",
-            "line": "공격에 독, 독 {minstacks} 적 +{bonus}%",
+            "line": "독 {minstacks}스택 적 스킬 +{bonus}%",
+            "newChip": "일반 공격에 독",
             "change": {
                 "label": "스킬",
                 "value": "+{bonus}%"

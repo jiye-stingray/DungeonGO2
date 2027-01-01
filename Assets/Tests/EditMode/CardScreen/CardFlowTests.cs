@@ -238,6 +238,40 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
             Assert.That(checkedBattles, Is.EqualTo(RunFixture.Trial.BattleCount));
         }
 
+        /// <summary>레벨업 카드의 한 줄 설명은 얻게 될 레벨의 값이다. 방패 치기는 레벨 2 에서 피해와 함께 기절 확률도 오른다.</summary>
+        [Test]
+        public void A_level_up_card_describes_the_level_it_becomes()
+        {
+            var card = RunFixture.Trial.Catalog["aug_shield_bash"];
+            int Stun(int level) => card.Skill.AtLevel(level).Effects.OfType<ApplyStatusEffect>().Single().Chance;
+            Assert.That(Stun(2), Is.Not.EqualTo(Stun(1)), "this test needs a level 2 stun chance that differs from level 1");
+
+            var face = CardFace.Of(new OfferCard(card, 1, 2, false, null, false), RunFixture.Texts);
+
+            StringAssert.Contains(Stun(2) + "%", face.Line);
+            StringAssert.DoesNotContain(Stun(1) + "%", face.Line);
+        }
+
+        /// <summary>문구 파일의 newChip 은 처음 얻는 카드의 빈 칩 자리에만 보인다. 레벨업 카드는 원래 칩이다.</summary>
+        [Test]
+        public void A_new_chip_shows_only_on_a_new_card()
+        {
+            var withChip = RunFixture.Trial.Catalog.Augments.Where(card => RunFixture.Texts[card.Id].NewChip != null).ToList();
+            Assert.That(withChip, Is.Not.Empty, "a card text has newChip");
+            foreach (var card in withChip)
+            {
+                var first = CardFace.Of(new OfferCard(card, 0, 1, false, null, false), RunFixture.Texts);
+                Assert.That(first.Chip.Select(part => part.Text), Is.EqualTo(new[] { RunFixture.Texts.NewChip(card) }), card.Id);
+
+                var levelUp = CardFace.Of(new OfferCard(card, 1, 2, false, null, false), RunFixture.Texts);
+                Assert.That(levelUp.Chip.Select(part => part.Text), Has.No.Member(RunFixture.Texts.NewChip(card)), card.Id);
+                Assert.That(levelUp.Chip.Last().Text, Does.Contain(RunFixture.Texts.Change(card, 2)), card.Id);
+            }
+
+            var plain = RunFixture.Trial.Catalog.Augments.First(card => RunFixture.Texts[card.Id].NewChip == null && card.Kind != AugmentKind.ActiveSkill);
+            Assert.That(CardFace.Of(new OfferCard(plain, 0, 1, false, null, false), RunFixture.Texts).Chip, Is.Empty, "newChip 이 없는 새 카드는 칩이 없다");
+        }
+
         [Test]
         public void The_flow_refuses_a_run_that_is_not_offering()
         {

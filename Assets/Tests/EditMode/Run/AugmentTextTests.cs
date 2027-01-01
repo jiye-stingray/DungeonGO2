@@ -24,7 +24,7 @@ namespace DungeonGO2.Tests.EditMode.Run
         [TestCase("aug_toxic_touch", "공격 뒤 #% 독", "#%", "#%", "+ 독을 #스택 더")]
         [TestCase("aug_last_stand", "HP #% 이하 쉴드 #%", "#%", "#%", "+ #턴 공격력 업")]
         [TestCase("aug_kill_energy", "처치하면 에너지 +#", "+#", "+#", "+ 최대 HP #% 회복")]
-        [TestCase("aug_venom_hunter", "공격에 독, 독 # 적 +#%", "+#%", "+#%", "+ 스킬 피해 #% 추가타")]
+        [TestCase("aug_venom_hunter", "독 #스택 적 스킬 +#%", "+#%", "+#%", "+ 스킬 피해 #% 추가타")]
         public void SkillCard_FillsFromLevelOneTwoAndEvolved(string id, string line, string level1, string level2, string evolved)
         {
             var card = Card(id);
