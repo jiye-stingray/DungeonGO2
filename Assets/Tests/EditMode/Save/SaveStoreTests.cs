@@ -384,6 +384,111 @@ namespace DungeonGO2.Tests.EditMode.Save
             foreach (var odd in new[] { "01", "02", "03", "04", "05", "+7", "8 " }) Assert.AreEqual("someone " + odd, storage.Text(SaveStore.CopyPrefix + odd + SaveStore.CopySuffix));
         }
 
+        /// <summary>다른 칸의 글자 값이 짝 없는 서로게이트(`\\ud800`)여도 읽기는 예외를 내지 않고 온전한 칸으로 잇는다.</summary>
+        [Test]
+        public void LoneSurrogateInAnotherSlot_DoesNotStopTheLoad()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            var text = Encoding.UTF8.GetString(SaveFormat.Current.Write(Second, 2)).Replace("char_elf", "\\ud800");
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes(text);
+            SaveLoad load = null;
+            Assert.DoesNotThrow(() => load = LoadTrial(storage));
+            Assert.AreEqual(Json(First), Json(load.Data));
+        }
+
+        /// <summary>확인 읽기에 실패한 칸을 다음 저장 때 읽지 못해도, 그 칸의 순번을 다시 쓰지 않는다. 성공을 돌려준 저장이 다시 켰을 때 나온다.</summary>
+        [Test]
+        public void RetryWhileTheUnconfirmedSlotCannotBeRead_DoesNotReuseItsNumber()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            var load = LoadTrial(storage);
+            // 세 칸을 읽고(1~3) 빈 save-1 에 쓴 뒤(4) 확인 읽기(5)가 실패한다.
+            storage.FaultAt = storage.Operations + 5;
+            storage.FaultKind = Fault.Fail;
+            Assert.IsFalse(load.Save(Second).Succeeded);
+            storage.FaultAt = null;
+            storage.CannotRead.Add(Slots[1]);
+            var latest = First.WithSettings(new GameSettings(9, true));
+            var result = load.Save(latest);
+            storage.CannotRead.Clear();
+            if (result.Succeeded) Assert.AreEqual(Json(latest), Json(LoadTrial(storage).Data), "a save that succeeded comes back after a restart");
+        }
+
+        /// <summary>다른 읽기가 남긴 더 새 저장을 이 읽기가 저장할 때 읽지 못해도, 그 순번으로 오래된 상태를 쓰지 않는다.</summary>
+        [Test]
+        public void NewerSaveThatCannotBeReadWhileSaving_IsNotBuried()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes("{broken");
+            var a = LoadTrial(storage);
+            var b = LoadTrial(storage);
+            var newer = First.WithSettings(new GameSettings(6, true));
+            Assert.AreEqual(Slots[2], b.Save(newer).Slot);
+            storage.CannotRead.Add(Slots[2]);
+            a.Save(First.WithSettings(new GameSettings(5, true)));
+            storage.CannotRead.Clear();
+            Assert.AreEqual(Json(newer), Json(LoadTrial(storage).Data), "the newer save of the other load survives");
+        }
+
+        /// <summary>다른 읽기가 이 읽기의 실패한 시도와 같은 바이트를 다른 칸에 저장했으면, 그것은 이 읽기의 시도가 아니다.</summary>
+        [Test]
+        public void SameBytesSavedByAnotherLoad_AreNotTakenForOwnAttempt()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            var a = LoadTrial(storage);
+            var b = LoadTrial(storage);
+            // A: 세 칸을 읽고(1~3) 빈 save-1 에 쓰다가(4) 반만 쓰고 실패한다.
+            storage.FaultAt = storage.Operations + 4;
+            storage.FaultKind = Fault.Fail;
+            Assert.IsFalse(a.Save(Second).Succeeded);
+            storage.FaultAt = null;
+            // B: 같은 상태를 같은 순번으로 빈 save-2 에 저장한다.
+            Assert.AreEqual(Slots[2], b.Save(Second).Slot);
+            Assert.IsFalse(a.Save(First.WithSettings(new GameSettings(9, true))).Succeeded, "A has not seen B's save; load again");
+        }
+
+        /// <summary>
+        /// 지금 데이터로 잇지 못하는 런을 두 번 저장해도 이어지는 런이 든 칸을 지킨다. 그 뒤 쓰기가 일부만 되어도 이어지는 런이 남는다.
+        /// </summary>
+        [Test]
+        public void SavingARunThatDoesNotFitTwice_KeepsTheRunThatFits()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], Third, 1);
+            var load = LoadTrial(storage);
+            Assert.IsNotNull(load.Run);
+            var misfit = SaveFormat.Current.Read(Encoding.UTF8.GetBytes(WithHpMinusOne(Json(Third))));
+            Assert.IsTrue(load.Save(misfit).Succeeded);
+            Assert.IsTrue(load.Save(misfit.WithSettings(new GameSettings(2, false))).Succeeded);
+            // 세 칸을 읽고(1~3) 남은 save-0 에 쓸 때(4) 일부만 쓰인다.
+            storage.FaultAt = storage.Operations + 4;
+            storage.FaultKind = Fault.Torn;
+            load.Save(misfit.WithSettings(new GameSettings(4, false)));
+            storage.FaultAt = null;
+            Assert.IsNotNull(LoadTrial(storage).Run, "the run that fits survives");
+        }
+
+        /// <summary>남긴 파일의 번호가 정수 끝에 닿아도 남긴 파일을 덮어쓰지 않는다.</summary>
+        [Test]
+        public void CopyNumberAtItsLimit_DoesNotOverwriteACopy()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes("{one");
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{two");
+            storage.Files[SaveStore.CopyPrefix + int.MaxValue + SaveStore.CopySuffix] = Encoding.UTF8.GetBytes("{last");
+            var load = LoadTrial(storage);
+            load.Save(Second);
+            load.Save(Second.WithSettings(new GameSettings(2, false)));
+            var copies = storage.Files.Where(file => file.Key.StartsWith(SaveStore.CopyPrefix, StringComparison.Ordinal)).Select(file => Encoding.UTF8.GetString(file.Value)).ToList();
+            Assert.Contains("{one", copies);
+            Assert.Contains("{last", copies);
+        }
+
         /// <summary>읽기의 모든 동작에서 저장소가 실패해도 읽기는 예외를 내지 않고, 읽지 못한 칸을 알린다.</summary>
         [Test]
         public void LoadWithAFailingStorage_NeverThrows()
