@@ -184,6 +184,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         [TestCase("\"startHp\": 400, \"startHp\": 500, ", "player has startHp twice")]
         [TestCase("\"startHP\": 400, ", "player has an unknown field: startHP")]
+
         public void Reader_RejectsWhatTheToolRejectsInTheBattleFile(string field, string word)
         {
             var battle = Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json"));
@@ -191,6 +192,30 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreNotEqual(battle, changed, "the battle file changed, fix this test");
             var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
             StringAssert.Contains(word, Assert.Catch<ArgumentException>(() => reader.Battle(Encoding.UTF8.GetBytes(changed), 1)).Message);
+        }
+
+        [Test]
+        public void Reader_ReadsEscapedFieldNamesLikeTheCli()
+        {
+            var battle = Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json"));
+            var changed = battle.Replace("\"sourceId\": \"player\",", "\"sourceId\": \"player\", \"start\\u0048p\": 123,")
+                .Replace("\"id\": \"skill_cleave\", \"source\": \"Run\"", "\"id\": \"skill_cleave\", \"source\": \"Run\", \"l\\u0065vel\": 2");
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+
+            var player = reader.Battle(Encoding.UTF8.GetBytes(changed), 1).Player;
+
+            Assert.AreEqual(123, player.StartHp);
+            Assert.AreEqual(2, player.Skills.Single(skill => skill.Def.Id == "skill_cleave").Def.Level);
+        }
+
+        [Test]
+        public void Reader_RejectsANullSkillList()
+        {
+            var battle = Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json"));
+            var changed = new System.Text.RegularExpressions.Regex("\"skills\": \\[[^\\]]*\\]").Replace(battle, "\"skills\": null", 1);
+            Assert.AreNotEqual(battle, changed, "the battle file changed, fix this test");
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            StringAssert.Contains("skills cannot be null", Assert.Catch<ArgumentException>(() => reader.Battle(Encoding.UTF8.GetBytes(changed), 1)).Message);
         }
 
         [TestCase("\"level\": 2, \"level\": 1", "skills has level twice")]
@@ -260,6 +285,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             "effects is null")]
         [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"cooldownTurns\": null }", "cooldownTurns cannot be null")]
         [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100, \"damageOptions\": { \"unavoidable\": null } } ] }", "unavoidable cannot be null")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"levelTable\": { \"2\": { \"co\\u0065fPercent\": -2 } } }", "coefPercent")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"StatMod\" } ] }", "statModifier is missing")]
         public void Reader_RejectsWhatTheToolRejects(string json, string word)
         {
             StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);

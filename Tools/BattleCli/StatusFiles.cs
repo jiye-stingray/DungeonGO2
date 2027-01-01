@@ -27,6 +27,7 @@ internal static class StatusFiles
 
     private static StatusDef ToStatus(StatusFile status)
     {
+        if (status.Name == null) throw new ArgumentException("name is missing");
         NotYet("failChance", status.FailChance != null);
         NotYet("thawPerTurn", status.ThawPerTurn != null);
         NotYet("healTakenPercent", status.HealTakenPercent != null);

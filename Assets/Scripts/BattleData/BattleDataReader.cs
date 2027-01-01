@@ -11,7 +11,7 @@ namespace DungeonGO2.Battle.Data
 {
     /// <summary>
     /// Assets/Data/Battle 형식의 JSON 을 전투 설정으로 읽는다. 파일을 찾지 않고 내용만 받아, 테스트는 파일에서, 화면은 에셋에서 같은 읽기를 쓴다.
-    /// 모르는 값의 거절은 터미널 도구의 일이라 여기서는 필요한 값만 읽는다.
+    /// 스킬·상태 파일과 판 파일의 유닛은 터미널 도구(Tools/BattleCli)처럼 모르는 칸, 겹친 칸, 자리에 맞지 않는 값을 거절한다.
     /// </summary>
     public sealed class BattleDataReader
     {
@@ -107,6 +107,7 @@ namespace DungeonGO2.Battle.Data
         private UnitSetup ToUnit(XElement unit, string name, string[] keys)
         {
             CheckObject(unit, name, keys);
+            NotNull(unit, "modifiers", "skills", "immuneCategories");
             return new UnitSetup
             {
                 SourceId = Text(unit, "sourceId"),
@@ -277,7 +278,7 @@ namespace DungeonGO2.Battle.Data
                     return new ApplyStatusEffect(_statuses[Text(effect, "statusId")], OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
                         OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.StatMod:
-                    return new StatModEffect(ToChange(effect.Element("statModifier")), OptionalWhole(effect, "maxStacks"), OptionalWhole(effect, "durationTurns"), target);
+                    return new StatModEffect(ToChange(Value(effect, "statModifier")), OptionalWhole(effect, "maxStacks"), OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.EnergyMod:
                     return new EnergyEffect(Whole(effect, "energyAmount"), target);
                 default:
@@ -287,7 +288,32 @@ namespace DungeonGO2.Battle.Data
 
         private static XElement Parse(byte[] json)
         {
-            using (var reader = JsonReaderWriterFactory.CreateJsonReader(json, XmlDictionaryReaderQuotas.Max)) return XElement.Load(reader);
+            XElement root;
+            using (var reader = JsonReaderWriterFactory.CreateJsonReader(json, XmlDictionaryReaderQuotas.Max)) root = XElement.Load(reader);
+            // XML 이름으로 읽지 못한 칸 이름(이스케이프를 쓴 이름 등)은 item 속성에 온다. XML 이름이 될 수 있는 것은 그 이름으로 옮겨 같은 칸으로 찾는다.
+            foreach (var element in root.DescendantsAndSelf().Where(element => element.Attribute("item") != null).ToList())
+            {
+                var key = element.Attribute("item").Value;
+                if (!IsXmlName(key)) continue;
+                element.Name = key;
+                element.Attribute("item").Remove();
+            }
+
+            return root;
+        }
+
+        private static bool IsXmlName(string key)
+        {
+            if (key.Length == 0) return false;
+            try
+            {
+                XmlConvert.VerifyNCName(key);
+                return true;
+            }
+            catch (XmlException)
+            {
+                return false;
+            }
         }
 
         /// <summary>맨 위가 목록인 파일(skills.json, statuses.json)의 항목.</summary>
