@@ -51,6 +51,7 @@ namespace DungeonGO2.BattleLab
             {
                 ["auto"] = (() => new AutoStyle(), Unchanged),
                 ["immediate"] = (() => new AutoStyle(), Immediate),
+                ["highest"] = (() => new AutoStyle(), Highest),
                 ["save"] = (() => new SaveStyle(), Immediate),
                 ["random"] = (() => new RandomStyle(), Unchanged)
             };
@@ -69,6 +70,13 @@ namespace DungeonGO2.BattleLab
         /// <summary>바로 쓰기. 낼 수 있는 스킬을 바로 쓰고 회복을 앞세우지 않는다. 몬스터가 쓰는 규칙과 같다.</summary>
         private static AutoBattlePolicy Immediate(AutoBattlePolicy policy) =>
             new AutoBattlePolicy(policy.SkillPriority, policy.HealThresholdPercent, policy.PreferAoeWhenEnemies, EnergyUse.Immediate, false);
+
+        /// <summary>가장 비싼 스킬까지 모았다 쓰기. 회복 먼저와 나머지는 설정 파일 그대로다.</summary>
+        private static AutoBattlePolicy Highest(AutoBattlePolicy policy) => WithEnergyUse(policy, EnergyUse.SaveForHighestCost);
+
+        /// <summary>정책에서 에너지 쓰는 때만 바꾼다.</summary>
+        internal static AutoBattlePolicy WithEnergyUse(AutoBattlePolicy policy, EnergyUse energyUse) =>
+            new AutoBattlePolicy(policy.SkillPriority, policy.HealThresholdPercent, policy.PreferAoeWhenEnemies, energyUse, policy.HealFirst);
     }
 
     /// <summary>실험에 넣은 방식 하나. 이름은 결과에 쓰고, 판을 돌릴 때는 Create 로 새로 만든다. Policy 는 판의 자동전투 정책을 바꾼다.</summary>
@@ -86,7 +94,7 @@ namespace DungeonGO2.BattleLab
         public Func<AutoBattlePolicy, AutoBattlePolicy> Policy { get; }
     }
 
-    /// <summary>전투가 행동을 고른다. auto 는 설정 파일의 정책 그대로, immediate 는 바로 쓰기다.</summary>
+    /// <summary>전투가 행동을 고른다. auto 는 설정 파일의 정책 그대로, immediate 는 바로 쓰기, highest 는 가장 비싼 스킬까지 모았다 쓰기다.</summary>
     internal sealed class AutoStyle : PlayStyle
     {
         public override bool Manual => false;

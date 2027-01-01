@@ -239,8 +239,10 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         [Test]
         public void Hit_FlashesAndShowsTheDamage()
         {
-            var group = GroupWith(cue => cue.Kind == CueKind.Hit && cue.HpDamage > 0 && !cue.IsCrit && cue.UnitId != 0);
-            var hit = _script.Groups[group].Cues.First(cue => cue.Kind == CueKind.Hit);
+            // 죽는 유닛은 사망 연출로 이어지므로 살아남는 타격을 본다.
+            bool Survived(PlaybackCue cue) => cue.Kind == CueKind.Hit && cue.HpDamage > 0 && !cue.IsCrit && cue.UnitId != 0 && cue.HpAfter > 0;
+            var group = GroupWith(Survived);
+            var hit = _script.Groups[group].Cues.First(Survived);
             TickTo(_director.Cursor.StartMs(group) + 10);
 
             Assert.IsTrue(_director.ViewOf(hit.UnitId.Value).Flashing);

@@ -621,7 +621,11 @@ namespace DungeonGO2.Battle
             var action = skill == null ? ActionType.BasicAttack : ActionType.Skill;
 
             var energyBefore = unit.Energy;
-            if (skill != null) unit.Energy -= skill.Def.Cost;
+            if (skill != null)
+            {
+                unit.Energy -= skill.Def.Cost;
+                skill.UsesThisBattle++;
+            }
 
             State.Phase = Phase.Targeting;
             var rule = chosenBy == Chooser.Manual ? TargetRule.Focus : TargetRule.Default;

@@ -3,7 +3,7 @@
     "maxRounds": 50,
     "speedOptions": [1, 2, 3],
     "damage": { "defenseConstant": 100, "minDamage": 1, "variancePercent": 5 },
-    "autoBattlePolicy": { "skillPriority": "HighestCost", "healThresholdPercent": 50, "preferAoeWhenEnemies": 3, "energyUse": "SaveForHighestCost", "healFirst": true },
+    "autoBattlePolicy": { "skillPriority": "HighestCost", "healThresholdPercent": 50, "preferAoeWhenEnemies": 3, "energyUse": "Rotate", "healFirst": true },
     "statLimits": {
         "hp": { "min": 1, "max": null },
         "atk": { "min": 1, "max": null },

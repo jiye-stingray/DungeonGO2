@@ -46,7 +46,7 @@ store.Save(data.WithRun(SavedRun.Of(run)));   // 차례가 바뀔 때마다. 전
 
 | 완료조건 | 확인 |
 |---|---|
-| 시험 런의 모든 차례(전투 전, 카드 고르기, 교체, 끝남)에서 저장했다 읽어 이은 결과가 끊지 않은 것과 같다. 여러 시드 | `SaveRunTests.ResumeAtEveryStep_EndsLikeTheRunWithoutABreak`(시드 6개, 차례마다), `Seeds_CoverEveryPhase`(다섯 차례가 모두 나옴), `CrashInBattle_ReplaysTheSameBattleFromTheStart`, `ResumeInReplace_CancelGoesBackToTheSameOffer`, `EndedRun_ComesBackEnded` |
+| 시험 런의 모든 차례(전투 전, 카드 고르기, 교체, 끝남)에서 저장했다 읽어 이은 결과가 끊지 않은 것과 같다. 여러 시드 | `SaveRunTests.ResumeAtEveryStep_EndsLikeTheRunWithoutABreak`(시드 8개, 차례마다), `Seeds_CoverEveryPhase`(다섯 차례가 모두 나옴), `CrashInBattle_ReplaysTheSameBattleFromTheStart`, `ResumeInReplace_CancelGoesBackToTheSameOffer`, `EndedRun_ComesBackEnded` |
 | 쓰다 끊긴 파일, 빈 파일, 깨진 파일, 더 새 버전, 옛 버전마다 테스트 | `SaveFormatTests`(`CutFile_IsNotJson` 모든 바이트, `EmptyFile_IsEmpty`, `BrokenFile_IsNotJson`, `RandomBytes_AreNeverRead`, `FlippedByte_...`, `NewerVersion_IsNewerVersion`, `OlderVersionWithoutMigration_IsUnsupported`, `OldVersion_IsMigratedStepByStep`, `FrozenVersion1File_IsStillRead`), `SaveStoreTests`(`CrashAtEveryOperation_...`, `UnreadableMain_...` 여섯 이유, `BothUnreadable_...`, `NewerMain_...`, `OldMain_...`) |
 | 사람이 열어 볼 수 있고 JSON 에 주석이 없다 | `File_IsReadableJsonWithoutComments`, `save-check.sh` 의 파이썬 `json.loads` 와 주석 검사, 얼린 파일 `Assets/Tests/EditMode/Save/Fixtures/save-v1.json` |
 | .NET, EditMode, CI 통과 | `Tools/save-check.sh`, 유니티 EditMode 전체, PR 체크 |

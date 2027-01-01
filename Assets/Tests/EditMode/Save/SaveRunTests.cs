@@ -12,7 +12,7 @@ namespace DungeonGO2.Tests.EditMode.Save
     /// <summary>진행 중인 런을 저장하고 이어 가기. 시험 런을 여러 시드로 끝까지 돌린다.</summary>
     public sealed class SaveRunTests
     {
-        private static readonly int[] Seeds = { 1, 7, 42, 918273, 20270101, -5 };
+        private static readonly int[] Seeds = { 1, 3, 6, 7, 42, 918273, 20270101, -5 };
 
         /// <summary>끊지 않고 끝까지 한 런. 차례마다 한 일과 그 뒤의 모습이다.</summary>
         private static (List<string> Steps, List<RunPhase> Phases, string End) Straight(int seed)

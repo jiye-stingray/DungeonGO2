@@ -31,9 +31,9 @@ unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
 22 TurnStarted actor=0
 23 ActionChosen actor=0 action=Skill skill=2:skill_cleave targets=1,2,3 energy=3->0 by=Manual
 24 TargetsResolved actor=0 type=AllEnemies requested=1,2,3 resolved=1,2,3
-25 Damaged actor=0 target=1 kind=Skill skill=2:skill_cleave damage=86 hp=434 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:104.2
-26 Damaged actor=0 target=2 kind=Skill skill=2:skill_cleave damage=86 hp=214 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:103.6
-27 Damaged actor=0 target=3 kind=Skill skill=2:skill_cleave damage=82 hp=218 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.3
+25 Damaged actor=0 target=1 kind=Skill skill=2:skill_cleave damage=138 hp=382 steps=base:160,defense:133.3,bonus:133.3,crit:133.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:104.2
+26 Damaged actor=0 target=2 kind=Skill skill=2:skill_cleave damage=138 hp=162 steps=base:160,defense:133.3,bonus:133.3,crit:133.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:103.6
+27 Damaged actor=0 target=3 kind=Skill skill=2:skill_cleave damage=132 hp=168 steps=base:160,defense:133.3,bonus:133.3,crit:133.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.3
 28 TurnStarted actor=1
 29 ActionChosen actor=1 action=BasicAttack targets=0 energy=1->1 by=AutoBattle
 30 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
@@ -51,7 +51,7 @@ unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
 42 TurnStarted actor=0
 43 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=Manual
 44 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1
-45 Damaged actor=0 target=1 kind=Basic damage=82 hp=352 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.2
+45 Damaged actor=0 target=1 kind=Basic damage=82 hp=300 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.2
 46 EnergyChanged actor=0 target=0 amount=1 energy=1
 47 TurnStarted actor=1
 48 ActionChosen actor=1 action=Skill skill=3:skill_king_slam targets=0 energy=2->0 by=AutoBattle
@@ -69,7 +69,7 @@ unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
 60 TurnStarted actor=0
 61 ActionChosen actor=0 action=BasicAttack targets=1 energy=1->1 by=Manual
 62 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1
-63 Damaged actor=0 target=1 kind=Basic damage=87 hp=265 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:104.7
+63 Damaged actor=0 target=1 kind=Basic damage=87 hp=213 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:104.7
 64 EnergyChanged actor=0 target=0 amount=1 energy=2
 65 TurnStarted actor=1
 66 ActionChosen actor=1 action=BasicAttack targets=0 energy=0->0 by=AutoBattle
@@ -88,7 +88,7 @@ unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
 79 TurnStarted actor=0
 80 ActionChosen actor=0 action=BasicAttack targets=1 energy=2->2 by=Manual
 81 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=1 resolved=1
-82 Damaged actor=0 target=1 kind=Basic damage=81 hp=184 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:97.9
+82 Damaged actor=0 target=1 kind=Basic damage=81 hp=132 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:97.9
 83 EnergyChanged actor=0 target=0 amount=1 energy=3
 84 TurnStarted actor=1
 85 ActionChosen actor=1 action=BasicAttack targets=0 energy=1->1 by=AutoBattle
@@ -107,78 +107,37 @@ unit 3 Enemy Normal mon_slime_01 slot=2 hp=300 atk=40 spd=8
 98 TurnStarted actor=0
 99 ActionChosen actor=0 action=Skill skill=2:skill_cleave targets=1,2,3 energy=3->0 by=Manual
 100 TargetsResolved actor=0 type=AllEnemies requested=1,2,3 resolved=1,2,3
-101 Damaged actor=0 target=1 kind=Skill skill=2:skill_cleave damage=125 crit=True hp=59 steps=base:100,defense:83.3,bonus:83.3,crit:125 layers=Defense:83.3,Attacker:100,Target:100,Crit:150,Variance:100.1
-102 Damaged actor=0 target=2 kind=Skill skill=2:skill_cleave damage=81 hp=133 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:98.1
-103 Damaged actor=0 target=3 kind=Skill skill=2:skill_cleave damage=86 hp=132 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:103.7
-104 TurnStarted actor=1
-105 ActionChosen actor=1 action=Skill skill=3:skill_king_slam targets=0 energy=2->0 by=AutoBattle
-106 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
-107 Damaged actor=1 target=0 kind=Skill skill=3:skill_king_slam damage=66 hp=502 steps=base:100,defense:66.6,bonus:66.6,crit:66.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.7
-108 TurnStarted actor=2
-109 ActionChosen actor=2 action=BasicAttack targets=0
-110 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
-111 Damaged actor=2 target=0 kind=Basic damage=27 hp=475 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:101.6
-112 TurnStarted actor=3
-113 ActionChosen actor=3 action=BasicAttack targets=0
-114 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-115 Damaged actor=3 target=0 kind=Basic damage=25 hp=450 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:95.1
-116 RoundStarted round=7 queue=0,1,2,3
-117 TurnStarted actor=0
-118 ActionChosen actor=0 action=BasicAttack targets=1 energy=0->0 by=AutoBattle
-119 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=1 resolved=1
-120 Damaged actor=0 target=1 kind=Basic damage=81 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:97.6
-121 UnitDied actor=0 target=1
-122 FocusChanged from=1 to=2 reason=Default
-123 EnergyChanged actor=0 target=0 amount=1 energy=1
-124 TurnStarted actor=2
-125 ActionChosen actor=2 action=BasicAttack targets=0
-126 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
-127 Damaged actor=2 target=0 kind=Basic damage=26 hp=424 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:100.6
-128 TurnStarted actor=3
-129 ActionChosen actor=3 action=BasicAttack targets=0
-130 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-131 Damaged actor=3 target=0 kind=Basic damage=26 hp=398 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:98.5
-132 RoundStarted round=8 queue=0,2,3
-133 TurnStarted actor=0
-134 ActionChosen actor=0 action=BasicAttack targets=2 energy=1->1 by=AutoBattle
-135 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=2 resolved=2
-136 Damaged actor=0 target=2 kind=Basic damage=87 hp=46 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:104.8
-137 EnergyChanged actor=0 target=0 amount=1 energy=2
-138 TurnStarted actor=2
-139 ActionChosen actor=2 action=BasicAttack targets=0
-140 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
-141 Damaged actor=2 target=0 kind=Basic damage=26 hp=372 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:98.1
-142 TurnStarted actor=3
-143 ActionChosen actor=3 action=BasicAttack targets=0
-144 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-145 Damaged actor=3 target=0 kind=Basic damage=27 hp=345 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:101.7
-146 RoundStarted round=9 queue=0,2,3
-147 TurnStarted actor=0
-148 ActionChosen actor=0 action=BasicAttack targets=2 energy=2->2 by=AutoBattle
-149 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=2 resolved=2
-150 Damaged actor=0 target=2 kind=Basic damage=84 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:101.5
-151 UnitDied actor=0 target=2
-152 FocusChanged from=2 to=3 reason=Default
-153 EnergyChanged actor=0 target=0 amount=1 energy=3
-154 TurnStarted actor=3
-155 ActionChosen actor=3 action=BasicAttack targets=0
-156 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-157 Damaged actor=3 target=0 kind=Basic damage=26 hp=319 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.2
-158 RoundStarted round=10 queue=0,3
-159 TurnStarted actor=0
-160 ActionChosen actor=0 action=Skill skill=2:skill_cleave targets=3 energy=3->0 by=AutoBattle
-161 TargetsResolved actor=0 type=AllEnemies requested=3 resolved=3
-162 Damaged actor=0 target=3 kind=Skill skill=2:skill_cleave damage=84 hp=48 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:101.1
-163 TurnStarted actor=3
-164 ActionChosen actor=3 action=BasicAttack targets=0
-165 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-166 Damaged actor=3 target=0 kind=Basic damage=26 hp=293 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:101.2
-167 RoundStarted round=11 queue=0,3
-168 TurnStarted actor=0
-169 ActionChosen actor=0 action=BasicAttack targets=3 energy=0->0 by=AutoBattle
-170 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=3 resolved=3
-171 Damaged actor=0 target=3 kind=Basic damage=80 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:96.1
-172 UnitDied actor=0 target=3
-173 FocusChanged from=3 to=- reason=Default
-174 EnergyChanged actor=0 target=0 amount=1 energy=1
-175 BattleEnded result=Win reason=EnemiesDefeated round=11
+101 Damaged actor=0 target=1 kind=Skill skill=2:skill_cleave damage=200 crit=True hp=0 steps=base:160,defense:133.3,bonus:133.3,crit:200 layers=Defense:83.3,Attacker:100,Target:100,Crit:150,Variance:100.1
+102 UnitDied actor=0 target=1
+103 FocusChanged from=1 to=2 reason=Default
+104 Damaged actor=0 target=2 kind=Skill skill=2:skill_cleave damage=130 hp=32 steps=base:160,defense:133.3,bonus:133.3,crit:133.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:98.1
+105 Damaged actor=0 target=3 kind=Skill skill=2:skill_cleave damage=138 hp=30 steps=base:160,defense:133.3,bonus:133.3,crit:133.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:103.7
+106 TurnStarted actor=2
+107 ActionChosen actor=2 action=BasicAttack targets=0
+108 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
+109 Damaged actor=2 target=0 kind=Basic damage=26 hp=542 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.7
+110 TurnStarted actor=3
+111 ActionChosen actor=3 action=BasicAttack targets=0
+112 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+113 Damaged actor=3 target=0 kind=Basic damage=27 hp=515 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:101.6
+114 RoundStarted round=7 queue=0,2,3
+115 TurnStarted actor=0
+116 ActionChosen actor=0 action=BasicAttack targets=2 energy=0->0 by=AutoBattle
+117 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=2 resolved=2
+118 Damaged actor=0 target=2 kind=Basic damage=79 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:95.1
+119 UnitDied actor=0 target=2
+120 FocusChanged from=2 to=3 reason=Default
+121 EnergyChanged actor=0 target=0 amount=1 energy=1
+122 TurnStarted actor=3
+123 ActionChosen actor=3 action=BasicAttack targets=0
+124 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+125 Damaged actor=3 target=0 kind=Basic damage=26 hp=489 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:97.6
+126 RoundStarted round=8 queue=0,3
+127 TurnStarted actor=0
+128 ActionChosen actor=0 action=BasicAttack targets=3 energy=1->1 by=AutoBattle
+129 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=3 resolved=3
+130 Damaged actor=0 target=3 kind=Basic damage=83 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:100.6
+131 UnitDied actor=0 target=3
+132 FocusChanged from=3 to=- reason=Default
+133 EnergyChanged actor=0 target=0 amount=1 energy=2
+134 BattleEnded result=Win reason=EnemiesDefeated round=8

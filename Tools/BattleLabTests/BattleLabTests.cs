@@ -79,9 +79,9 @@ namespace DungeonGO2.BattleLabTests
         private static IEnumerable<ActionChosenPayload> PlayerActions(BattleSimulation battle) =>
             battle.State.Events.Where(e => e.Type == EventType.ActionChosen && e.ActorId == 0).Select(e => (ActionChosenPayload)e.Payload);
 
-        [TestCase("boss", 11, 293)]
-        [TestCase("damage", 10, 655)]
-        [TestCase("target", 7, 601)]
+        [TestCase("boss", 8, 489)]
+        [TestCase("damage", 11, 656)]
+        [TestCase("target", 6, 707)]
         public void Auto_EndsLikeTheBattleCli(string battle, int rounds, int hp)
         {
             var result = Play(new AutoStyle(), BattleFile(battle), 918273, out var simulation);
@@ -106,9 +106,9 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(result.PlayerHp, Is.EqualTo(hp));
         }
 
-        /// <summary>고르는 회복 스킬이 없는 판에서 자동전투는 save 방식과 판마다 같은 결과다. 고른 주체만 다르다. 펫의 회복처럼 저절로 나가는 스킬은 고르지 않으므로 세지 않는다.</summary>
+        /// <summary>고르는 회복 스킬이 없는 판에서 가장 비싼 스킬까지 모았다 쓰는 자동전투(highest)는 save 방식과 판마다 같은 결과다. 고른 주체만 다르다. 펫의 회복처럼 저절로 나가는 스킬은 고르지 않으므로 세지 않는다.</summary>
         [Test]
-        public void Auto_WithoutHealSkills_IsTheSaveStyle()
+        public void Highest_WithoutHealSkills_IsTheSaveStyle()
         {
             var options = new Options { Games = 200, Config = Config, Threads = 4 };
             var healing = new List<string>();
@@ -120,7 +120,7 @@ namespace DungeonGO2.BattleLabTests
             }
 
             Assert.That(healing, Is.EqualTo(new[] { "skill" }));
-            foreach (var policy in new[] { "auto", "save" })
+            foreach (var policy in new[] { "highest", "save" })
             {
                 PlayStyles.TryGet(policy, out var choice);
                 options.Policies.Add(choice);
@@ -139,13 +139,18 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void Heals_CountThePlayersHealSkills()
         {
-            var result = Play(new AutoStyle(), BattleFile("skill"), 918273, out var simulation);
-            var player = simulation.State.Units[0];
-            var heals = PlayerActions(simulation).Count(action => action.SkillInstanceId != null &&
-                player.Skills.Single(skill => skill.InstanceId == action.SkillInstanceId).Def.Id == "skill_heal");
+            var total = 0;
+            for (var seed = 1; seed <= 100; seed++)
+            {
+                var result = Play(new AutoStyle(), BattleFile("skill"), seed, out var simulation);
+                var player = simulation.State.Units[0];
+                var heals = PlayerActions(simulation).Count(action => action.SkillInstanceId != null &&
+                    player.Skills.Single(skill => skill.InstanceId == action.SkillInstanceId).Def.Id == "skill_heal");
+                Assert.That(result.Heals, Is.EqualTo(heals), "seed " + seed);
+                total += heals;
+            }
 
-            Assert.That(heals, Is.GreaterThan(0));
-            Assert.That(result.Heals, Is.EqualTo(heals));
+            Assert.That(total, Is.GreaterThan(0));
             Assert.That(Play(new AutoStyle(), BattleFile("boss"), 918273, out _).Heals, Is.Zero);
         }
 
