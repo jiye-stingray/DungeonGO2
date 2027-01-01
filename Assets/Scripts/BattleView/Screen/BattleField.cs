@@ -59,8 +59,8 @@ namespace DungeonGO2.Battle.View.Screen
 
         private static int FloorRow(int y) => ScreenLayout.Field.y + (int)Math.Floor((y - ScreenLayout.Field.y) / 16.0) * 16;
 
-        /// <summary>대부분 첫 타일이고 일곱 칸에 하나쯤 다른 타일이 섞인다. 자리마다 정해져 있다.</summary>
-        private static Sprite FloorAt(BattleScreenArt art, int column, int row)
+        /// <summary>대부분 첫 타일이고 일곱 칸에 하나쯤 다른 타일이 섞인다. 자리마다 정해져 있다. 모험 화면의 바닥도 같은 규칙으로 깐다.</summary>
+        public static Sprite FloorAt(BattleScreenArt art, int column, int row)
         {
             var floors = art.floors;
             if (floors.Length == 0) return null;

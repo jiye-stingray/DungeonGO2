@@ -39,6 +39,8 @@ namespace DungeonGO2.Battle.View.Screen
         public float toastSeconds = 1.4f;
         [Tooltip("패시브 칸이 밝게 빛나는 시간(초)")]
         public float passiveFlashSeconds = 0.4f;
+        [Tooltip("유물의 패시브가 발동할 때 그 유물 칸이 반짝이는 시간(초, 1배속 기준)")]
+        public float relicFlashSeconds = 0.3f;
         [Tooltip("유닛 위 '행동 불가' 글자가 떠 있는 시간(초)")]
         public float noticeSeconds = 0.8f;
         [Tooltip("승리 보상. 보상 시스템이 생기기 전의 임시 값이다")]
@@ -77,6 +79,9 @@ namespace DungeonGO2.Battle.View.Screen
         private int _speedAt;
         private readonly Dictionary<int, string> _statusOfInstance = new Dictionary<int, string>();
         private readonly Dictionary<int, float> _passiveLitUntil = new Dictionary<int, float>();
+        private IReadOnlyList<RelicBadge> _relics = new RelicBadge[0];
+        private readonly Dictionary<int, float> _relicLitUntil = new Dictionary<int, float>();
+        private int _openRelic = -1;
         private readonly Dictionary<int, (string Text, float Until)> _notices = new Dictionary<int, (string, float)>();
         private string[] _toast;
         private float _toastUntil;
@@ -100,6 +105,11 @@ namespace DungeonGO2.Battle.View.Screen
         /// <summary>마지막으로 그린 장면. 테스트와 캡처가 읽는다.</summary>
         public HudScene LastScene { get; private set; }
         /// <summary>결과 창이 떴다.</summary>
+        /// <summary>위 막대 아래 벽 위에 보이는 유물(얻은 순서).</summary>
+        public IReadOnlyList<RelicBadge> Relics => _relics;
+        /// <summary>설명 창을 연 유물 칸. 없으면 -1.</summary>
+        public int OpenRelic => _openRelic;
+
         public event Action<ResultView> Ended;
         /// <summary>밖에서 시작한 판(StartBattle(Func))의 결과 창에서 계속이나 나가기를 눌렀다. 판마다 한 번만 알리고, 판 고르기를 열지 않는다.</summary>
         public event Action<ResultView> Closed;
@@ -190,6 +200,8 @@ namespace DungeonGO2.Battle.View.Screen
             _skipAll = false;
             _toast = null;
             _passiveLitUntil.Clear();
+            _relicLitUntil.Clear();
+            _openRelic = -1;
             _notices.Clear();
             _statusOfInstance.Clear();
             _feet.Clear();
@@ -217,6 +229,31 @@ namespace DungeonGO2.Battle.View.Screen
             }
 
             Debug.Log($"전투 화면: {setup.BattleId}");
+        }
+
+        /// <summary>
+        /// 유물 줄을 바꾼다. 판 설정에는 유물이 없어 모험이 가진 유물을 따로 넘긴다. 다음 판에도 그대로 남는다.
+        /// 유물이 붙인 패시브는 아래 판의 패시브 줄 대신 이 줄에서 반짝인다.
+        /// </summary>
+        public void SetRelics(IReadOnlyList<RelicBadge> relics)
+        {
+            _relics = relics ?? new RelicBadge[0];
+            _relicLitUntil.Clear();
+            _openRelic = -1;
+        }
+
+        /// <summary>유물 칸 하나를 반짝이게 한다(relicFlashSeconds, 배속만큼 짧게).</summary>
+        public void FlashRelic(int index)
+        {
+            if (index < 0 || index >= _relics.Count) return;
+            _relicLitUntil[index] = Time.unscaledTime + relicFlashSeconds / Math.Max(1, _speed);
+        }
+
+        /// <summary>유물 칸을 누른다. 행동이 아니라 내 턴의 대상과 버튼을 바꾸지 않고, 재생 중에도 연다. 연 칸을 다시 누르면 닫는다.</summary>
+        public void TapRelic(int index)
+        {
+            if (index < 0 || index >= _relics.Count) return;
+            _openRelic = _openRelic == index ? -1 : index;
         }
 
         public void ShowPicker()
@@ -383,7 +420,10 @@ namespace DungeonGO2.Battle.View.Screen
             {
                 if (e.Type == EventType.PassiveTriggered && e.ActorId == 0)
                 {
-                    _passiveLitUntil[((PassiveTriggeredPayload)e.Payload).SkillInstanceId] = now + passiveFlashSeconds / speed;
+                    var instanceId = ((PassiveTriggeredPayload)e.Payload).SkillInstanceId;
+                    _passiveLitUntil[instanceId] = now + passiveFlashSeconds / speed;
+                    var relic = RelicOf(instanceId);
+                    if (relic >= 0) _relicLitUntil[relic] = now + relicFlashSeconds / speed;
                 }
                 else if (e.Type == EventType.ActionSkipped && e.ActorId.HasValue)
                 {
@@ -391,6 +431,21 @@ namespace DungeonGO2.Battle.View.Screen
                 }
             }
         }
+
+        /// <summary>플레이어 스킬 인스턴스가 어느 유물의 패시브인가(유물 줄의 순서). 유물의 것이 아니면 -1.</summary>
+        private int RelicOf(int skillInstanceId)
+        {
+            var skill = _live?.State.Units[0].Skills.FirstOrDefault(owned => owned.InstanceId == skillInstanceId);
+            if (skill == null) return -1;
+            for (var i = 0; i < _relics.Count; i++)
+            {
+                if (_relics[i].PassiveSkillIds.Contains(skill.Def.Id)) return i;
+            }
+
+            return -1;
+        }
+
+        private bool IsRelicPassive(string skillId) => _relics.Any(relic => relic.PassiveSkillIds.Contains(skillId));
 
         // ---------------------------------------------------------------- 배치
 
@@ -499,6 +554,14 @@ namespace DungeonGO2.Battle.View.Screen
             _downOnField = false;
             var up = _hud.HitTest(canvas);
 
+            if (_openRelic >= 0)
+            {
+                // 설명 창이 열린 동안의 탭은 창을 닫기만 한다. 다른 유물 칸이면 그 칸의 창으로 바꾼다.
+                var other = down.HasValue && up.HasValue && Same(down.Value, up.Value) && up.Value.Button == HudButton.Relic && up.Value.Index != _openRelic;
+                _openRelic = other ? up.Value.Index : -1;
+                return;
+            }
+
             if (down.HasValue && up.HasValue && Same(down.Value, up.Value))
             {
                 Activate(up.Value);
@@ -552,6 +615,7 @@ namespace DungeonGO2.Battle.View.Screen
                     }
                     break;
                 case HudButton.Pick: StartBattle(target.Index); break;
+                case HudButton.Relic: TapRelic(target.Index); break;
             }
         }
 
@@ -567,7 +631,10 @@ namespace DungeonGO2.Battle.View.Screen
                 Toast = _toast,
                 Result = _result,
                 Pressed = _down?.Button ?? HudButton.None,
-                PickPressed = _down?.Button == HudButton.Pick ? _down.Value.Index : -1
+                PickPressed = _down?.Button == HudButton.Pick ? _down.Value.Index : -1,
+                Relics = _relics,
+                RelicLit = new HashSet<int>(_relicLitUntil.Where(item => item.Value > now).Select(item => item.Key)),
+                OpenRelic = _openRelic
             };
 
             if (_live != null && director.Stage != null)
@@ -616,7 +683,7 @@ namespace DungeonGO2.Battle.View.Screen
                 };
             }).ToArray();
 
-            scene.Passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill =>
+            scene.Passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive && !IsRelicPassive(skill.Def.Id)).Select(skill =>
             {
                 var fromPet = skill.SourceRef.Kind == SourceKind.Companion;
                 return new PassiveView

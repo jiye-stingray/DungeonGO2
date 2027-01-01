@@ -169,6 +169,7 @@ MonoBehaviour:
   targetRing: {fileID: 21300000, guid: e1f9f2cc340f4f51823aa97d72329ffb, type: 3}
   critFlash: {fileID: 21300000, guid: a8050839afb54f1aa85d55f85ecf6f66, type: 3}
   shieldBreak: {fileID: 21300000, guid: 9d374eceb10745b7978daa74812ec0aa, type: 3}
+  relicSpark: {fileID: 21300000, guid: 4d08281e022e4eafaa7e67fc04e1b014, type: 3}
   chest: {fileID: 21300000, guid: 067eca32a320a43e3846e719a291961f, type: 3}
   coin: {fileID: 21300000, guid: 333269c3a8e704e60a32df19d453de5b, type: 3}
   defeatedPlayer: {fileID: 21300000, guid: 53ca5053485b142de9fa59fd4042226f, type: 3}
