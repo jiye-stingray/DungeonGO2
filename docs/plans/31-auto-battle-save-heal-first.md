@@ -41,3 +41,15 @@
 - AC-5 전투 JSON 일곱 판을 `immediate`, `auto`, `save` 로 5,000판씩 같은 시드로 돌린 표(승률, 라운드, 남은 HP, 회복 사용 횟수). 나빠지는 판을 적는다.
 - AC-6 바뀐 기준 로그와 테스트는 원인이 정책 하나뿐임을 확인하고 맞춘다. 예전 입력을 예전 정책(`Immediate`, `healFirst` false)으로 돌리면 일곱 기준 로그 모두 예전과 글자까지 같다. 입력을 끝까지 늘린 스킬·상태 판은 지금 입력을 예전 정책으로 돌리면 고른 주체(`by=`)와 대상 규칙(`rule=`) 표시만 예전과 다르다.
 - AC-7 `Tools/check.sh`, `Tools/battlelab-check.sh`, 유니티 EditMode·PlayMode, CI 가 통과한다.
+
+## 검사 기록
+
+| 검사 | 결과 |
+|---|---|
+| `Tools/check.sh` | 통과, BattleTests 1,085개 |
+| `Tools/battlelab-check.sh` | 통과, BattleLabTests 45개 |
+| 유니티 EditMode (커밋 5eb04b6, 6000.3.16f1 batchmode) | 1,108개 통과 |
+| 유니티 PlayMode (커밋 5eb04b6) | 2개 통과 |
+| 바꾸기 전 코드와 판마다 대조 | `immediate`·`save` 가 바꾸기 전 `auto`·`save` 와 35,000판씩 같다. 회복 없는 여섯 판에서 `auto` 와 `save` 가 30,000판 같다 |
+| 기준 로그 일곱 개의 원인 확인 | 위 AC-6 의 세 대조가 일곱 판 모두 같다 |
+| CI | PR 에서 본다 |
