@@ -17,7 +17,7 @@
 
 ## 확인한 것과 증거
 
-데모 씬 `Assets/Scenes/BattlePlaybackDemo.unity` 를 플레이하면 `damage-battle.json` 을 시드 918273 자동전투로 돌려 재생한다. 스페이스는 배속(1·2·3), S 는 건너뛰기, R 은 다시 보기다.
+데모 씬 `Assets/Scenes/BattlePlaybackDemo.unity` 를 플레이하면 `damage-battle.json` 을 시드 918273 자동전투로 돌려 재생한다. 스페이스는 배속(1·2·3), S 는 건너뛰기, R 은 다시 보기다. 자동전투가 모았다 쓰기로 바뀐 뒤(GH-31) 이 판은 12라운드가 아니라 10라운드에 끝난다. 아래 캡처와 영상은 바뀌기 전의 판이다.
 
 | 장면 | 그림 (180×320 을 4배, 최근접) |
 |---|---|

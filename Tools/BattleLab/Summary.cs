@@ -43,6 +43,7 @@ namespace DungeonGO2.BattleLab
             WinHpMean = Mean(won.Select(game => game.PlayerHp).ToList());
             WinHpPercentMean = Mean(won.Select(game => 100.0 * game.PlayerHp / game.PlayerMaxHp).ToList());
             WinHpMedian = Percentile(won.Select(game => game.PlayerHp).ToList(), 50);
+            HealsMean = Mean(finished.Select(game => game.Heals).ToList());
         }
 
         public string Battle { get; }
@@ -71,6 +72,8 @@ namespace DungeonGO2.BattleLab
         public double? WinHpMean { get; }
         public double? WinHpPercentMean { get; }
         public int? WinHpMedian { get; }
+        /// <summary>승패가 난 판에서 플레이어가 회복 스킬을 쓴 평균 횟수. 끝난 판이 없으면 null 이다.</summary>
+        public double? HealsMean { get; }
 
         /// <summary>승률의 95% 윌슨 구간. 판 수가 적거나 승률이 0·100% 에 가까워도 구간이 0~1 을 넘지 않는다.</summary>
         public static (double Low, double High) Wilson(int wins, int count)

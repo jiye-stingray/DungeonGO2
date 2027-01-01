@@ -13,11 +13,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// 턴이 시작하면 damage 만큼 다치고 적은 dead 마리가 죽는다.
         /// </summary>
         private static int? FirstChoice(int energy, SkillDef[] skills, SkillPriority priority = SkillPriority.HighestCost,
-            int hp = 100, int damage = 0, int enemies = 1, int dead = 0)
+            int hp = 100, int damage = 0, int enemies = 1, int dead = 0, EnergyUse energyUse = EnergyUse.Immediate, bool healFirst = false, int maxEnergy = 3)
         {
-            var player = Player(hp: hp, energy: new EnergySetup(3, energy, 0, 0), skills: skills);
+            var player = Player(hp: hp, energy: new EnergySetup(maxEnergy, energy, 0, 0), skills: skills);
             var setup = Setup(player, Enumerable.Range(0, enemies).Select(slot => Enemy(slot)).ToArray());
-            setup.AutoBattlePolicy = Policy(priority);
+            setup.AutoBattlePolicy = Policy(priority, energyUse, healFirst);
             var kit = new BattleTestKit(setup);
             kit.On(TriggerType.TurnStart, 0, () =>
             {
@@ -115,6 +115,119 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void UnaffordableAllEnemiesSkill_DoesNotNarrow()
         {
             Assert.AreEqual(1, FirstChoice(2, Skills(All(3), Skill(1)), enemies: 3));
+        }
+
+        private const EnergyUse Save = EnergyUse.SaveForHighestCost;
+
+        [Test]
+        public void Save_WaitsForTheCostliest()
+        {
+            Assert.IsNull(FirstChoice(2, Skills(Skill(1), Skill(2), Skill(3)), energyUse: Save));
+        }
+
+        [Test]
+        public void Save_UsesTheCostliestWhenCharged()
+        {
+            Assert.AreEqual(2, FirstChoice(3, Skills(Skill(1), Skill(2), Skill(3)), energyUse: Save));
+        }
+
+        [Test]
+        public void Save_TiePicksTheEarlier()
+        {
+            Assert.AreEqual(0, FirstChoice(3, Skills(Skill(3), Skill(1), Skill(3)), energyUse: Save));
+        }
+
+        [Test]
+        public void Save_SkipsSkillsAboveMaxEnergy()
+        {
+            Assert.AreEqual(0, FirstChoice(1, Skills(Skill(1), Skill(4)), energyUse: Save, maxEnergy: 3));
+        }
+
+        [Test]
+        public void Save_WithOnlySkillsAboveMaxEnergy_IsBasicAttack()
+        {
+            Assert.IsNull(FirstChoice(3, Skills(Skill(4)), energyUse: Save, maxEnergy: 3));
+        }
+
+        [Test]
+        public void Save_WithOnlyPassives_IsBasicAttack()
+        {
+            Assert.IsNull(FirstChoice(3, Skills(Passive(SkillTrigger.OnTurnEnd, TargetType.Self, new HealEffect(10))), energyUse: Save));
+        }
+
+        /// <summary>목표에 닿은 턴은 바로 쓰기와 같은 후보에서 고른다. 적이 많으면 전체 공격이 코스트 높은 단일 공격보다 앞선다.</summary>
+        [Test]
+        public void Save_WhenCharged_StillPrefersAllEnemiesSkill()
+        {
+            Assert.AreEqual(0, FirstChoice(3, Skills(All(2), Skill(3)), enemies: 3, energyUse: Save));
+        }
+
+        [Test]
+        public void Save_ChargesWithBasicAttacksBetweenSkills()
+        {
+            var setup = Setup(Player(energy: new EnergySetup(3, 2, 0, 1), skills: new[] { Skill(1), Skill(3) }), Enemy(0, hp: 100000));
+            setup.AutoBattlePolicy = Policy(energyUse: Save);
+            var kit = new BattleTestKit(setup);
+            kit.Step(14);
+
+            CollectionAssert.AreEqual(new int?[] { null, 1, null, null, null, 1, null }, kit.PlayerChoices().Select(choice => choice.SkillInstanceId));
+        }
+
+        [Test]
+        public void HealFirst_BeatsACostlierSkill()
+        {
+            Assert.AreEqual(1, FirstChoice(3, Skills(Skill(3), Heal(1)), damage: 50, healFirst: true));
+        }
+
+        [Test]
+        public void HealFirst_HealsWhileSaving()
+        {
+            Assert.AreEqual(2, FirstChoice(1, Skills(Skill(1), All(3), Heal(1)), damage: 50, energyUse: Save, healFirst: true));
+        }
+
+        [Test]
+        public void HealFirst_AboveThreshold_KeepsSaving()
+        {
+            Assert.IsNull(FirstChoice(1, Skills(Skill(1), All(3), Heal(1)), damage: 49, energyUse: Save, healFirst: true));
+        }
+
+        [Test]
+        public void HealFirst_PicksByPriorityAmongHeals()
+        {
+            Assert.AreEqual(1, FirstChoice(3, Skills(Heal(1), Heal(2), Skill(3)), damage: 60, healFirst: true));
+        }
+
+        [Test]
+        public void HealFirst_UnaffordableHeal_FallsBackToTheRule()
+        {
+            Assert.AreEqual(0, FirstChoice(1, Skills(Skill(1), Heal(2)), damage: 60, healFirst: true));
+        }
+
+        [Test]
+        public void HealFirst_Off_ComparesHealByCost()
+        {
+            Assert.AreEqual(0, FirstChoice(3, Skills(Skill(3), Heal(1)), damage: 50));
+        }
+
+        /// <summary>
+        /// 모았다 쓰기와 회복 먼저는 플레이어 자동전투의 규칙이다. 패턴 없는 보스는 첫 턴에 바로 쓰고 회복을 앞세우지 않는다.
+        /// 보스는 턴이 시작하면 damage 만큼 다친다.
+        /// </summary>
+        [TestCase(1, 0)]
+        [TestCase(3, 600)]
+        public void BossWithoutPattern_IgnoresSaveAndHealFirst(int energy, int damage)
+        {
+            var setup = Setup(Player(),
+                Enemy(0, spd: 20, unitType: UnitType.Boss, energy: new EnergySetup(3, energy, 0, 1), skills: new[] { Heal(1), Skill(energy), Skill(3) }));
+            setup.AutoBattlePolicy = Policy(energyUse: Save, healFirst: true);
+            var kit = new BattleTestKit(setup);
+            kit.On(TriggerType.TurnStart, 1, () =>
+            {
+                if (damage > 0) kit.DealPiercing(1, damage, 0);
+            });
+            kit.Step();
+
+            Assert.AreEqual(1, kit.Choices(1)[0].SkillInstanceId);
         }
 
         [Test]
@@ -284,10 +397,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase(SkillPriority.HighestCost, 101, 3, "healThresholdPercent")]
         [TestCase(SkillPriority.HighestCost, 50, 0, "preferAoeWhenEnemies")]
         [TestCase(SkillPriority.HighestCost, 50, -1, "preferAoeWhenEnemies")]
-        public void InvalidPolicy_Throws(SkillPriority priority, int healThresholdPercent, int preferAoeWhenEnemies, string name)
+        [TestCase(SkillPriority.HighestCost, 50, 3, "energyUse", (EnergyUse)99)]
+        public void InvalidPolicy_Throws(SkillPriority priority, int healThresholdPercent, int preferAoeWhenEnemies, string name,
+            EnergyUse energyUse = EnergyUse.Immediate)
         {
             var exception = Assert.Throws<ArgumentException>(
-                () => new AutoBattlePolicy(priority, healThresholdPercent, preferAoeWhenEnemies));
+                () => new AutoBattlePolicy(priority, healThresholdPercent, preferAoeWhenEnemies, energyUse, false));
             StringAssert.Contains(name, exception.Message);
         }
 

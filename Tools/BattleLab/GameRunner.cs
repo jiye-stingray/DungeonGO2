@@ -18,6 +18,8 @@ namespace DungeonGO2.BattleLab
         public long EnemyHpLeft { get; set; }
         /// <summary>플레이 방식이 고른 플레이어 턴 수. auto 는 0 이다.</summary>
         public int Decisions { get; set; }
+        /// <summary>플레이어가 회복 스킬을 쓴 횟수. 누가 골랐는지는 따지지 않는다.</summary>
+        public int Heals { get; set; }
         public string Error { get; set; }
     }
 
@@ -92,6 +94,10 @@ namespace DungeonGO2.BattleLab
             result.PlayerHp = player.CurrentHp;
             result.PlayerMaxHp = player.MaxHp;
             result.EnemyHpLeft = state.Units.Where(unit => unit.Side == Side.Enemy && unit.IsAlive).Sum(unit => (long)unit.CurrentHp);
+            result.Heals = state.Events
+                .Where(e => e.Type == EventType.ActionChosen && e.ActorId == player.UnitId)
+                .Select(e => ((ActionChosenPayload)e.Payload).SkillInstanceId)
+                .Count(id => id != null && player.Skills.First(skill => skill.InstanceId == id).Def.Heals);
             return result;
         }
     }

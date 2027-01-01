@@ -20,6 +20,9 @@ namespace DungeonGO2.Battle
 
     public enum SkillPriority { HighestCost, LowestCost, Sequential }
 
+    /// <summary>자동전투가 플레이어의 에너지를 쓰는 때. SaveForHighestCost 는 상한 안의 가장 비싼 능동 스킬 코스트까지 일반 공격으로 모은 뒤 쓴다.</summary>
+    public enum EnergyUse { Immediate, SaveForHighestCost }
+
     /// <summary>
     /// 행동과 효과가 대상을 고르는 방식. Enemy 는 행위자의 상대 진영이다.
     /// 뒤의 둘은 패시브 전용이고 트리거가 대상을 준다. Attacker 는 방금 때린 유닛, ActionTarget 은 발동시킨 행동의 대상 중 살아 있는 상대다.

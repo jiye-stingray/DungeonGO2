@@ -128,9 +128,20 @@ unit 3 Enemy Normal mon_slime_01 slot=2 hp=200 atk=40 spd=8
 119 Damaged actor=1 target=0 kind=Basic damage=26 hp=625 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:100.1
 120 RoundStarted round=9 queue=0,1
 121 TurnStarted actor=0
-122 ActionChosen actor=0 action=Skill skill=0:skill_arrow targets=1 energy=1->0 by=AutoBattle
-123 TargetsResolved actor=0 type=RandomEnemy requested=1 resolved=1
-124 Damaged actor=0 target=1 kind=Skill skill=0:skill_arrow damage=156 crit=True hp=0 steps=base:120,defense:100,bonus:100,crit:150 layers=Defense:83.3,Attacker:100,Target:100,Crit:150,Variance:104.2
-125 UnitDied actor=0 target=1
-126 FocusChanged from=1 to=- reason=Default
-127 BattleEnded result=Win reason=EnemiesDefeated round=9
+122 ActionChosen actor=0 action=BasicAttack targets=1 energy=1->1 by=AutoBattle
+123 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=1 resolved=1
+124 Damaged actor=0 target=1 kind=Basic damage=81 hp=11 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:98.1
+125 EnergyChanged actor=0 target=0 amount=1 energy=2
+126 TurnStarted actor=1
+127 ActionChosen actor=1 action=BasicAttack targets=0
+128 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
+129 Damaged actor=1 target=0 kind=Basic damage=27 hp=598 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103.7
+130 RoundStarted round=10 queue=0,1
+131 TurnStarted actor=0
+132 ActionChosen actor=0 action=BasicAttack targets=1 energy=2->2 by=AutoBattle
+133 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=1 resolved=1
+134 Damaged actor=0 target=1 kind=Basic damage=83 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.7
+135 UnitDied actor=0 target=1
+136 FocusChanged from=1 to=- reason=Default
+137 EnergyChanged actor=0 target=0 amount=1 energy=3
+138 BattleEnded result=Win reason=EnemiesDefeated round=10

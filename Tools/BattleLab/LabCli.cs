@@ -151,7 +151,7 @@ namespace DungeonGO2.BattleLab
             var rows = new List<string[]>
             {
                 new[] { "battle", "policy", "games", "win%", "95% range", "died", "roundLimit", "unfinished", "errors",
-                    "rounds mean", "median", "p10-p90", "win rounds", "win hp mean", "median", "hp%" }
+                    "rounds mean", "median", "p10-p90", "win rounds", "win hp mean", "median", "hp%", "heals" }
             };
             foreach (var s in report.Summaries)
             {
@@ -160,12 +160,12 @@ namespace DungeonGO2.BattleLab
                     s.Battle, s.Style, Whole(s.Count), Percent(s.WinRate, 1), Percent(s.WinLow, 1) + "-" + Percent(s.WinHigh, 1),
                     Whole(s.PlayerDied), Whole(s.RoundLimit), Whole(s.Unfinished), Whole(s.Errors),
                     F(s.RoundsMean, 2), F(s.RoundsMedian, 0), F(s.RoundsP10, 0) + "-" + F(s.RoundsP90, 0),
-                    F(s.WinRoundsMean, 2), F(s.WinHpMean, 1), F(s.WinHpMedian, 0), F(s.WinHpPercentMean, 1)
+                    F(s.WinRoundsMean, 2), F(s.WinHpMean, 1), F(s.WinHpMedian, 0), F(s.WinHpPercentMean, 1), F(s.HealsMean, 2)
                 });
             }
 
             AppendColumns(text, rows, 2);
-            text.Append("win% and rounds count only the games that ended in a win or a loss\n");
+            text.Append("win%, rounds and heals count only the games that ended in a win or a loss\n");
 
             foreach (var s in report.Summaries.Where(s => s.FirstError != null))
             {
@@ -209,13 +209,13 @@ namespace DungeonGO2.BattleLab
 
         internal static string WriteCsv(LabReport report)
         {
-            var text = new StringBuilder("battle,policy,seed,outcome,reason,rounds,playerHp,playerMaxHp,enemyHpLeft,decisions,error\n");
+            var text = new StringBuilder("battle,policy,seed,outcome,reason,rounds,playerHp,playerMaxHp,enemyHpLeft,decisions,heals,error\n");
             foreach (var s in report.Summaries)
             {
                 foreach (var g in s.Games)
                 {
                     text.Append(string.Join(",", Csv(s.Battle), s.Style, Whole(g.Seed), g.Outcome, g.Reason, Whole(g.Rounds),
-                        Whole(g.PlayerHp), Whole(g.PlayerMaxHp), Whole(g.EnemyHpLeft), Whole(g.Decisions), Csv(g.Error ?? "")));
+                        Whole(g.PlayerHp), Whole(g.PlayerMaxHp), Whole(g.EnemyHpLeft), Whole(g.Decisions), Whole(g.Heals), Csv(g.Error ?? "")));
                     text.Append('\n');
                 }
             }
@@ -268,6 +268,7 @@ namespace DungeonGO2.BattleLab
                     Number("winHpMean", s.WinHpMean);
                     Number("winHpMedian", s.WinHpMedian);
                     Number("winHpPercentMean", s.WinHpPercentMean);
+                    Number("healsMean", s.HealsMean);
                     json.WriteEndObject();
                 }
 
