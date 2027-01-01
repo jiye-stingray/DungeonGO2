@@ -9,6 +9,7 @@ using DungeonGO2.Battle.View.Screen;
 using DungeonGO2.CardScreen;
 using DungeonGO2.Run;
 using DungeonGO2.Save;
+using DungeonGO2.Battle;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -184,8 +185,12 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             {
                 Assert.IsTrue(_host.Waiting, "판이 시작됐다");
                 _seen.Add(a.Room.Kind);
+                var coins = a.Coins;
+                var reward = _host.Reward;
                 _host.Resolve();
                 yield return Frames();
+                if (a.Phase != AdventurePhase.Lost)
+                    Assert.AreEqual(a.Coins - coins, reward, "전투 승리 창의 코인은 모험이 실제로 준 코인이다");
                 done?.Invoke(true);
                 yield break;
             }
@@ -399,7 +404,7 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
         /// <summary>모험 중이면 지금 차례의 저장 바이트를 적고, 껐다 켜서 이어하기를 누른 뒤 같은 차례인지 본다.</summary>
         private IEnumerator RelaunchHere(Action counted)
         {
-            if (_game.Adventure == null || _game.ShowingStart || _game.Adventure.IsOver) yield break;
+            if (_game.Adventure == null || _game.ShowingStart) yield break;
             var before = AdventureGameKit.Bytes(_game.Adventure);
             var phase = _game.Adventure.Phase;
             yield return Relaunch();
@@ -478,6 +483,73 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             Assert.IsTrue(_game.LastSave.Succeeded, "다음 차례에 다시 저장한다");
             yield return Frames(_game.warningSeconds + 0.1f, 3);
             Assert.IsNull(_screen.Warning, "띠는 잠시 뒤 사라진다");
+        }
+
+        [UnityTest]
+        public IEnumerator A_picked_card_is_saved_before_its_animation_ends()
+        {
+            yield return Launch();
+            for (var step = 0; step < MaxSteps && _game.Flow == null; step++) yield return Step();
+            var flow = _game.Flow;
+            Assert.IsNotNull(flow, "3택에 닿았다");
+            yield return UntilCardsOpen(flow);
+            CardTap(CardButton.Card, 0);
+            yield return null;
+            Assume.That(flow.Stage, Is.EqualTo(CardStage.Picked), "교체 없이 골랐다");
+            var picked = AdventureGameKit.Bytes(_game.Adventure);
+            yield return Relaunch();
+            yield return PastBlock();
+            Tap(AdventureButton.ContinueRun);
+            yield return Frames(1f, 3);
+            Assert.AreEqual(picked, AdventureGameKit.Bytes(_game.Adventure), "연출이 끝나기 전에 꺼도 고른 카드가 남는다");
+        }
+
+        [UnityTest]
+        public IEnumerator The_save_failure_band_is_drawn_above_the_card_screen()
+        {
+            yield return Launch();
+            for (var step = 0; step < MaxSteps && _game.Flow == null; step++)
+            {
+                if (_game.InBattle && _host.Waiting) _storage.Fail = true;
+                yield return Step();
+            }
+
+            Assert.IsNotNull(_game.Flow, "3택에 닿았다");
+            yield return Frames();
+            Assert.AreEqual(AdventureGame.SaveFailedText, _screen.Warning, "띠가 떠 있다");
+            var band = _root.transform.Find("Adventure Canvas").GetComponentsInChildren<SpriteRenderer>().Where(r => r.enabled).ToList();
+            var cards = _root.transform.Find("Card Canvas").GetComponentsInChildren<SpriteRenderer>().Where(r => r.enabled).ToList();
+            Assert.IsNotEmpty(band, "띠를 그렸다");
+            Assert.IsNotEmpty(cards, "카드 화면을 그렸다");
+            Assert.Greater(band.Min(r => r.sortingOrder), cards.Max(r => r.sortingOrder), "띠가 카드 화면 위에 그려진다");
+        }
+
+        [UnityTest]
+        public IEnumerator An_old_save_without_a_selection_keeps_what_it_owns()
+        {
+            var data = AdventureGameKit.ReadData();
+            var owned = new CharacterCollection(new[] { new KeyValuePair<string, int>("char_knight", 7) }, null);
+            var pets = new PetCollection(new[] { new OwnedPet("pet_moss", 4, 1) }, new string[DungeonGO2.Battle.BattleSetup.MaxCompanions]);
+            AdventureGameKit.Seed(_storage, data, SaveData.Empty.WithCharacters(owned).WithPets(pets));
+            yield return Launch();
+            Assert.AreEqual(7, _game.Saved.Characters.Owned["char_knight"], "가진 캐릭터의 레벨이 그대로다");
+            Assert.AreEqual("char_knight", _game.Saved.Characters.SelectedId, "가진 캐릭터를 고른다");
+            Assert.AreEqual(4, _game.Saved.Pets.Owned.Single(p => p.PetId == "pet_moss").Level, "가진 펫이 그대로다");
+        }
+
+        [UnityTest]
+        public IEnumerator A_save_naming_things_the_game_no_longer_has_still_starts()
+        {
+            var data = AdventureGameKit.ReadData();
+            var owned = new CharacterCollection(new[] { new KeyValuePair<string, int>("char_gone", 3) }, "char_gone");
+            var pets = new PetCollection(new[] { new OwnedPet("pet_gone", 1, 0) }, new[] { "pet_gone", null, null });
+            AdventureGameKit.Seed(_storage, data, SaveData.Empty.WithCharacters(owned).WithPets(pets));
+            yield return Launch();
+            yield return PastBlock();
+            Tap(AdventureButton.NewRun);
+            yield return Frames(1f, 3);
+            Assert.IsNotNull(_game.Adventure, "새 모험을 시작한다");
+            Assert.IsTrue(_game.InBattle, "첫 방으로 간다");
         }
     }
 }

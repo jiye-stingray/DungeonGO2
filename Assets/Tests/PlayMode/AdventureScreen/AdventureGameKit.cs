@@ -58,6 +58,32 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             game.adventureBattle = Load<TextAsset>("Assets/Data/Adventure/adventure-battle.json");
         }
 
+        /// <summary>씬과 같은 파일로 읽은 모험 데이터(시험용 몬스터 아님).</summary>
+        public static AdventureData ReadData() => AdventureData.Read(new AdventureFiles
+        {
+            Config = Load<TextAsset>("Assets/Data/Battle/battle-config.json").bytes,
+            Statuses = Load<TextAsset>("Assets/Data/Battle/statuses.json").bytes,
+            Characters = Load<TextAsset>("Assets/Data/Battle/characters.json").bytes,
+            Pets = Load<TextAsset>("Assets/Data/Battle/pets.json").bytes,
+            Skills = new[] { Load<TextAsset>("Assets/Data/Battle/skills.json").bytes },
+            Augments = Load<TextAsset>("Assets/Data/Run/augments.json").bytes,
+            Monsters = Load<TextAsset>("Assets/Data/Monster/monsters.json").bytes,
+            Patterns = Load<TextAsset>("Assets/Data/Monster/patterns.json").bytes,
+            Encounters = Load<TextAsset>("Assets/Data/Monster/encounters.json").bytes,
+            Traits = Load<TextAsset>("Assets/Data/Monster/elite-traits.json").bytes,
+            Relics = Load<TextAsset>("Assets/Data/Relic/relics.json").bytes,
+            Chapter = Load<TextAsset>("Assets/Data/Adventure/chapter-1.json").bytes,
+            Events = Load<TextAsset>("Assets/Data/Adventure/events.json").bytes,
+            Battle = Load<TextAsset>("Assets/Data/Adventure/adventure-battle.json").bytes
+        });
+
+        /// <summary>앱을 켜기 전의 저장을 만든다.</summary>
+        public static void Seed(MemoryStorage storage, AdventureData data, SaveData saved)
+        {
+            var result = new SaveStore(storage).Load(null, data).Save(saved);
+            Assert.IsTrue(result.Succeeded, result.Problem);
+        }
+
         /// <summary>마지막 판의 몬스터.</summary>
         public const string BossMonster = "mon_slime_king";
 
@@ -148,6 +174,8 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
         private Func<BattleSetup> _pending;
         public int Played;
         public (int Speed, bool Auto)? Used;
+        /// <summary>판을 이기면 결과 창에 보일 코인.</summary>
+        public int Reward = -1;
         public IReadOnlyList<DungeonGO2.Battle.View.Screen.RelicBadge> Relics;
 
         public bool Waiting => _pending != null;
@@ -163,6 +191,8 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
         public override void SetRelics(IReadOnlyList<DungeonGO2.Battle.View.Screen.RelicBadge> relics) => Relics = relics;
 
         public override void UseSettings(int speed, bool autoBattle) => Used = (speed, autoBattle);
+
+        public override void SetReward(int coins) => Reward = coins;
 
         /// <summary>플레이어가 판 안에서 배속이나 자동전투를 바꾼 것처럼.</summary>
         public void Change(int speed, bool autoBattle) => ChangeSettings(speed, autoBattle);

@@ -198,5 +198,11 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
                 Assert.AreEqual(key, art.Get(key).name);
             }
         }
+
+        [Test]
+        public void Give_up_dialog_promises_no_reward_the_game_does_not_give()
+        {
+            StringAssert.DoesNotContain("보상", AdventurePainter.ConfirmText("스테이지 3 · 방 5"), "포기해도 지금은 보상을 주지 않는다");
+        }
     }
 }
