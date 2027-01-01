@@ -184,7 +184,7 @@ namespace DungeonGO2.BattleLab
             text.Append("first: the first offer of a run that showed the card. took = picked it there, left = did not. Only offers with the same offer number are compared,\n");
             text.Append("and the differences are joined with weights. pick effect = win% of took minus left. With picker=random it estimates what taking the card does;\n");
             text.Append("with grade and tag the other cards on the offer decide the pick, so it is not an effect. \"-\" means no pair to compare.\n");
-            text.Append("uses/run: times the card's skill was chosen or went off in the runs that picked it. A card with 0 uses was never played by that play,\n");
+            text.Append("uses/run: times the card's skill was chosen or went off, or its conditional damage was added to a hit, in the runs that picked it. A card with 0 uses was never played by that play,\n");
             text.Append("so its numbers say nothing about how strong the card is.\n");
             return text.ToString();
         }

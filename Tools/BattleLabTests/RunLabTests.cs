@@ -184,7 +184,8 @@ namespace DungeonGO2.BattleLabTests
                 setup.Enemies = setup.Enemies.Take(1).ToList();
                 setup.Enemies[0].Modifiers.Add(new StatModifier(StatType.Hp, ModifierKind.Flat, 5000, new StatSource(StatSourceKind.Equipment, 0)));
                 var battle = BattleFiles.Start(setup);
-                GameRunner.Play(_ => battle, new AutoStyle(), seed, 100000);
+                var game = GameRunner.Play(_ => battle, new AutoStyle(), seed, 100000);
+                Assert.That(game.Finished, Is.True, game.Error);
                 var uses = new Dictionary<string, int>();
                 RunRunner.CountUses(run, battle, uses);
 
