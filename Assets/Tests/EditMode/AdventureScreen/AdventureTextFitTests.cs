@@ -158,6 +158,19 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
             StringAssert.StartsWith($"스테이지 {stage} · 방 {room} ", view.Line);
         }
 
+        /// <summary>쉼터 샘플의 "고를 수 있는 카드 N장" 은 단련 목록에서 고를 수 있는 줄 수와 같다.</summary>
+        [Test]
+        public void RestSamples_CountTheirTrainableRows()
+        {
+            var samples = new AdventureSamples(AssetDatabase.LoadAssetAtPath<AdventureScreenArt>("Assets/Data/AdventureScreen/AdventureScreenArt.asset"));
+            foreach (var name in new[] { "rest_main", "rest_many" })
+            {
+                var view = (CampView)samples.Make(name);
+                var count = view.TrainRows.Count(row => row.Enabled);
+                Assert.AreEqual($"{count}장", view.Second.Chips.Last().Text, name);
+            }
+        }
+
         /// <summary>새 몬스터 넷의 전투 화면 그림은 몬스터 id 로 찾는 재생 그림 표에 있다.</summary>
         [Test]
         public void NewMonsters_HaveTheirPackSpritesInTheBattleScreen()

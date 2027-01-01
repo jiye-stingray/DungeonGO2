@@ -397,7 +397,6 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             yield return null;
         }
 
-        /// <summary>설명 창이 열린 동안의 탭은 창을 닫기만 하고 다른 것을 고르지 않는다.</summary>
         /// <summary>단련할 카드가 한 화면에 다 들지 않아도 모든 줄을 누를 수 있고, 줄이 뒤로 버튼이나 화면 밖으로 나가지 않는다.</summary>
         [UnityTest]
         public IEnumerator ManyTrainRows_StayOnScreenAndAllCanBeReached()
@@ -429,6 +428,7 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             Assert.AreEqual(new AdventurePick(PickKind.Train, enabled.Last()), _picks.Last(), "다음 쪽의 줄을 누르면 그 줄의 순서로 고른다");
         }
 
+        /// <summary>설명 창이 열린 동안의 탭은 창을 닫기만 하고 다른 것을 고르지 않는다.</summary>
         [UnityTest]
         public IEnumerator TooltipTap_OnlyClosesTheTooltip()
         {

@@ -229,34 +229,37 @@ namespace DungeonGO2.AdventureScreen
             }
         };
 
-        private CampView Rest(bool canTrain, int rows = 5) => new CampView
+        private CampView Rest(bool canTrain, int count = 5)
         {
-            Bar = Bar(),
-            Scene = SceneArt.Campfire,
-            Title = "쉼터",
-            Body = "모닥불 곁에서 숨을 돌린다. 둘 중 하나만 할 수 있다.",
-            First = new BigChoiceView
+            var rows = new[]
             {
-                Icon = BigIcon.Potion, Name = "쉬기", Description = "HP 를 최대의 30% 회복",
-                Chips = new[] { ChipPiece.Plain("HP"), ChipPiece.Gold("640 → 940"), ChipPiece.Plain("/ 1000") }
-            },
-            Second = canTrain
-                ? new BigChoiceView { Icon = BigIcon.Train, Name = "단련", Description = "카드 한 장 레벨 +1", Chips = new[] { ChipPiece.Plain("고를 수 있는 카드"), ChipPiece.Gold("3장") } }
-                : new BigChoiceView { Icon = BigIcon.Train, Name = "단련", Description = "카드 한 장 레벨 +1", Enabled = false, Reason = "단련할 카드가 없다" },
-            TrainRows = canTrain
-                ? new[]
+                new TrainRowView { Icon = Icon("icon_skill_venom"), Name = "독침", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 80% → 104%") } },
+                new TrainRowView { Icon = Icon("icon_skill_shield_bash"), Name = "방패 치기", Level = "Lv2 → 진화", Chips = new[] { ChipPiece.Gold("철벽 치기") } },
+                new TrainRowView { Icon = Icon("icon_passive_counter"), Name = "반격", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 60% → 78%") } },
+                new TrainRowView { Icon = Icon("icon_evo_kill_energy"), Name = "피의 수확", Enabled = false, Reason = "이미 진화했다" },
+                new TrainRowView { Icon = Icon("icon_stat_atk"), Name = "공격 단련", Enabled = false, Reason = "스탯 카드는 단련할 수 없다" },
+                new TrainRowView { Icon = Icon("icon_skill_cleave"), Name = "전체 베기", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 160% → 192%") } },
+                new TrainRowView { Icon = Icon("icon_skill_war_cry"), Name = "함성", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("보호막 120% → 144%") } },
+                new TrainRowView { Icon = Icon("icon_stat_def"), Name = "방어 단련", Enabled = false, Reason = "스탯 카드는 단련할 수 없다" }
+            }.Take(count).ToArray();
+            var trainable = rows.Count(row => row.Enabled);
+            return new CampView
+            {
+                Bar = Bar(),
+                Scene = SceneArt.Campfire,
+                Title = "쉼터",
+                Body = "모닥불 곁에서 숨을 돌린다. 둘 중 하나만 할 수 있다.",
+                First = new BigChoiceView
                 {
-                    new TrainRowView { Icon = Icon("icon_skill_venom"), Name = "독침", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 80% → 104%") } },
-                    new TrainRowView { Icon = Icon("icon_skill_shield_bash"), Name = "방패 치기", Level = "Lv2 → 진화", Chips = new[] { ChipPiece.Gold("철벽 치기") } },
-                    new TrainRowView { Icon = Icon("icon_passive_counter"), Name = "반격", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 60% → 78%") } },
-                    new TrainRowView { Icon = Icon("icon_evo_kill_energy"), Name = "피의 수확", Enabled = false, Reason = "이미 진화했다" },
-                    new TrainRowView { Icon = Icon("icon_stat_atk"), Name = "공격 단련", Enabled = false, Reason = "스탯 카드는 단련할 수 없다" },
-                    new TrainRowView { Icon = Icon("icon_skill_cleave"), Name = "전체 베기", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("피해 160% → 192%") } },
-                    new TrainRowView { Icon = Icon("icon_skill_war_cry"), Name = "함성", Level = "Lv1 → Lv2", Chips = new[] { ChipPiece.Gold("보호막 120% → 144%") } },
-                    new TrainRowView { Icon = Icon("icon_stat_def"), Name = "방어 단련", Enabled = false, Reason = "스탯 카드는 단련할 수 없다" }
-                }.Take(rows).ToArray()
-                : new TrainRowView[0]
-        };
+                    Icon = BigIcon.Potion, Name = "쉬기", Description = "HP 를 최대의 30% 회복",
+                    Chips = new[] { ChipPiece.Plain("HP"), ChipPiece.Gold("640 → 940"), ChipPiece.Plain("/ 1000") }
+                },
+                Second = canTrain
+                    ? new BigChoiceView { Icon = BigIcon.Train, Name = "단련", Description = "카드 한 장 레벨 +1", Chips = new[] { ChipPiece.Plain("고를 수 있는 카드"), ChipPiece.Gold($"{trainable}장") } }
+                    : new BigChoiceView { Icon = BigIcon.Train, Name = "단련", Description = "카드 한 장 레벨 +1", Enabled = false, Reason = "단련할 카드가 없다" },
+                TrainRows = canTrain ? rows : new TrainRowView[0]
+            };
+        }
 
         private RelicPickView RelicPick(params RelicOfferView[] offers) => new RelicPickView
         {
