@@ -184,6 +184,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         [TestCase("\"startHp\": 400, \"startHp\": 500, ", "player has startHp twice")]
         [TestCase("\"startHP\": 400, ", "player has an unknown field: startHP")]
+        [TestCase("\"immuneCategories\": \"Dot\", ", "immuneCategories must be a list")]
 
         public void Reader_RejectsWhatTheToolRejectsInTheBattleFile(string field, string word)
         {
@@ -206,6 +207,16 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(123, player.StartHp);
             Assert.AreEqual(2, player.Skills.Single(skill => skill.Def.Id == "skill_cleave").Def.Level);
+        }
+
+        [Test]
+        public void Reader_RejectsModifiersThatAreNotAList()
+        {
+            var battle = Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json"));
+            var changed = new System.Text.RegularExpressions.Regex("\"modifiers\": \\[[^\\]]*\\]").Replace(battle, "\"modifiers\": 3", 1);
+            Assert.AreNotEqual(battle, changed, "the battle file changed, fix this test");
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            StringAssert.Contains("modifiers must be a list", Assert.Catch<ArgumentException>(() => reader.Battle(Encoding.UTF8.GetBytes(changed), 1)).Message);
         }
 
         [Test]
@@ -287,6 +298,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100, \"damageOptions\": { \"unavoidable\": null } } ] }", "unavoidable cannot be null")]
         [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"levelTable\": { \"2\": { \"co\\u0065fPercent\": -2 } } }", "coefPercent")]
         [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"StatMod\" } ] }", "statModifier is missing")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"ApplyStatus\", \"statusId\": \"status_nope\" } ] }", "statusId is unknown: status_nope")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"levelTable\": { \"2\": { \"__type\": \"bad\", \"coefPercent\": 120 } } }", "levelTable has an unknown field: __type")]
+        [TestCase("{ \"__type\": \"bad\", \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ] }",
+            "skills has an unknown field: __type")]
         public void Reader_RejectsWhatTheToolRejects(string json, string word)
         {
             StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);

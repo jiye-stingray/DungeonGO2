@@ -112,12 +112,12 @@ namespace DungeonGO2.Battle.Data
             {
                 SourceId = Text(unit, "sourceId"),
                 BaseStats = new StatBlock(stat => Number(unit.Element("stats"), Key(stat))),
-                Modifiers = Items(unit, "modifiers").Select(ToModifier).ToList(),
+                Modifiers = List(unit, "modifiers").Select(ToModifier).ToList(),
                 InitialEnergy = OptionalWhole(unit, "initialEnergy"),
                 StartHp = OptionalWhole(unit, "startHp"),
                 Skills = List(unit, "skills").Select(skill => OwnedSkill(skill)).Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level")))
                     .ToList(),
-                ImmuneCategories = Items(unit, "immuneCategories").Select(name => Parse<StatusCategory>("immuneCategories", name.Value)).ToList()
+                ImmuneCategories = List(unit, "immuneCategories").Select(name => Parse<StatusCategory>("immuneCategories", name.Value)).ToList()
             };
         }
 
@@ -247,10 +247,16 @@ namespace DungeonGO2.Battle.Data
                 OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"), OptionalWhole(effect, "energyAmount"));
         }
 
+        private StatusDef Status(string id)
+        {
+            if (!_statuses.TryGetValue(id, out var status)) throw new ArgumentException("statusId is unknown: " + id);
+            return status;
+        }
+
         private ConditionalDamage ToConditional(XElement conditional)
         {
             CheckObject(conditional, "conditionalDamage", ConditionalKeys);
-            return new ConditionalDamage(_statuses[Text(conditional, "statusId")], Whole(conditional, "minStacks"), Named<DamageKind>(conditional, "damageKind"),
+            return new ConditionalDamage(Status(Text(conditional, "statusId")), Whole(conditional, "minStacks"), Named<DamageKind>(conditional, "damageKind"),
                 Number(conditional, "bonusPercent"));
         }
 
@@ -275,7 +281,7 @@ namespace DungeonGO2.Battle.Data
                 case EffectType.Shield:
                     return new ShieldEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.ApplyStatus:
-                    return new ApplyStatusEffect(_statuses[Text(effect, "statusId")], OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
+                    return new ApplyStatusEffect(Status(Text(effect, "statusId")), OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"),
                         OptionalWhole(effect, "durationTurns"), target);
                 case EffectType.StatMod:
                     return new StatModEffect(ToChange(Value(effect, "statModifier")), OptionalWhole(effect, "maxStacks"), OptionalWhole(effect, "durationTurns"), target);
@@ -401,6 +407,8 @@ namespace DungeonGO2.Battle.Data
         private static void CheckObject(XElement element, string name, string[] keys)
         {
             if ((string)element.Attribute("type") != "object") throw new ArgumentException(name + " must have objects: " + element);
+            // 객체 첫 칸의 "__type" 은 형식 힌트로 읽혀 속성에 온다. 터미널 도구에는 모르는 칸이다.
+            if (element.Attribute("__type") != null) throw new ArgumentException(name + " has an unknown field: __type");
             var seen = new HashSet<string>();
             foreach (var key in element.Elements().Select(KeyOf))
             {

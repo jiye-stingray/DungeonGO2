@@ -28,6 +28,7 @@ internal static class SkillFiles
 
     private static SkillDef ToSkill(SkillFile skill, IReadOnlyDictionary<string, StatusDef> statuses)
     {
+        if (skill.Name == null) throw new ArgumentException("name is missing");
         if (skill.Effects == null) throw new ArgumentException("effects is null");
         if (skill.CooldownTurns != 0) throw new ArgumentException("cooldownTurns is not supported, it must be 0");
 

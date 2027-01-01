@@ -349,6 +349,7 @@ for text in '' '[' null '[null]' '{}'; do
 done
 fails_def "$tmp/skills.json: skills has a null value" skill_smash 'skills.append(None)'
 fails_def "skill skill_smash is defined twice" skill_smash 'skills.append(s)'
+fails_def "skill skill_smash: name is missing" skill_smash 's["name"] = None'
 # 스킬 파일 여러 개는 쉼표로 잇고, 파일을 건너 id 가 겹치면 거절한다.
 fails "skill skill_smash is defined twice" --seed 1 --skills Assets/Data/Battle/skills.json,Assets/Data/Battle/skills.json
 fails "status status_burn is defined twice" --seed 1 --statuses Assets/Data/Battle/statuses.json,Assets/Data/Battle/statuses.json
