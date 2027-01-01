@@ -88,6 +88,8 @@ namespace DungeonGO2.Battle.View.Screen
 
         private HudTarget? _down;
         private bool _downOnField;
+        /// <summary>누른 때 유물 설명 창이 열려 있었다. 그 누름은 떼어도 창을 닫는 일만 한다.</summary>
+        private bool _downWhileOpen;
 
         /// <summary>지금 판. 판 고르기 중이면 null 이다.</summary>
         public LiveBattle Battle => _live;
@@ -105,12 +107,12 @@ namespace DungeonGO2.Battle.View.Screen
         public bool AutoBattle => _live != null && _live.State.AutoBattle;
         /// <summary>마지막으로 그린 장면. 테스트와 캡처가 읽는다.</summary>
         public HudScene LastScene { get; private set; }
-        /// <summary>결과 창이 떴다.</summary>
         /// <summary>위 막대 아래 벽 위에 보이는 유물(얻은 순서).</summary>
         public IReadOnlyList<RelicBadge> Relics => _relics;
         /// <summary>설명 창을 연 유물 칸. 없으면 -1.</summary>
         public int OpenRelic => _openRelic;
 
+        /// <summary>결과 창이 떴다.</summary>
         public event Action<ResultView> Ended;
         /// <summary>밖에서 시작한 판(StartBattle(Func))의 결과 창에서 계속이나 나가기를 눌렀다. 판마다 한 번만 알리고, 판 고르기를 열지 않는다.</summary>
         public event Action<ResultView> Closed;
@@ -192,6 +194,7 @@ namespace DungeonGO2.Battle.View.Screen
             _closedSent = false;
             _down = null;
             _downOnField = false;
+            _downWhileOpen = false;
             _speed = _live.State.Speed;
             _speedAt = Math.Max(0, _live.SpeedOptions.ToList().IndexOf(_speed));
             _tracker = new HudTracker(_live.StartHud, _live.StatusDefs);
@@ -524,10 +527,7 @@ namespace DungeonGO2.Battle.View.Screen
             var keyboard = Keyboard.current;
             if (keyboard != null)
             {
-                foreach (var key in Keys)
-                {
-                    if (keyboard[key].wasPressedThisFrame) PressKey(key);
-                }
+                PressKeys(Keys.Where(key => keyboard[key].wasPressedThisFrame).ToArray());
             }
 
             var pointer = Pointer.current;
@@ -537,6 +537,20 @@ namespace DungeonGO2.Battle.View.Screen
         }
 
         private static readonly Key[] Keys = { Key.Space, Key.S, Key.A, Key.Q, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
+
+        /// <summary>한 프레임에 누른 키들.</summary>
+        public void PressKeys(IReadOnlyList<Key> keys)
+        {
+            if (keys.Count == 0) return;
+            if (_openRelic >= 0)
+            {
+                // 설명 창이 열린 프레임의 키는 모두 창을 닫는 데만 쓴다.
+                _openRelic = -1;
+                return;
+            }
+
+            foreach (var key in keys) PressKey(key);
+        }
 
         /// <summary>키 하나. Space 배속, S 건너뛰기, A 자동전투, Q 일반 공격, 1~4 스킬 칸.</summary>
         public void PressKey(Key key)
@@ -564,17 +578,20 @@ namespace DungeonGO2.Battle.View.Screen
         {
             _down = _hud.HitTest(canvas);
             _downOnField = !_down.HasValue && ScreenLayout.Field.Contains(canvas);
+            _downWhileOpen = _openRelic >= 0;
         }
 
         public void PointerUp(Vector2Int canvas)
         {
             var down = _down;
             var onField = _downOnField;
+            var whileOpen = _downWhileOpen;
             _down = null;
             _downOnField = false;
+            _downWhileOpen = false;
             var up = _hud.HitTest(canvas);
 
-            if (_openRelic >= 0)
+            if (_openRelic >= 0 || whileOpen)
             {
                 // 설명 창이 열린 동안의 탭은 창을 닫기만 한다. 다른 유물 칸이면 그 칸의 창으로 바꾼다.
                 var other = down.HasValue && up.HasValue && Same(down.Value, up.Value) && up.Value.Button == HudButton.Relic && up.Value.Index != _openRelic;
