@@ -17,6 +17,9 @@ namespace DungeonGO2.Battle
         public TargetType? TargetType { get; }
 
         internal virtual bool CanTarget(TargetType type) => true;
+
+        /// <summary>레벨표의 값을 얹은 효과. 바꿀 수 있는 값은 SkillDef 가 먼저 확인한다.</summary>
+        internal virtual EffectDef WithLevel(EffectLevel level) => this;
     }
 
     public sealed class DamageEffect : EffectDef
@@ -46,6 +49,11 @@ namespace DungeonGO2.Battle
         public bool PiercesShield { get; }
 
         internal override bool CanTarget(TargetType type) => type != Battle.TargetType.Self;
+
+        internal override EffectDef WithLevel(EffectLevel level)
+        {
+            return new DamageEffect(level.CoefPercent ?? CoefPercent, level.Hits ?? Hits, Kind, Unavoidable, IgnoreDefensePercent, PiercesShield, TargetType);
+        }
     }
 
     /// <summary>주인의 공격력이나 대상의 최대 HP 에 비례하는 양. 둘 중 하나만 적는다.</summary>
@@ -77,6 +85,11 @@ namespace DungeonGO2.Battle
             : base(coefPercent, maxHpPercent, targetType) { }
 
         public override EffectType Type => EffectType.Heal;
+
+        internal override EffectDef WithLevel(EffectLevel level)
+        {
+            return new HealEffect(level.CoefPercent ?? CoefPercent, level.MaxHpPercent ?? MaxHpPercent, TargetType);
+        }
     }
 
     public sealed class ShieldEffect : AmountEffect
@@ -91,6 +104,11 @@ namespace DungeonGO2.Battle
         public override EffectType Type => EffectType.Shield;
         /// <summary>null 이면 전투가 끝날 때까지 남는다.</summary>
         public int? DurationTurns { get; }
+
+        internal override EffectDef WithLevel(EffectLevel level)
+        {
+            return new ShieldEffect(level.CoefPercent ?? CoefPercent, level.MaxHpPercent ?? MaxHpPercent, DurationTurns, TargetType);
+        }
     }
 
     /// <summary>확률을 통과하면 상태를 붙인다.</summary>
@@ -112,6 +130,11 @@ namespace DungeonGO2.Battle
         public int Chance { get; }
         /// <summary>지속을 적지 않으면 상태의 기본 지속이다. 그것도 없으면 전투가 끝날 때까지다.</summary>
         public StatusGrant Grant { get; }
+
+        internal override EffectDef WithLevel(EffectLevel level)
+        {
+            return new ApplyStatusEffect(Grant.Status, level.Chance ?? Chance, level.Stacks ?? Grant.Stacks, Grant.DurationTurns, TargetType);
+        }
     }
 
     /// <summary>확률 없이 스탯 보정을 상태로 붙인다. maxStacks 는 같은 스킬의 이 효과가 한 유닛에 쌓을 수 있는 수다.</summary>
@@ -139,5 +162,7 @@ namespace DungeonGO2.Battle
         public override EffectType Type => EffectType.EnergyMod;
         /// <summary>음수면 줄인다.</summary>
         public int Amount { get; }
+
+        internal override EffectDef WithLevel(EffectLevel level) => new EnergyEffect(level.EnergyAmount ?? Amount, TargetType);
     }
 }

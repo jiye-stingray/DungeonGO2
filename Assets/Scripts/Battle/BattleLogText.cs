@@ -162,6 +162,11 @@ namespace DungeonGO2.Battle
             {
                 Append(text, $" layers={string.Join(",", damage.Layers.OrderBy(layer => layer.Key).Select(layer => layer.Key + ":" + layer.Value))}");
             }
+
+            if (damage.ConditionalBonuses.Count > 0)
+            {
+                Append(text, $" conditional={string.Join(",", damage.ConditionalBonuses.Select(bonus => FormattableString.Invariant($"{bonus.SkillInstanceId}:{bonus.SkillId}:{bonus.BonusPercent}")))}");
+            }
         }
 
         private static void AppendStat(StringBuilder text, BattleUnit unit, StatBreakdown stat)

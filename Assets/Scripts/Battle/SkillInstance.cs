@@ -5,19 +5,22 @@ namespace DungeonGO2.Battle
     /// <summary>유닛에게 주는 스킬 하나. 펫의 스킬은 CompanionSetup 에 적는다.</summary>
     public sealed class SkillSetup
     {
-        public SkillSetup(SkillDef def, SkillSource source)
+        /// <summary>level 은 레벨표의 줄이다. 그 레벨의 값을 가진 정의로 싸운다.</summary>
+        public SkillSetup(SkillDef def, SkillSource source, int level = 1)
         {
-            Def = def ?? throw new ArgumentException("skills has a null value");
+            if (def == null) throw new ArgumentException("skills has a null value");
             if (!Enum.IsDefined(typeof(SkillSource), source)) throw new ArgumentException("skill source is unknown");
+            Def = def.AtLevel(level);
             Source = source;
         }
 
-        /// <summary>펫이 주인에게 주는 스킬.</summary>
-        internal SkillSetup(SkillDef def, int companionId) : this(def, SkillSource.Pet)
+        /// <summary>펫이 주인에게 주는 스킬. 정의의 레벨을 그대로 쓴다.</summary>
+        internal SkillSetup(SkillDef def, int companionId) : this(def, SkillSource.Pet, def.Level)
         {
             CompanionId = companionId;
         }
 
+        /// <summary>레벨표를 얹은 정의. 레벨은 Def.Level 이다.</summary>
         public SkillDef Def { get; }
         public SkillSource Source { get; }
         internal int? CompanionId { get; }
@@ -49,7 +52,7 @@ namespace DungeonGO2.Battle
         public int? SlotIndex { get; }
         /// <summary>런 중에 바꿀 수 없다.</summary>
         public bool Locked => Source == SkillSource.Character || Source == SkillSource.Weapon;
-        public int Level => 1;
+        public int Level => Def.Level;
         /// <summary>지금 유닛 턴에 발동한 횟수.</summary>
         public int TriggersThisTurn { get; internal set; }
         /// <summary>OnHpBelow 의 임계치 아래로 이미 내려갔다. 다시 발동할 기회가 없다.</summary>

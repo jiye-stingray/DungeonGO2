@@ -89,7 +89,9 @@ namespace DungeonGO2.Battle.Data
                 BaseStats = new StatBlock(stat => Number(unit.Element("stats"), Key(stat))),
                 Modifiers = Items(unit, "modifiers").Select(ToModifier).ToList(),
                 InitialEnergy = OptionalWhole(unit, "initialEnergy"),
-                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"))).ToList(),
+                StartHp = OptionalWhole(unit, "startHp"),
+                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level") ?? 1))
+                    .ToList(),
                 ImmuneCategories = Items(unit, "immuneCategories").Select(name => (StatusCategory)Enum.Parse(typeof(StatusCategory), name.Value)).ToList()
             };
         }
@@ -137,9 +139,24 @@ namespace DungeonGO2.Battle.Data
             return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
                 Items(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
                 OptionalWhole(skill, "chance"), OptionalWhole(skill, "maxTriggersPerTurn"), Text(skill, "name"), OptionalText(skill, "vfxKey"),
-                // 숫자로 시작하는 이름은 item 속성에 온다.
-                Items(skill, "levelTable").ToDictionary(level => Whole(level.Attribute("item").Value),
-                    level => new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"))));
+                Items(skill, "levelTable").ToDictionary(level => Whole(level.Attribute("item").Value), ToLevel),
+                Has(skill, "conditionalDamage") ? ToConditional(skill.Element("conditionalDamage")) : null,
+                Has(skill, "triggerAction") ? Named<ActionType>(skill, "triggerAction") : (ActionType?)null);
+        }
+
+        // 숫자로 시작하는 이름(레벨, 효과 자리)은 item 속성에 온다.
+        private static SkillLevel ToLevel(XElement level)
+        {
+            return new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"), OptionalNumber(level, "bonusPercent"),
+                Items(level, "effects").ToDictionary(effect => Whole(effect.Attribute("item").Value),
+                    effect => new EffectLevel(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "hits"),
+                        OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"), OptionalWhole(effect, "energyAmount"))));
+        }
+
+        private ConditionalDamage ToConditional(XElement conditional)
+        {
+            return new ConditionalDamage(_statuses[Text(conditional, "statusId")], Whole(conditional, "minStacks"), Named<DamageKind>(conditional, "damageKind"),
+                Number(conditional, "bonusPercent"));
         }
 
         private EffectDef ToEffect(XElement effect)

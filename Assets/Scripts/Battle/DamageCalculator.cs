@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace DungeonGO2.Battle
@@ -31,6 +32,11 @@ namespace DungeonGO2.Battle
                 return new DamageResult(request);
             }
 
+            // 조건부 피해는 히트마다 판정 직전의 대상 상태를 본다.
+            var bonuses = isAttack
+                ? request.Attacker.Skills.Where(skill => skill.Def.ConditionalDamage?.Applies(request.Kind, request.Target) == true).Select(skill => new ConditionalBonus(skill)).ToArray()
+                : new ConditionalBonus[0];
+
             var isCrit = isAttack && Succeeds(attacker[StatType.CritRate].Tenths);
 
             var layers = new Dictionary<DamageLayer, StatNumber>();
@@ -51,7 +57,8 @@ namespace DungeonGO2.Battle
             if (isAttack)
             {
                 var kindDamage = attacker[request.Kind == DamageKind.Skill ? StatType.SkillDmg : StatType.BasicDmg];
-                Apply(DamageLayer.Attacker, Fraction.Percent(1000 + attacker[StatType.DmgDealt].Tenths + kindDamage.Tenths));
+                var conditional = bonuses.Sum(bonus => bonus.BonusPercent.Tenths);
+                Apply(DamageLayer.Attacker, Fraction.Percent(1000 + attacker[StatType.DmgDealt].Tenths + kindDamage.Tenths + conditional));
             }
 
             if (request.Kind != DamageKind.True) Apply(DamageLayer.Target, Fraction.Percent(1000 + target[StatType.DmgTaken].Tenths));
@@ -67,7 +74,7 @@ namespace DungeonGO2.Battle
             }
 
             var finalDamage = Math.Max(_config.MinDamage, damage.CutToInt());
-            return new DamageResult(request, isCrit, baseDamage, afterDefense, afterBonus, afterCrit, finalDamage, layers);
+            return new DamageResult(request, isCrit, baseDamage, afterDefense, afterBonus, afterCrit, finalDamage, layers, bonuses);
         }
 
         /// <summary>0.1% 단위의 확률로 성공하는가.</summary>

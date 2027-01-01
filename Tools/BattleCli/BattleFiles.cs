@@ -86,6 +86,7 @@ internal static class BattleFiles
             BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => value)),
             Modifiers = unit.Modifiers?.Select(ToModifier).ToList(),
             InitialEnergy = unit.InitialEnergy,
+            StartHp = unit.StartHp,
             Skills = unit.Skills?.Select(skill => ToSkill(skill, skills)).ToList(),
             ImmuneCategories = unit.ImmuneCategories?.Select(name => Named<StatusCategory>("immuneCategories", name)).ToList()
         };
@@ -119,7 +120,7 @@ internal static class BattleFiles
 
     private static SkillSetup ToSkill(OwnedSkillFile skill, Dictionary<string, SkillDef> skills)
     {
-        return skill == null ? null : new SkillSetup(Find(skill.Id, skills), Named<SkillSource>("skill source", skill.Source));
+        return skill == null ? null : new SkillSetup(Find(skill.Id, skills), Named<SkillSource>("skill source", skill.Source), skill.Level ?? 1);
     }
 
     private static CompanionSetup ToCompanion(CompanionFile companion, Dictionary<string, SkillDef> skills)
@@ -234,6 +235,7 @@ internal static class BattleFiles
         public required Dictionary<string, StatNumber> Stats { get; set; }
         public List<ModifierFile> Modifiers { get; set; } = new List<ModifierFile>();
         public int? InitialEnergy { get; set; }
+        public int? StartHp { get; set; }
         public List<OwnedSkillFile> Skills { get; set; } = new List<OwnedSkillFile>();
         public List<string> ImmuneCategories { get; set; } = new List<string>();
     }
@@ -257,6 +259,7 @@ internal static class BattleFiles
     {
         public required string Id { get; set; }
         public required string Source { get; set; }
+        public int? Level { get; set; }
     }
 
     private sealed class CompanionFile

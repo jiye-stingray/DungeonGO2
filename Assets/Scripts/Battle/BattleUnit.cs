@@ -16,7 +16,8 @@ namespace DungeonGO2.Battle
             SlotIndex = setup.SlotIndex;
             StartStats = new StatSheet(setup.BaseStats, setup.Modifiers, limits);
             CurrentStats = StartStats;
-            CurrentHp = MaxHp;
+            if (setup.StartHp < 1 || setup.StartHp > MaxHp) throw new ArgumentException("startHp must be between 1 and the max HP " + MaxHp);
+            CurrentHp = setup.StartHp ?? MaxHp;
             InitialEnergy = setup.InitialEnergy.HasValue ? Math.Min(setup.InitialEnergy.Value, MaxEnergy) : (int?)null;
             Energy = InitialEnergy;
             Skills = Own(skills, firstSkillInstanceId).ToReadOnlyView();

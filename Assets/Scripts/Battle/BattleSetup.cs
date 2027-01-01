@@ -19,6 +19,8 @@ namespace DungeonGO2.Battle
         public List<SkillSetup> Skills { get; set; } = new List<SkillSetup>();
         /// <summary>붙지 않는 상태의 종류. Dot, Control, StatMod 만 적는다.</summary>
         public List<StatusCategory> ImmuneCategories { get; set; } = new List<StatusCategory>();
+        /// <summary>플레이어만 쓴다. 앞 전투에서 남은 HP 처럼 시작 HP 를 준다. 1 이상, 보정까지 든 최대 HP 이하다. null 이면 최대 HP 다.</summary>
+        public int? StartHp { get; set; }
     }
 
     public sealed class CompanionSetup
@@ -83,8 +85,9 @@ namespace DungeonGO2.Battle
         /// <summary>이름이 같은 상태는 하나로 합쳐지므로 정의도 하나여야 한다.</summary>
         private void ValidateStatuses()
         {
-            var statuses = Enemies.Prepend(Player).SelectMany(unit => unit.Skills.Select(skill => skill.Def)).Concat(Companions.SelectMany(companion => companion.Skills))
-                .SelectMany(skill => skill.Effects).OfType<ApplyStatusEffect>().Select(effect => effect.Grant.Status).Distinct();
+            var skills = Enemies.Prepend(Player).SelectMany(unit => unit.Skills.Select(skill => skill.Def)).Concat(Companions.SelectMany(companion => companion.Skills)).ToArray();
+            var statuses = skills.SelectMany(skill => skill.Effects).OfType<ApplyStatusEffect>().Select(effect => effect.Grant.Status)
+                .Concat(skills.Where(skill => skill.ConditionalDamage != null).Select(skill => skill.ConditionalDamage.Status)).Distinct();
             var twice = statuses.GroupBy(status => status.Id).FirstOrDefault(group => group.Count() > 1);
             if (twice != null) throw new ArgumentException("status " + twice.Key + " has two definitions");
         }
@@ -106,6 +109,7 @@ namespace DungeonGO2.Battle
 
             if (unit.ImmuneCategories.Distinct().Count() != unit.ImmuneCategories.Count) throw new ArgumentException("immuneCategories has a duplicate");
             if (unit.SlotIndex < 0) throw new ArgumentException("slotIndex is negative");
+            if (unit.StartHp.HasValue && unitType != UnitType.Player) throw new ArgumentException("startHp is only for the player");
 
             if (unit.Skills == null || unit.Skills.Contains(null)) throw new ArgumentException("skills has a null value");
             var foreign = unit.Skills.FirstOrDefault(skill => skill.Source == SkillSource.Pet || (skill.Source == SkillSource.Monster) == (unitType == UnitType.Player));

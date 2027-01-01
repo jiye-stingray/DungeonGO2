@@ -29,13 +29,17 @@ namespace DungeonGO2.Battle
             foreach (var unit in _battle.State.Units) Fire(trigger, unit);
         }
 
-        /// <summary>unit 의 패시브 중 trigger 인 것을 목록 순서로 발동한다. given 은 트리거가 주는 대상이다.</summary>
-        public void Fire(SkillTrigger trigger, BattleUnit unit, IReadOnlyList<BattleUnit> given = null)
+        /// <summary>
+        /// unit 의 패시브 중 trigger 인 것을 목록 순서로 발동한다. given 은 트리거가 주는 대상이다.
+        /// action 은 발동시킨 행동이고, 행동을 정해 둔 패시브는 그 행동일 때만 발동한다.
+        /// </summary>
+        public void Fire(SkillTrigger trigger, BattleUnit unit, IReadOnlyList<BattleUnit> given = null, ActionType? action = null)
         {
             if (_running && (trigger == SkillTrigger.OnAttack || trigger == SkillTrigger.OnHitTaken || trigger == SkillTrigger.OnKill)) return;
 
             // 조건은 효과를 하나라도 실행하기 전에 모두 본다. 앞의 패시브가 바꾼 HP 와 최대 HP 는 뒤의 임계치에 끼어들지 않는다.
-            var ready = unit.Skills.Where(skill => skill.Def.Trigger == trigger && IsReady(unit, skill)).ToArray();
+            var ready = unit.Skills.Where(skill => skill.Def.Trigger == trigger && (skill.Def.TriggerAction == null || skill.Def.TriggerAction == action) && IsReady(unit, skill))
+                .ToArray();
             if (trigger == SkillTrigger.OnHpBelow)
                 foreach (var skill in ready) skill.HpBelowFired = true;
 
