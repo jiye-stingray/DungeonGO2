@@ -104,68 +104,37 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(a.Battles[0].StartHp, Is.EqualTo(1000));
         }
 
-        /// <summary>나(runfirst)는 같은 코스트의 순서만 바꾼다. 런 카드가 없는 첫 판은 지금 방식(auto)과 같게 싸운다.</summary>
+        /// <summary>highest 는 게임의 자동전투 규칙을 에너지 쓰는 때만 SaveForHighestCost 로 바꿔 부른다. 그 정책을 전투에 넣고 자동전투로 돌린 판과 같다.</summary>
         [Test]
-        public void RunFirst_WithoutRunSkills_FightsLikeAuto()
+        public void Highest_FightsLikeTheSavingPolicy()
         {
-            RunPlays.TryGet("runfirst", out var runFirst);
-            for (var seed = 1; seed <= 40; seed++)
-            {
-                var auto = Auto(new RandomPicker(), seed, 100000).Battles[0];
-                var other = RunRunner.Play(Data(), new RandomPicker(), runFirst, seed, 100000).Battles[0];
-                Assert.That((other.Outcome, other.Rounds, other.HpLeft), Is.EqualTo((auto.Outcome, auto.Rounds, auto.HpLeft)), "seed " + seed);
-            }
-        }
-
-        /// <summary>
-        /// 나(runfirst)는 자동전투를 다시 구현한 것이라, 같은 코스트의 런 스킬과 겨루지 않는 턴은 자동전투(AutoBattlePolicy.Choose)와 같은 것을 골라야 한다.
-        /// 회복(코스트 1, HP 가 낮을 때만 후보)과 전체 베기(코스트 3)를 가진 런으로 시험 런 다섯 판을 플레이어 턴마다 맞대어 본다.
-        /// 회복 먼저, 모으기, 전체 공격이 모두 나온다.
-        /// </summary>
-        [Test]
-        public void RunFirst_ChoosesLikeTheAutoBattlePolicy_WithoutACostTie()
-        {
+            RunPlays.TryGet("highest", out var highest);
             var data = Data();
             var owned = new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) };
-            var turns = 0;
-            var kinds = new HashSet<string>();
-            // 카드 둘을 얻으려면 3택 둘을 지나야 하므로 세 번째 판부터 본다.
-            for (var battleIndex = 2; battleIndex < data.BattleCount; battleIndex++)
+            for (var seed = 1; seed <= 30; seed++)
             {
-                for (var seed = 1; seed <= 50; seed++)
-                {
-                    var state = new RunState(seed, RunPhase.Battle, battleIndex, 1000, 1000, 2, owned, null, null, Picks(battleIndex, "aug_heal", "aug_cleave"));
-                    var setup = RunSession.Restore(data, state).PrepareBattle();
-                    var battle = BattleFiles.Start(setup);
-                    var style = new Compare(setup.AutoBattlePolicy, battle.State);
-                    var game = GameRunner.Play(_ => battle, style, seed, 100000);
-                    Assert.That(game.Error, Is.Null);
-                    turns += style.Turns;
-                    kinds.UnionWith(style.Kinds);
-                }
+                var state = new RunState(seed, RunPhase.Battle, 2, 1000, 1000, 2, owned, null, null, Picks(2, "aug_heal", "aug_cleave"));
+                var manual = RunSession.Restore(data, state).PrepareBattle();
+                var battle = BattleFiles.Start(manual);
+                var game = GameRunner.Play(_ => battle, highest(manual.AutoBattlePolicy, battle.State), seed, 100000);
+                Assert.That(game.Error, Is.Null);
+
+                var auto = RunSession.Restore(data, state).PrepareBattle();
+                auto.AutoBattlePolicy = PlayStyles.WithEnergyUse(auto.AutoBattlePolicy, EnergyUse.SaveForHighestCost);
+                var reference = BattleFiles.Start(auto);
+                GameRunner.Play(_ => reference, new AutoStyle(), seed, 100000);
+
+                Assert.That(Actions(battle), Is.EqualTo(Actions(reference)), "seed " + seed);
             }
-
-            Assert.That(turns, Is.GreaterThan(1000));
-            Assert.That(kinds, Is.SupersetOf(new[] { "basic", "heal", "aoe" }));
         }
 
-        /// <summary>코스트로 줄 세우지 않는 정책(목록 순서)에서는 나도 목록 순서 그대로다. 런 스킬을 앞세우지 않는다.</summary>
-        [Test]
-        public void RunFirst_KeepsTheListOrder_WhenThePolicyDoesNotSortByCost()
-        {
-            var state = new RunState(1, RunPhase.Battle, 2, 1000, 1000, 2,
-                new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) }, null, null, Picks(2, "aug_heal", "aug_cleave"));
-            var setup = RunSession.Restore(Data(), state).PrepareBattle();
-            var player = BattleFiles.Start(setup).State.Units[0];
-            var sequential = new AutoBattlePolicy(SkillPriority.Sequential, 50, 3, EnergyUse.Immediate, true);
-
-            Assert.That(RunPlays.Order(sequential, player.Skills), Is.EqualTo(player.Skills));
-            Assert.That(RunPlays.Order(setup.AutoBattlePolicy, player.Skills).First().Def.Id, Is.EqualTo("skill_cleave"));
-        }
+        /// <summary>플레이어 행동의 종류와 스킬. 고른 주체는 뺀다.</summary>
+        private static string Actions(BattleSimulation battle) => string.Join(",", battle.State.Events.Where(e => e.Type == EventType.ActionChosen && e.ActorId == 0)
+            .Select(e => ((ActionChosenPayload)e.Payload).SkillInstanceId?.ToString() ?? "basic"));
 
         /// <summary>
         /// 런 패시브의 사용은 발동한 수에, 플레이어 피해에 그 패시브의 조건부 피해가 붙은 수를 더한 것이다.
-        /// 진화한 맹독 사냥꾼은 일반 공격마다 독을 걸고(발동), 독 5스택인 적에게 스킬 피해가 더해진다(조건부 피해).
+        /// 진화한 맹독 사냥꾼은 일반 공격마다 독을 걸고 스킬 피해로 치며(발동), 독 3스택인 적에게 스킬 피해가 더해진다(조건부 피해).
         /// </summary>
         [Test]
         public void CountUses_CountsTriggersAndConditionalBonuses()
@@ -206,58 +175,30 @@ namespace DungeonGO2.BattleLabTests
         private static RunPick[] Picks(int battles, params string[] ids) =>
             Enumerable.Range(0, battles).Select(i => new RunPick(i, i < ids.Length ? ids[i] : null, i < ids.Length ? 1 : 0, null)).ToArray();
 
-        /// <summary>턴마다 나와 자동전투의 고름을 맞대고, 같으면 그것을 낸다.</summary>
-        private sealed class Compare : PlayStyle
-        {
-            private readonly AutoBattlePolicy _policy;
-            private readonly BattleState _state;
-            private readonly RunFirstStyle _runFirst;
-
-            public Compare(AutoBattlePolicy policy, BattleState state)
-            {
-                _policy = policy;
-                _state = state;
-                _runFirst = new RunFirstStyle(policy, state);
-            }
-
-            public int Turns { get; private set; }
-            public HashSet<string> Kinds { get; } = new HashSet<string>();
-
-            public override Decision Decide(BattleUnit player)
-            {
-                var auto = _policy.Choose(player, RunPlays.LivingEnemies(_state, player));
-                var mine = _runFirst.Decide(player);
-                Assert.That(mine.Skill, Is.SameAs(auto), "turn " + Turns);
-                Turns++;
-                Kinds.Add(auto == null ? "basic" : auto.Def.Heals ? "heal" : auto.Def.TargetType == TargetType.AllEnemies ? "aoe" : "single");
-                return mine;
-            }
-        }
-
-        /// <summary>지금 방식은 코스트 1 인 독침을 쓰지 않고, 다(rotate)는 돌아가며 쓰므로 쓴다.</summary>
+        /// <summary>자동전투(돌아가며 쓰기)는 코스트 1 인 독침도 쓰고, 가장 비싼 스킬까지 모았다 쓰는 highest 는 쓰지 않는다.</summary>
         [Test]
-        public void Rotate_UsesTheCheapRunSkill()
+        public void Auto_UsesTheCheapRunSkill()
         {
-            RunPlays.TryGet("rotate", out var rotate);
+            RunPlays.TryGet("highest", out var highest);
             var auto = Enumerable.Range(1, 80).Select(seed => Auto(new TagPicker(), seed, 100000)).ToList();
-            var rotated = Enumerable.Range(1, 80).Select(seed => RunRunner.Play(Data(), new TagPicker(), rotate, seed, 100000)).ToList();
+            var saving = Enumerable.Range(1, 80).Select(seed => RunRunner.Play(Data(), new TagPicker(), highest, seed, 100000)).ToList();
             int Venom(IEnumerable<RunResult> runs) => runs.Sum(run => run.Uses.TryGetValue("aug_venom", out var uses) ? uses : 0);
 
-            Assert.That(rotated.Count(run => run.Offers.Any(offer => offer.PickedId == "aug_venom")), Is.GreaterThan(0));
-            Assert.That(Venom(auto), Is.EqualTo(0));
-            Assert.That(Venom(rotated), Is.GreaterThan(0));
+            Assert.That(auto.Count(run => run.Offers.Any(offer => offer.PickedId == "aug_venom")), Is.GreaterThan(0));
+            Assert.That(Venom(saving), Is.EqualTo(0));
+            Assert.That(Venom(auto), Is.GreaterThan(0));
         }
 
         [Test]
         public void Plays_AreComparedOnTheSameSeeds()
         {
-            var one = Cli("--run", RunFile, "--games", "30", "--picker", "random", "--play", "auto,runfirst,rotate", "--format", "json", "--threads", "1");
-            var many = Cli("--run", RunFile, "--games", "30", "--picker", "random", "--play", "auto,runfirst,rotate", "--format", "json", "--threads", "8");
+            var one = Cli("--run", RunFile, "--games", "30", "--picker", "random", "--play", "auto,highest", "--format", "json", "--threads", "1");
+            var many = Cli("--run", RunFile, "--games", "30", "--picker", "random", "--play", "auto,highest", "--format", "json", "--threads", "8");
             var json = JsonNode.Parse(one.Out)!;
 
             Assert.That(many.Out, Is.EqualTo(one.Out));
-            Assert.That(json["pickers"]!.AsArray().Select(node => (string)node!["play"]!), Is.EqualTo(new[] { "auto", "runfirst", "rotate" }));
-            Assert.That(json["comparisons"]!.AsArray().Select(node => (string)node!["b"]!), Is.EqualTo(new[] { "random/runfirst", "random/rotate" }));
+            Assert.That(json["pickers"]!.AsArray().Select(node => (string)node!["play"]!), Is.EqualTo(new[] { "auto", "highest" }));
+            Assert.That(json["comparisons"]!.AsArray().Select(node => (string)node!["b"]!), Is.EqualTo(new[] { "random/highest" }));
         }
 
         [Test]

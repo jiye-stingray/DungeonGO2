@@ -20,8 +20,11 @@ namespace DungeonGO2.Battle
 
     public enum SkillPriority { HighestCost, LowestCost, Sequential }
 
-    /// <summary>자동전투가 플레이어의 에너지를 쓰는 때. SaveForHighestCost 는 상한 안의 가장 비싼 능동 스킬 코스트까지 일반 공격으로 모은 뒤 쓴다.</summary>
-    public enum EnergyUse { Immediate, SaveForHighestCost }
+    /// <summary>
+    /// 자동전투가 플레이어의 에너지를 쓰는 때. SaveForHighestCost 는 상한 안의 가장 비싼 능동 스킬 코스트까지 일반 공격으로 모은 뒤 쓴다.
+    /// Rotate 는 이 판에서 가장 덜 쓴 능동 스킬을 목표로 모았다 써서 가진 스킬을 돌아가며 쓴다(AutoBattlePolicy.RotateGoal).
+    /// </summary>
+    public enum EnergyUse { Immediate, SaveForHighestCost, Rotate }
 
     /// <summary>
     /// 행동과 효과가 대상을 고르는 방식. Enemy 는 행위자의 상대 진영이다.

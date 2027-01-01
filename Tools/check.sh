@@ -33,9 +33,9 @@ for _ in 1 2; do
     --actions basic@3,basic,skill_execute,skill_arrow@2,basic,basic@1,skill_execute | diff "$target_golden" -
 done
 "$dotnet" "$cli" --seed 918273 --battle "$target" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=7"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=6"
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions basic@3,skill_cleave >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=10"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=8"
 
 # 스탯 판은 보정이 든 내역까지 두 번 다 기준 로그와 같다.
 stat=Assets/Data/Battle/stat-battle.json
@@ -44,7 +44,7 @@ for _ in 1 2; do
   "$dotnet" "$cli" --seed 918273 --battle "$stat" --actions basic,skill_cleave,basic,skill_cleave | diff "$stat_golden" -
 done
 "$dotnet" "$cli" --seed 918273 --battle "$stat" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=7"
+tail -n 1 "$tmp/out" | grep -F "result=Win reason=EnemiesDefeated round=5"
 
 # 피해 판은 빗나감, 치명타, 쉴드 흡수까지 두 번 다 기준 로그와 같다.
 damage=Assets/Data/Battle/damage-battle.json
@@ -55,12 +55,12 @@ for _ in 1 2; do
 done
 for word in " Miss " "crit=True" "absorbed=" " ShieldBroken "; do grep -qF -- "$word" "$damage_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$damage" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -Fx "169 BattleEnded result=Win reason=EnemiesDefeated round=10"
+tail -n 1 "$tmp/out" | grep -Fx "171 BattleEnded result=Win reason=EnemiesDefeated round=11"
 
 # 스킬 판은 능동 스킬, 패시브, 펫, 회복, 쉴드까지 두 번 다 기준 로그와 같다.
 skill_battle=Assets/Data/Battle/skill-battle.json
 skill_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-skill-actions.txt
-skill_actions=basic@3,skill_fireball,skill_heal,basic,basic,basic,basic,skill_cleave,basic,skill_smash
+skill_actions=basic@3,skill_fireball,skill_heal,basic,basic,basic,basic,basic,skill_heal,basic,skill_cleave
 for _ in 1 2; do
   "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 done
@@ -71,12 +71,12 @@ cp Assets/Data/Battle/skills.json "$tmp/a,b.json"
 "$dotnet" "$cli" --seed 918273 --skills "$tmp/a,b.json" --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 for word in "trigger=OnHitTaken" "trigger=OnKill" "trigger=OnHpBelow" "trigger=OnEveryNRounds" " Healed " " ShieldChanged " " StatChanged " " source=Companion:0 "; do grep -qF -- "$word" "$skill_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -Fx "218 BattleEnded result=Win reason=EnemiesDefeated round=8"
+tail -n 1 "$tmp/out" | grep -Fx "171 BattleEnded result=Win reason=EnemiesDefeated round=6"
 
 # 상태 판은 지속 피해, 기절, 공격력 증감, 시한 쉴드와 정리까지 두 번 다 기준 로그와 같다.
 status_battle=Assets/Data/Battle/status-battle.json
 status_golden=Assets/Tests/EditMode/Battle/Golden/seed-918273-status-actions.txt
-status_actions=skill_shield_bash,basic,basic@4,basic,skill_fireball,skill_war_cry,basic,skill_war_cry
+status_actions=skill_shield_bash,basic@2,basic@4,basic@3,basic@4
 for _ in 1 2; do
   "$dotnet" "$cli" --seed 918273 --battle "$status_battle" --actions "$status_actions" | diff "$status_golden" -
 done
@@ -84,7 +84,7 @@ done
 for word in ":status_burn stacks=1 " ":status_poison stacks=5 " ":status_stun stacks=1 " ":status_atk_mod stacks=1 " ":status_atk_down stacks=1 " " StatusTicked " " StatusExpired " \
   " ActionSkipped " "reason=Death" "reason=BattleEnd" "reason=ShieldBroken"; do grep -qF -- "$word" "$status_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$status_battle" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -Fx "190 BattleEnded result=Win reason=EnemiesDefeated round=8"
+tail -n 1 "$tmp/out" | grep -Fx "207 BattleEnded result=Win reason=EnemiesDefeated round=8"
 
 # 데이터 파일이 쓰지 않는 옵션(필중, 방어 무시, 관통, 여러 번, True, 효과별 타겟, 생략한 maxStacks)도 읽은 대로 쓰인다.
 options=Tools/BattleCli/CheckData/options
@@ -164,7 +164,7 @@ diff <(echo "$sample_player") <(echo "$boss_player")
 
 # 자동전투가 고른 행동을 그대로 넣으면 고른 주체와 대상 규칙만 다르다.
 "$dotnet" "$cli" --seed 918273 --battle "$boss" >"$tmp/auto"
-tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=11"
+tail -n 1 "$tmp/auto" | grep -F "result=Win reason=EnemiesDefeated round=8"
 actions=$(sed -n -e 's/.* ActionChosen actor=0 action=BasicAttack .*/basic/p' \
   -e 's/.* ActionChosen actor=0 action=Skill skill=[0-9]*:\([^ ]*\) .*/\1/p' "$tmp/auto" | paste -sd, -)
 "$dotnet" "$cli" --seed 918273 --battle "$boss" --actions "$actions" >"$tmp/manual"

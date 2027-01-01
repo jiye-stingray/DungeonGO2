@@ -29,7 +29,7 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(data.Catalog.Config.GradeWeights[AugmentGrade.Rare], Is.EqualTo(25));
             Assert.That(data.Catalog.Config.GradeWeights[AugmentGrade.Legendary], Is.EqualTo(5));
             Assert.That(data.BattleCount, Is.EqualTo(5));
-            Assert.That(data.Plan.WinHealPercent, Is.EqualTo(5));
+            Assert.That(data.Plan.WinHealPercent, Is.EqualTo(10));
         }
 
         /// <summary>기사(강타)와 무기 스킬 하나라 런 칸은 2칸이다(08 규칙 2, 희귀·무기 있음).</summary>

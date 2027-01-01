@@ -52,7 +52,7 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
         {
             var start = new BattleSimulation(SkillBattle(), new TemporaryBattleRules()).State.Units.Select(UnitSnapshot.Of).ToArray();
             var kit = PlayTaps(SkillBattle(), (new[] { 3 }, null), (new int[0], 2), (new int[0], 5),
-                (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], 6), (new int[0], null), (new int[0], 0));
+                (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], 5), (new int[0], null), (new int[0], 6));
             var state = kit.Battle.State;
             var golden = BattleGoldenLogTests.FindAsset("Tests", "EditMode", "Battle", "Golden", "seed-918273-skill-actions.txt");
             Assert.AreEqual(System.IO.File.ReadAllText(golden), BattleLogText.Write(state), "기준 로그의 행동과 같다");

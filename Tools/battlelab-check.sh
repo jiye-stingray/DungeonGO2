@@ -26,7 +26,7 @@ done
 
 # 자동전투 한 판은 BattleCli 와 같은 결과다. 바로 쓰기는 모았다 쓰기 전의 자동전투와 같다.
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --seed 918273 --games 1 --format csv 2>/dev/null | sed -n 2p \
-  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,11,293,1000,0,0,0,"
+  | grep -Fx "boss-battle,auto,918273,Win,EnemiesDefeated,8,489,1000,0,0,0,"
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --seed 918273 --games 1 --policy immediate --format csv 2>/dev/null | sed -n 2p \
   | grep -Fx "boss-battle,immediate,918273,Win,EnemiesDefeated,13,303,1000,0,0,0,"
 
@@ -46,8 +46,8 @@ grep -qF "new random seed" "$tmp/err"
 # 런 방식: 스레드 수와 부른 폴더가 달라도 표, CSV, JSON, 따라가기가 글자까지 같다.
 run="$PWD/Assets/Data/Run/trial-run.json"
 for format in table csv json trace; do
-  "$dotnet" "$lab" --run "$run" --games 60 --play auto,runfirst,rotate --format "$format" --threads 1 >"$tmp/one" 2>/dev/null
-  (cd /tmp && "$dotnet" "$lab" --run "$run" --games 60 --play auto,runfirst,rotate --format "$format" --threads 8 >"$tmp/many" 2>/dev/null)
+  "$dotnet" "$lab" --run "$run" --games 60 --play auto,highest --format "$format" --threads 1 >"$tmp/one" 2>/dev/null
+  (cd /tmp && "$dotnet" "$lab" --run "$run" --games 60 --play auto,highest --format "$format" --threads 8 >"$tmp/many" 2>/dev/null)
   diff "$tmp/one" "$tmp/many"
 done
 

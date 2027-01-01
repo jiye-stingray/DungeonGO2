@@ -211,8 +211,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var hunter = BattleDataFile.Skills["passive_venom_hunter"];
             var conditional = hunter.ConditionalDamage;
 
-            Assert.AreEqual("Always Passive 0", hunter.Trigger + " " + hunter.Kind + " " + hunter.Effects.Count);
-            Assert.AreEqual("status_poison 5 Skill 50", string.Join(" ", conditional.Status.Id, conditional.MinStacks, conditional.Kind, conditional.BonusPercent));
+            Assert.AreEqual("OnAttack BasicAttack ActionTarget Passive 1", hunter.Trigger + " " + hunter.TriggerAction + " " + hunter.TargetType + " " + hunter.Kind + " " + hunter.Effects.Count);
+            Assert.AreEqual("status_poison 3 Skill 50", string.Join(" ", conditional.Status.Id, conditional.MinStacks, conditional.Kind, conditional.BonusPercent));
             Assert.AreSame(BattleDataFile.Statuses["status_poison"], conditional.Status);
             Assert.AreEqual("60", hunter.AtLevel(2).ConditionalDamage.BonusPercent.ToString());
         }

@@ -55,45 +55,83 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(TargetType.Self, Skill("passive_counter_evolved").Effects[1].TargetType);
         }
 
+        /// <summary>레벨 1 부터 일반 공격에 독을 건다. 진화하면 같은 시점에 독 건 대상을 스킬 피해로 한 번 더 친다.</summary>
         [Test]
-        public void VenomHunter_EvolvesIntoABasicAttackPoisoner()
+        public void VenomHunter_EvolvesIntoABasicAttackPoisonerThatAlsoHits()
         {
             var two = Skill("passive_venom_hunter").AtLevel(2);
             var evolved = Skill("passive_venom_hunter_evolved");
 
-            Assert.AreEqual("Always Self", two.Trigger + " " + two.TargetType);
+            Assert.AreEqual("OnAttack BasicAttack ActionTarget", two.Trigger + " " + two.TriggerAction + " " + two.TargetType);
             Assert.AreEqual("OnAttack BasicAttack ActionTarget", evolved.Trigger + " " + evolved.TriggerAction + " " + evolved.TargetType);
-            Assert.AreEqual("Status 100%1 chance 100", BattleSkillLevelTests.Values(evolved));
+            Assert.AreEqual("Status 100%1 chance 100", BattleSkillLevelTests.Values(two));
+            Assert.AreEqual("Status 100%1 | Damage 30x1 chance 100", BattleSkillLevelTests.Values(evolved));
             Assert.AreEqual(two.ConditionalDamage.Status.Id + two.ConditionalDamage.MinStacks + two.ConditionalDamage.Kind + two.ConditionalDamage.BonusPercent,
                 evolved.ConditionalDamage.Status.Id + evolved.ConditionalDamage.MinStacks + evolved.ConditionalDamage.Kind + evolved.ConditionalDamage.BonusPercent);
         }
 
+        /// <summary>독침은 피해 뒤에 독을 건다. 그래서 독침의 피해는 그 전의 스택으로 조건을 본다.</summary>
         [Test]
-        public void VenomHunterEvolved_PoisonsOnBasicAttacksOnly_AndBoostsSkillsOnFivePoison()
+        public void VenomHunter_PoisonsOnBasicAttacksOnly_AndBoostsSkillsOnThreePoison()
         {
-            var hero = Player(1000, 100, 10, new EnergySetup(9, 9, 0, 0), Skill("skill_venom"), Skill("passive_venom_hunter_evolved"));
-            var kit = Waiting(Setup(hero, Enemy(0, hp: 100000)));
-            int Stacks() => kit.Unit(1).Statuses.SingleOrDefault(status => status.Def.Id == "status_poison")?.Stacks ?? 0;
-            void Act(int? skill)
+            var kit = VenomKit("passive_venom_hunter");
+
+            kit.Act(null);
+            Assert.AreEqual(1, kit.Stacks());
+            kit.Act(0);
+            Assert.AreEqual(3, kit.Stacks());
+            kit.Act(0);
+            Assert.AreEqual(5, kit.Stacks());
+
+            var skillHits = kit.SkillHits();
+            Assert.AreEqual("0 1", string.Join(" ", skillHits.Select(hit => hit.ConditionalBonuses.Count)));
+            Assert.AreEqual("151", skillHits[1].Layers[DamageLayer.Attacker].ToString());
+        }
+
+        /// <summary>진화하면 일반 공격마다 독을 건 뒤 스킬 피해 30% 로 친다. 이 피해도 독 3스택부터 조건부 피해를 받는다.</summary>
+        [Test]
+        public void VenomHunterEvolved_PoisonsAndHitsOnBasicAttacks_AndBoostsSkillsOnThreePoison()
+        {
+            var kit = VenomKit("passive_venom_hunter_evolved");
+
+            kit.Act(null);
+            Assert.AreEqual(1, kit.Stacks());
+            kit.Act(0);
+            Assert.AreEqual(3, kit.Stacks());
+            kit.Act(null);
+            Assert.AreEqual(4, kit.Stacks());
+
+            var skillHits = kit.SkillHits();
+            Assert.AreEqual("passive_venom_hunter_evolved skill_venom passive_venom_hunter_evolved", string.Join(" ", skillHits.Select(kit.SkillId)));
+            Assert.AreEqual("0 0 1", string.Join(" ", skillHits.Select(hit => hit.ConditionalBonuses.Count)));
+            Assert.AreEqual("161", skillHits[2].Layers[DamageLayer.Attacker].ToString());
+        }
+
+        /// <summary>독침과 맹독 사냥꾼을 가진 플레이어와 잘 죽지 않는 적 하나. 행동은 손으로 고른다.</summary>
+        private static VenomBattle VenomKit(string hunter)
+        {
+            var hero = Player(1000, 100, 10, new EnergySetup(9, 9, 0, 0), Skill("skill_venom"), Skill(hunter));
+            return new VenomBattle(Waiting(Setup(hero, Enemy(0, hp: 100000))));
+        }
+
+        private sealed class VenomBattle
+        {
+            private readonly BattleTestKit _kit;
+
+            public VenomBattle(BattleTestKit kit) => _kit = kit;
+
+            public int Stacks() => _kit.Unit(1).Statuses.SingleOrDefault(status => status.Def.Id == "status_poison")?.Stacks ?? 0;
+
+            public void Act(int? skill)
             {
-                Assert.IsTrue(kit.Battle.SubmitAction(skill == null ? ActionType.BasicAttack : ActionType.Skill, skill));
-                while (kit.Step() == StepResult.Advanced) { }
+                Assert.IsTrue(_kit.Battle.SubmitAction(skill == null ? ActionType.BasicAttack : ActionType.Skill, skill));
+                while (_kit.Step() == StepResult.Advanced) { }
             }
 
-            Act(null);
-            Assert.AreEqual(1, Stacks());
-            Act(0);
-            Assert.AreEqual(3, Stacks());
-            Act(null);
-            Assert.AreEqual(4, Stacks());
-            Act(null);
-            Assert.AreEqual(5, Stacks());
-            Act(0);
+            public string SkillId(DamageResult hit) => _kit.Unit(0).Skills.Single(skill => skill.InstanceId == hit.SkillInstanceId).Def.Id;
 
-            var skillHits = kit.Battle.State.Events.Where(e => e.Type == EventType.Damaged && e.ActorId == 0).Select(e => (DamageResult)e.Payload)
+            public DamageResult[] SkillHits() => _kit.Battle.State.Events.Where(e => e.Type == EventType.Damaged && e.ActorId == 0).Select(e => (DamageResult)e.Payload)
                 .Where(hit => hit.Kind == DamageKind.Skill).ToArray();
-            Assert.AreEqual("0 1", string.Join(" ", skillHits.Select(hit => hit.ConditionalBonuses.Count)));
-            Assert.AreEqual("161", skillHits[1].Layers[DamageLayer.Attacker].ToString());
         }
 
         private static IEnumerable<string> EvolvedSkills() => CardSkills().Append("passive_venom_hunter").Select(id => id + "_evolved");

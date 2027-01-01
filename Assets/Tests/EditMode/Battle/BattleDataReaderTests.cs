@@ -34,11 +34,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             var policy = BattleDataFile.Battle("sample-battle.json").AutoBattlePolicy;
 
-            Assert.AreEqual(DungeonGO2.Battle.EnergyUse.SaveForHighestCost, policy.EnergyUse);
+            Assert.AreEqual(DungeonGO2.Battle.EnergyUse.Rotate, policy.EnergyUse);
             Assert.IsTrue(policy.HealFirst);
         }
 
-        [TestCase("\"energyUse\": \"SaveForHighestCost\", ", "energyUse")]
+        [TestCase("\"energyUse\": \"Rotate\", ", "energyUse")]
         [TestCase("\"healFirst\": true ", "healFirst")]
         [TestCase("\"healFirst\": true ", "healFirst", "\"healFirst\": \"true\" ")]
         public void Policy_WithoutAField_IsRejected(string field, string name, string replacement = "")
