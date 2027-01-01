@@ -247,7 +247,7 @@ namespace DungeonGO2.Battle.Playback
 
             /// <summary>
             /// 상대 진영을 고른 것을 그 고름을 쓰는 첫 피격까지 들고 있다. 자기와 아군만 고른 것은 제자리에서 한다.
-            /// 펫의 스킬이 고른 것이면 돌진하는 것은 그 펫이다. 펫이 아군만 고른 것(회복, 쉴드)은 고른 자리에서 바로 그 아군 쪽으로 한 번 나가, 스킬이 펫 자리에서 나간 것을 보인다.
+            /// 펫의 스킬이 고른 것이면 돌진하는 것은 그 펫이다. 펫의 스킬 전체가 아군만 고른 것(회복, 쉴드)은 고른 자리에서 바로 그 아군 쪽으로 한 번 나가, 스킬이 펫 자리에서 나간 것을 보인다. 효과 하나만 아군을 고른 것(공격 스킬의 자기 버프)은 나가지 않는다.
             /// 구독 콜백의 고름은 들지 않는다. 콜백의 피해에는 어느 고름의 것인지가 없어, 콜백의 피격은 돌진 없이 제자리에서 보인다.
             /// </summary>
             private void AddAim(BattleEvent e)
@@ -259,7 +259,7 @@ namespace DungeonGO2.Battle.Playback
                 var key = (e.Origin.ActivationId, e.Origin.Effect, actor.UnitId);
                 _lunged.Remove(key);
                 var companion = e.SourceRef?.Kind == SourceKind.Companion ? e.SourceRef.Value.Id : (int?)null;
-                if (companion.HasValue && opponents.Length == 0 && payload.ResolvedIds.Count > 0)
+                if (companion.HasValue && e.Origin.Effect == null && opponents.Length == 0 && payload.ResolvedIds.Count > 0)
                 {
                     Single(PlaybackCue.Lunge(e.Seq, actor.UnitId, payload.ResolvedIds.ToArray(), companion));
                     _aims[key] = null;

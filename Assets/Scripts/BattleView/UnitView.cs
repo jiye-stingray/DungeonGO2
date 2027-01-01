@@ -27,16 +27,7 @@ namespace DungeonGO2.Battle.View
 
         public void Init(UnitSnapshot unit, UnitSprites sprites, BattlePlaybackSettings settings, Material material, Material flashMaterial, Vector2Int home)
         {
-            UnitId = unit.UnitId;
-            Side = unit.Side;
-            _sprites = sprites;
-            _settings = settings;
-            _home = home;
-            _material = material;
-            _flashMaterial = flashMaterial;
-
-            _renderer = gameObject.AddComponent<SpriteRenderer>();
-            if (material != null) _renderer.sharedMaterial = material;
+            Setup(unit.UnitId, unit.Side, sprites, settings, material, flashMaterial, home);
             _renderer.flipX = unit.Side == Side.Enemy;
             Render(0, unit.IsAlive, null, 0);
         }
@@ -47,8 +38,14 @@ namespace DungeonGO2.Battle.View
         /// </summary>
         public void InitCompanion(int companionId, UnitSprites sprites, BattlePlaybackSettings settings, Material material, Material flashMaterial, Vector2Int home)
         {
-            UnitId = -1 - companionId;
-            Side = Side.Ally;
+            Setup(-1 - companionId, Side.Ally, sprites, settings, material, flashMaterial, home);
+            Render(0, true, null, 0);
+        }
+
+        private void Setup(int unitId, Side side, UnitSprites sprites, BattlePlaybackSettings settings, Material material, Material flashMaterial, Vector2Int home)
+        {
+            UnitId = unitId;
+            Side = side;
             _sprites = sprites;
             _settings = settings;
             _home = home;
@@ -57,7 +54,6 @@ namespace DungeonGO2.Battle.View
 
             _renderer = gameObject.AddComponent<SpriteRenderer>();
             if (material != null) _renderer.sharedMaterial = material;
-            Render(0, true, null, 0);
         }
 
         /// <summary>유닛 그림 자체가 움직이는 동작. Render 가 그리는 것은 이것뿐이다.</summary>

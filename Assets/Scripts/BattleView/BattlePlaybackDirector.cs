@@ -257,7 +257,7 @@ namespace DungeonGO2.Battle.View
             foreach (var view in _views.Values)
             {
                 var alive = _cursor.Model[view.UnitId].IsAlive;
-                var current = _active.LastOrDefault(active => active.Cue.UnitId == view.UnitId && active.Cue.CompanionId == null && UnitView.Animates(active.Cue.Kind));
+                var current = _active.LastOrDefault(active => active.Cue.UnitId == view.UnitId && !DrawnByCompanion(active.Cue) && UnitView.Animates(active.Cue.Kind));
                 if (current == null)
                 {
                     view.Render(_cursor.PositionMs, alive, null, 0);
@@ -269,6 +269,18 @@ namespace DungeonGO2.Battle.View
             }
 
             RenderCompanions();
+        }
+
+        /// <summary>
+        /// 주인이 그리지 않는 펫의 돌진. 펫 그림이 있으면 펫이 한다. 펫 그림을 세우지 않은 재생(데모 등)에서는 상대를 노린 돌진만 주인이 하고,
+        /// 아군에게 쓴 펫 스킬의 돌진은 아무도 하지 않는다.
+        /// </summary>
+        private bool DrawnByCompanion(PlaybackCue cue)
+        {
+            if (!cue.CompanionId.HasValue) return false;
+            if (_companions.ContainsKey(cue.CompanionId.Value)) return true;
+            var owner = _views[cue.UnitId.Value];
+            return !cue.TargetIds.Any(id => _views.TryGetValue(id, out var target) && target.Side != owner.Side);
         }
 
         private void RenderCompanions()

@@ -102,7 +102,7 @@ namespace DungeonGO2.Battle.View.Screen
         /// <summary>벽 두 줄 아래의 바닥.</summary>
         public const int FloorTop = 56;
 
-        public static readonly Vector2Int PlayerFeet = new Vector2Int(40, 176);
+        public static readonly Vector2Int PlayerFeet = new Vector2Int(46, 176);
         /// <summary>펫 발 가운데의 x. 플레이어 왼쪽에 세로로 선다(09 규칙 5-1).</summary>
         public const int PetFeetX = 10;
         /// <summary>펫 줄 사이. 작은 몬스터(16px)와 발밑 표시가 겹치지 않는 거리다.</summary>

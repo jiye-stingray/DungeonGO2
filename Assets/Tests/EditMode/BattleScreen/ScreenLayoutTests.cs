@@ -59,6 +59,8 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
             }));
             // 펫 셋. 칸마다 세 그림 중 어느 것이 서도 되게 세 그림을 합친 상자로 잰다.
             // 아군 표시는 발밑 그림자처럼 그림 아래 줄에 걸치므로, 그림과 표시를 합친 한 덩어리로 잰다.
+            // 펫은 스킬을 쓸 때 오른쪽(적이나 플레이어 쪽)으로 돌진하므로 그 거리까지 잰다.
+            var lunge = AssetDatabase.LoadAssetAtPath<BattlePlaybackSettings>("Assets/Data/BattlePlayback/BattlePlaybackSettings.asset").lungePx;
             var pet = boxes.Union(new[] { "imp", "angel", "tiny_slug" }.SelectMany(key => PlaybackArt.units.First(unit => unit.sourceId == key).idle));
             for (var slot = 0; slot < 3; slot++)
             {
@@ -67,7 +69,7 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
                 var mark = ScreenLayout.AllyMarkOf(feet);
                 var xMin = Mathf.Min(ink.xMin, mark.xMin);
                 var yMin = Mathf.Min(ink.yMin, mark.yMin);
-                var footprint = new RectInt(xMin, yMin, Mathf.Max(ink.xMax, mark.xMax) - xMin, Mathf.Max(ink.yMax, mark.yMax) - yMin);
+                var footprint = new RectInt(xMin, yMin, Mathf.Max(ink.xMax + lunge, mark.xMax) - xMin, Mathf.Max(ink.yMax, mark.yMax) - yMin);
                 units.Add(($"pet slot {slot} at {feet}", new[] { footprint }));
             }
 

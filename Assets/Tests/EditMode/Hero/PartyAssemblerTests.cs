@@ -56,11 +56,15 @@ namespace DungeonGO2.Tests.EditMode.Hero
             CollectionAssert.IsEmpty(party.Companions);
         }
 
-        [Test]
-        public void Knight_GivesTheSameBattleAsTheSampleFile_ButForTheSourceId()
+        /// <summary>
+        /// 지금 판(기본 판, 보스 판)의 플레이어가 기사다. 나머지 판(damage, stat, status, target, skill)은 규칙 하나를 보려고 스탯·스킬·보정을 일부러 바꾼 시험용 플레이어라 견주지 않는다.
+        /// </summary>
+        [TestCase("sample-battle.json")]
+        [TestCase("boss-battle.json")]
+        public void Knight_GivesTheSameBattleAsTheFile_ButForTheSourceId(string battle)
         {
-            var file = BattleDataFile.Battle("sample-battle.json");
-            var assembled = PartyAssembler.Assemble(KnightLoadout()).ApplyTo(BattleDataFile.Battle("sample-battle.json"));
+            var file = BattleDataFile.Battle(battle);
+            var assembled = PartyAssembler.Assemble(KnightLoadout()).ApplyTo(BattleDataFile.Battle(battle));
             assembled.Player.SourceId = file.Player.SourceId;
 
             Assert.AreEqual(BattleLogText.Write(BattleRun(file)), BattleLogText.Write(BattleRun(assembled)));

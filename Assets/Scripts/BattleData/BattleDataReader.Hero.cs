@@ -12,7 +12,7 @@ namespace DungeonGO2.Battle.Data
         private static readonly string[] CharacterKeys = { "id", "name", "grade", "skillIds", "baseStats", "growthPerLevel", "initialEnergy", "spriteKey" };
         private static readonly string[] PetKeys = { "id", "name", "modifiers", "battleSkillId", "spriteKey" };
         private static readonly string[] PetModifierKeys = { "stat", "kind", "baseValue", "growthPerLevel" };
-        private static readonly string[] StatKeys = Enum.GetValues(typeof(StatType)).Cast<StatType>().Select(Key).ToArray();
+        private static readonly string[] StatKeys = StatTypes.All.Select(Key).ToArray();
 
         /// <summary>characters.json 의 캐릭터. 파일 순서다. id 가 겹치면 거절한다.</summary>
         public IReadOnlyList<CharacterDef> Characters(byte[] json)
@@ -67,9 +67,9 @@ namespace DungeonGO2.Battle.Data
 
         private static StatType StatOf(string key, string name)
         {
-            var stat = Enum.GetValues(typeof(StatType)).Cast<StatType>().Where(value => Key(value) == key).ToArray();
-            if (stat.Length == 0) throw new ArgumentException(name + " has an unknown stat: " + key);
-            return stat[0];
+            var at = Array.IndexOf(StatKeys, key);
+            if (at < 0) throw new ArgumentException(name + " has an unknown stat: " + key);
+            return StatTypes.All[at];
         }
     }
 }
