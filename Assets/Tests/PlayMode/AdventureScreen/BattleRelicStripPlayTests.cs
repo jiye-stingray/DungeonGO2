@@ -173,6 +173,26 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
 
             Tap(Target(HudButton.Relic, 2).Rect);
             yield return null;
+            _screen.InputFrame(new[] { Key.Space }, center, null);
+            _screen.InputFrame(new Key[0], null, center);
+            yield return null;
+            Assert.AreEqual(-1, _screen.OpenRelic);
+            Assert.AreEqual(steps, _screen.Battle.Steps, "창을 닫는 키와 같은 프레임에 누른 버튼은 떼어도 누르지 않는다");
+            Assert.AreEqual(speed, _screen.Speed);
+
+            Tap(Target(HudButton.Relic, 2).Rect);
+            yield return null;
+            var cell = Target(HudButton.Relic, 2).Rect;
+            var cellCenter = new Vector2Int(cell.x + cell.width / 2, cell.y + cell.height / 2);
+            _screen.InputFrame(new Key[0], cellCenter, null);
+            _screen.InputFrame(new[] { Key.Space }, null, null);
+            _screen.InputFrame(new Key[0], null, cellCenter);
+            yield return null;
+            Assert.AreEqual(-1, _screen.OpenRelic, "열린 칸을 누른 채 키로 창을 닫고 떼면 창이 다시 열리지 않는다");
+            Assert.AreEqual(speed, _screen.Speed);
+
+            Tap(Target(HudButton.Relic, 2).Rect);
+            yield return null;
             Tap(Target(HudButton.Attack).Rect);
             yield return null;
             Assert.AreEqual(-1, _screen.OpenRelic, "창이 열린 동안의 탭은 창을 닫는다");

@@ -525,15 +525,24 @@ namespace DungeonGO2.Battle.View.Screen
         private void HandleInput()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null)
-            {
-                PressKeys(Keys.Where(key => keyboard[key].wasPressedThisFrame).ToArray());
-            }
-
+            var keys = keyboard == null ? Array.Empty<Key>() : Keys.Where(key => keyboard[key].wasPressedThisFrame).ToArray();
             var pointer = Pointer.current;
-            if (pointer == null) return;
-            if (pointer.press.wasPressedThisFrame) PointerDown(ToCanvas(pointer.position.ReadValue()));
-            if (pointer.press.wasReleasedThisFrame) PointerUp(ToCanvas(pointer.position.ReadValue()));
+            Vector2Int? down = null, up = null;
+            if (pointer != null && pointer.press.wasPressedThisFrame) down = ToCanvas(pointer.position.ReadValue());
+            if (pointer != null && pointer.press.wasReleasedThisFrame) up = ToCanvas(pointer.position.ReadValue());
+            InputFrame(keys, down, up);
+        }
+
+        /// <summary>
+        /// 한 프레임의 입력. 키, 누름, 뗌 순서로 처리한다. 유물 설명 창이 열려 있었는지는 프레임 처음에 한 번 읽어
+        /// 키와 누름이 같이 쓴다. 그래서 같은 프레임의 키가 창을 닫아도 그 프레임의 누름은 창이 열린 때의 누름이다.
+        /// </summary>
+        public void InputFrame(IReadOnlyList<Key> keys, Vector2Int? down, Vector2Int? up)
+        {
+            var open = _openRelic >= 0;
+            PressKeys(keys);
+            if (down.HasValue) Down(down.Value, open);
+            if (up.HasValue) PointerUp(up.Value);
         }
 
         private static readonly Key[] Keys = { Key.Space, Key.S, Key.A, Key.Q, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
@@ -574,11 +583,13 @@ namespace DungeonGO2.Battle.View.Screen
         }
 
         /// <summary>누름. 버튼은 손을 뗄 때 같은 버튼 위면 눌린다. 누른 동안은 눌린 모양이다.</summary>
-        public void PointerDown(Vector2Int canvas)
+        public void PointerDown(Vector2Int canvas) => Down(canvas, _openRelic >= 0);
+
+        private void Down(Vector2Int canvas, bool whileOpen)
         {
             _down = _hud.HitTest(canvas);
             _downOnField = !_down.HasValue && ScreenLayout.Field.Contains(canvas);
-            _downWhileOpen = _openRelic >= 0;
+            _downWhileOpen = whileOpen;
         }
 
         public void PointerUp(Vector2Int canvas)
@@ -591,6 +602,7 @@ namespace DungeonGO2.Battle.View.Screen
             _downWhileOpen = false;
             var up = _hud.HitTest(canvas);
 
+            if (whileOpen && _openRelic < 0) return; // 누른 뒤 창이 다른 입력으로 닫혔다. 이 누름은 할 일이 없다.
             if (_openRelic >= 0 || whileOpen)
             {
                 // 설명 창이 열린 동안의 탭은 창을 닫기만 한다. 다른 유물 칸이면 그 칸의 창으로 바꾼다.
