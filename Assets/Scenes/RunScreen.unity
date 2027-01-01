@@ -431,8 +431,8 @@ MonoBehaviour:
   settings: {fileID: 11400000, guid: 6c3094f9666c4e80b0ce47c975f9fb20, type: 2}
   battleHost: {fileID: 2100000003}
   spriteMaterial: {fileID: 2100000, guid: 3d1a3a1fc93c34feda9a837d4a63f2b7, type: 2}
-  screenCamera: {fileID: 0}
-  pixelPerfect: {fileID: 0}
+  screenCamera: {fileID: 1113300700}
+  pixelPerfect: {fileID: 1113300698}
   skills: {fileID: 4900000, guid: 8fe43a8a8e19486cafc73147b29eab5d, type: 3}
   statuses: {fileID: 4900000, guid: f2f8640e38fc4c1883491156d88326a0, type: 3}
   battleConfig: {fileID: 4900000, guid: 99353a0d52e74e0690baf77478da131d, type: 3}

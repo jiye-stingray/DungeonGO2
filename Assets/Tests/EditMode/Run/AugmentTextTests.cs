@@ -56,14 +56,21 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void Numbers_FollowTheSkillData()
         {
             var skills = File.ReadAllText(RunFixture.Find("Data", "Battle", "skills.json"));
-            var changed = skills.Replace("\"levelTable\": { \"2\": { \"coefPercent\": 96 } }, \"vfxKey\": \"vfx_venom\"", "\"levelTable\": { \"2\": { \"coefPercent\": 99 } }, \"vfxKey\": \"vfx_venom\"");
+            // 독침 정의 뒤에 처음 나오는 레벨 표가 독침의 것이다. 그 레벨 2 계수만 다른 값으로 바꾼다.
+            var venom = skills.IndexOf("\"id\": \"skill_venom\"", StringComparison.Ordinal);
+            var levelTwo = new System.Text.RegularExpressions.Regex("\"levelTable\"\\s*:\\s*\\{\\s*\"2\"\\s*:\\s*\\{\\s*\"coefPercent\"\\s*:\\s*(\\d+)").Match(skills, venom);
+            Assert.That(venom >= 0 && levelTwo.Success, "the venom level table is in skills.json");
+            var number = levelTwo.Groups[1];
+            Assert.That(Texts.Change(Card("aug_venom"), 2), Is.EqualTo(number.Value + "%"), "the card shows the level 2 value of skills.json");
+            var other = int.Parse(number.Value) + 7;
+            var changed = skills.Substring(0, number.Index) + other + skills.Substring(number.Index + number.Length);
             Assert.That(changed, Is.Not.EqualTo(skills), "the venom level table is in skills.json");
             var files = new RunFixture().Files();
             files.Skills = new[] { Encoding.UTF8.GetBytes(changed) };
             var data = RunData.Read(files);
             var texts = AugmentTexts.Read(File.ReadAllBytes(RunFixture.Find("Data", "Run", "augment-texts.json")), data.Catalog);
 
-            Assert.That(texts.Change(data.Catalog["aug_venom"], 2), Is.EqualTo("99%"));
+            Assert.That(texts.Change(data.Catalog["aug_venom"], 2), Is.EqualTo(other + "%"));
             var outsidePlaceholders = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(RunFixture.Find("Data", "Run", "augment-texts.json")), "\\{[^}]*\\}", "");
             Assert.That(outsidePlaceholders.Any(char.IsDigit), Is.False, "card texts hold no numbers outside placeholders");
         }
@@ -89,11 +96,8 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void BadPlaceholder_IsRejectedWhenRead(string id, string line, string message)
         {
             var json = File.ReadAllText(RunFixture.Find("Data", "Run", "augment-texts.json"));
-            var before = "\"id\": \"" + id + "\",\n            \"line\": \"";
-            var at = json.IndexOf(before, StringComparison.Ordinal);
-            Assert.That(at, Is.GreaterThanOrEqualTo(0), id);
-            var end = json.IndexOf('"', at + before.Length);
-            var broken = json.Substring(0, at + before.Length) + line + json.Substring(end);
+            var value = CardField(json, id, "line");
+            var broken = json.Substring(0, value.Index) + line + json.Substring(value.Index + value.Length);
 
             var e = Assert.Throws<ArgumentException>(() => AugmentTexts.Read(Encoding.UTF8.GetBytes(broken), RunFixture.Trial.Catalog));
             StringAssert.Contains(id, e.Message);
@@ -104,13 +108,25 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void EvolvedLine_IsOnlyForSkillCards()
         {
             var json = File.ReadAllText(RunFixture.Find("Data", "Run", "augment-texts.json"));
-            var noEvolved = json.Replace(",\n            \"evolved\": \"+ 독을 {stacks.2}스택 더\"", "");
-            Assert.That(noEvolved, Is.Not.EqualTo(json));
+            var evolved = CardField(json, "aug_venom", "evolved");
+            var key = json.LastIndexOf(",", json.LastIndexOf("\"evolved\"", evolved.Index, StringComparison.Ordinal), StringComparison.Ordinal);
+            var noEvolved = json.Substring(0, key) + json.Substring(evolved.Index + evolved.Length + 1);
             StringAssert.Contains("required for a skill card", Assert.Throws<ArgumentException>(() => AugmentTexts.Read(Encoding.UTF8.GetBytes(noEvolved), RunFixture.Trial.Catalog)).Message);
 
-            var statEvolved = json.Replace("\"line\": \"공격력 +{value}%\"", "\"line\": \"공격력 +{value}%\", \"evolved\": \"x\"");
-            Assert.That(statEvolved, Is.Not.EqualTo(json));
+            var statLine = CardField(json, "aug_atk_training", "line");
+            var afterLine = statLine.Index + statLine.Length + 1;
+            var statEvolved = json.Substring(0, afterLine) + ", \"evolved\": \"x\"" + json.Substring(afterLine);
             StringAssert.Contains("only for a skill card", Assert.Throws<ArgumentException>(() => AugmentTexts.Read(Encoding.UTF8.GetBytes(statEvolved), RunFixture.Trial.Catalog)).Message);
+        }
+
+        /// <summary>문구 파일에서 그 카드의 한 칸 값(따옴표 안). 카드의 id 뒤에 처음 나오는 그 이름의 칸이다. 줄바꿈과 들여쓰기에 묶이지 않는다.</summary>
+        private static System.Text.RegularExpressions.Group CardField(string json, string id, string field)
+        {
+            var card = System.Text.RegularExpressions.Regex.Match(json, "\"id\"\\s*:\\s*\"" + id + "\"");
+            Assert.That(card.Success, id);
+            var value = new System.Text.RegularExpressions.Regex("\"" + field + "\"\\s*:\\s*\"([^\"]*)\"").Match(json, card.Index);
+            Assert.That(value.Success, id + " " + field);
+            return value.Groups[1];
         }
     }
 }

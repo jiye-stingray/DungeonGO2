@@ -30,22 +30,27 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         private readonly List<(Result Result, int Hp)> _reported = new List<(Result, int)>();
         private readonly List<string> _battleLines = new List<string>();
 
+        private Scene _previousScene;
+
+        /// <summary>RunScreen 씬을 덧붙여 읽고 활성 씬으로 둔다. 테스트가 만드는 오브젝트도 그 씬에 생긴다.</summary>
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            yield return SceneManager.LoadSceneAsync(Scene);
+            _previousScene = SceneManager.GetActiveScene();
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Additive);
+            SceneManager.SetActiveScene(SceneManager.GetSceneByName(Scene));
             _run = Object.FindAnyObjectByType<RunScreen>();
             _battle = Object.FindAnyObjectByType<BattleScreenView>();
             Assert.IsNotNull(_run, "씬에 런 화면이 있다");
             Assert.IsNotNull(_battle, "씬에 전투 화면이 있다");
         }
 
-        /// <summary>빈 씬으로 바꿔 RunScreen 씬을 내린다. 남겨 두면 뒤에 도는 테스트의 카메라에 런 화면이 찍힌다.</summary>
+        /// <summary>원래 활성 씬으로 돌리고 RunScreen 씬을 내린다. 남겨 두면 뒤에 도는 테스트의 카메라에 런 화면이 찍힌다.</summary>
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            if (_previousScene.IsValid() && _previousScene.isLoaded) SceneManager.SetActiveScene(_previousScene);
             var loaded = SceneManager.GetSceneByName(Scene);
-            SceneManager.SetActiveScene(SceneManager.CreateScene("Empty " + Guid.NewGuid()));
             if (loaded.isLoaded) yield return SceneManager.UnloadSceneAsync(loaded);
         }
 
@@ -151,6 +156,9 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             }
         }
 
+        /// <summary>
+        /// 같은 시드와 선택을 RunSession 에만 넣은 런. 판은 전투 화면 없이 자동전투로 따로 돌리고, 그 결과가 전투 화면이 런에 넘긴 결과와 판마다 같은지 본다.
+        /// </summary>
         private List<string> Bare(int seed, IEnumerable<RunChoice> picked)
         {
             var run = new RunSession(RunScreenAssets.Data, seed);
@@ -162,7 +170,10 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
                 if (run.Phase == RunPhase.Battle)
                 {
                     lines.Add(Describe(run));
-                    var (result, hp) = battles.Dequeue();
+                    var shown = battles.Dequeue();
+                    var (result, hp) = HeadlessBattleHost.RunAutoBattle(run.PrepareBattle());
+                    Assert.AreEqual(result, shown.Result, $"{run.State.BattleIndex + 1}번째 판: 전투 화면의 승패가 자동전투만 돌린 판과 같다");
+                    if (result == Result.Win) Assert.AreEqual(hp, shown.Hp, $"{run.State.BattleIndex + 1}번째 판: 남은 HP 가 같다");
                     run.FinishBattle(result, hp);
                 }
                 else Assert.IsTrue(run.Submit(choices.Dequeue()));

@@ -455,18 +455,7 @@ namespace DungeonGO2.Battle.View.Screen
             _lastSafe = safe;
             _fit = ScreenFit.For(size.x, size.y, safe);
 
-            if (pixelPerfect != null)
-            {
-                var natural = Math.Max(1, Math.Min(size.x / ScreenLayout.Width, size.y / ScreenLayout.Height));
-                pixelPerfect.refResolutionX = ScreenLayout.Width;
-                pixelPerfect.refResolutionY = _fit.Zoom == natural ? ScreenLayout.Height : size.y / _fit.Zoom;
-            }
-
-            if (screenCamera != null)
-            {
-                var position = screenCamera.transform.localPosition;
-                screenCamera.transform.localPosition = new Vector3(0, _fit.ShiftPx / (float)PixelSnap.PixelsPerUnit, position.z);
-            }
+            ScreenCamera.Apply(_fit, size, screenCamera, pixelPerfect);
         }
 
         /// <summary>기기 화면의 점(왼쪽 아래가 0)을 캔버스의 원본 px 로(<see cref="ScreenFit.ToCanvas"/>).</summary>

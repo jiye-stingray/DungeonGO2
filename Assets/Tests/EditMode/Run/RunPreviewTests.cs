@@ -74,7 +74,7 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(run.Preview(0).Card.Id, Is.EqualTo(run.Offer.AugmentIds[0]));
         }
 
-        /// <summary>다음 판은 런 카드를 입은 플레이어다. 3택 중에는 방금 이긴 판 다음 판이다.</summary>
+        /// <summary>다음 판은 런 카드를 입고 런의 HP 로 시작하는 플레이어다. 3택 중에는 방금 이긴 판 다음 판이다.</summary>
         [Test]
         public void PreviewBattle_IsTheNextBattleWithTheCards()
         {
@@ -85,9 +85,11 @@ namespace DungeonGO2.Tests.EditMode.Run
             var preview = run.PreviewBattle();
             Assert.That(preview.BattleId, Is.EqualTo(next.BattleId));
             Assert.That(preview.Player.Skills.Select(skill => skill.Def.Id + ":" + skill.Def.Level), Is.EqualTo(next.Player.Skills.Select(skill => skill.Def.Id + ":" + skill.Def.Level)));
+            Assert.That(preview.Player.StartHp, Is.EqualTo(next.Player.StartHp), "다음 판과 같은 HP 로 시작한다");
 
-            run.FinishBattle(Result.Win, run.State.Hp);
+            run.FinishBattle(Result.Win, 1);
             Assert.That(run.Phase, Is.EqualTo(RunPhase.Offer));
+            Assert.That(run.PreviewBattle().Player.StartHp, Is.EqualTo(run.State.Hp), "다친 채 이긴 런의 HP 로 시작한다");
             Assert.That(run.PreviewBattle().BattleId, Is.EqualTo(data.Battle(3, 0).BattleId));
             Assert.That(run.PreviewBattle().Player.Skills.Count(skill => skill.Source == SkillSource.Run), Is.EqualTo(run.Owned.Count(card => data.Catalog[card.AugmentId].IsSkill)));
         }

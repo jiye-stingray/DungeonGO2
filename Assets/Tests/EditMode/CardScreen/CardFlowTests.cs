@@ -222,7 +222,7 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
                     Assert.That(loadout.Slots.Where(view => !view.IsEmpty).Select(view => view.Skill.Level),
                         Is.EqualTo(slots.Where(id => id != null).Select(id => player.Skills.First(skill => skill.Def.Id == id).Level)), "칸마다 같은 레벨");
                     var passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill => skill.Def.Id);
-                    Assert.That(loadout.Passives.Select(cell => cell.Skill.Id), Is.EquivalentTo(passives), "패시브 줄과 판의 패시브가 같다");
+                    Assert.That(loadout.Passives.Select(cell => cell.Skill.Id), Is.EqualTo(passives), "패시브 줄과 판의 패시브가 같은 순서로 같다");
                     run.FinishBattle(Result.Win, run.State.Hp);
                     checkedBattles++;
                     continue;

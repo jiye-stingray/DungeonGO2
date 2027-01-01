@@ -85,7 +85,7 @@ namespace DungeonGO2.Run
         }
 
         /// <summary>
-        /// 다음에 싸울 판을 지금 가진 카드로 만든 것. 화면이 스킬 칸과 패시브 줄을 그릴 때 본다. 난수를 쓰지 않으므로 시드는 0 이다.
+        /// 다음에 싸울 판을 지금 가진 카드와 런의 HP 로 만든 것. 화면이 스킬 칸과 패시브 줄을 그릴 때 본다. 난수를 쓰지 않으므로 시드는 0 이다.
         /// 끝난 런은 카드가 없으므로 마지막 판의 시작 플레이어다.
         /// </summary>
         public BattleSetup PreviewBattle()
@@ -93,6 +93,7 @@ namespace DungeonGO2.Run
             var next = Phase == RunPhase.Offer || Phase == RunPhase.Replace ? _state.BattleIndex + 1 : _state.BattleIndex;
             var setup = _data.Battle(next, 0);
             Equip(setup.Player, _state.Owned);
+            setup.Player.StartHp = _state.Hp;
             return setup;
         }
 
