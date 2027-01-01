@@ -18,6 +18,7 @@ namespace DungeonGO2.Save
         public static JsonNode Of(string value) => value == null ? (JsonNode)JsonLiteral.Null : new JsonString(value);
         public static JsonNode Of(int value) => new JsonLiteral(value.ToString(CultureInfo.InvariantCulture));
         public static JsonNode Of(int? value) => value.HasValue ? Of(value.Value) : JsonLiteral.Null;
+        public static JsonNode Of(long value) => new JsonLiteral(value.ToString(CultureInfo.InvariantCulture));
         public static JsonNode Of(bool value) => new JsonLiteral(value ? "true" : "false");
 
         public abstract void Write(StringBuilder text, int indent);
@@ -266,6 +267,15 @@ namespace DungeonGO2.Save
         }
 
         public static int? WholeOrNull(XElement element, string what) => IsNull(element) ? (int?)null : Whole(element, what);
+
+        /// <summary><see cref="Whole"/> 과 같고 long 범위까지 읽는다.</summary>
+        public static long Long(XElement element, string what)
+        {
+            if (Type(element) != "number") throw Bad(what + " must be a number");
+            if (!long.TryParse(element.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ||
+                value.ToString(CultureInfo.InvariantCulture) != element.Value) throw Bad(what + " must be a whole number, not " + element.Value);
+            return value;
+        }
 
         public static bool Bool(XElement element, string what)
         {

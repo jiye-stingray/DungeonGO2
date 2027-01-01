@@ -918,7 +918,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             var storage = new MemoryStorage();
             Put(storage, Slots[0], First, 1);
             Put(storage, Slots[1], Second, 2);
-            var newer = Encoding.UTF8.GetString(SaveFormat.Current.Write(Third, 3)).Replace("\"version\": 1,", "\"version\": 2,");
+            var newer = Encoding.UTF8.GetString(SaveFormat.Current.Write(Third, 3))
+                .Replace("\"version\": " + SaveFormat.LatestVersion + ",", "\"version\": " + (SaveFormat.LatestVersion + 1) + ",");
             storage.Files[Slots[2]] = Encoding.UTF8.GetBytes(newer);
 
             var load = LoadTrial(storage);

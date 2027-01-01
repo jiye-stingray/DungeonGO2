@@ -126,6 +126,9 @@ namespace DungeonGO2.Run
         private readonly Dictionary<string, AugmentDef> _byId;
         private readonly Dictionary<string, AugmentDef> _bySkill;
 
+        /// <summary>카드 파일(augments.json)을 읽는다. 카드의 스킬과 진화한 스킬은 skills 에서 찾는다. 잘못된 내용은 ArgumentException 이다.</summary>
+        public static AugmentCatalog Read(byte[] json, IReadOnlyDictionary<string, SkillDef> skills) => RunDataReader.Guard(() => RunDataReader.Catalog(json, skills));
+
         public AugmentCatalog(AugmentConfig config, IEnumerable<AugmentDef> augments)
         {
             Config = config ?? throw new ArgumentException("config is null");

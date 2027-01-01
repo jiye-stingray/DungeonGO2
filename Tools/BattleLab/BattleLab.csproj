@@ -16,11 +16,13 @@
     <None Include="../../Assets/Data/Run/*.json" Link="Run/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Assets/Data/Monster/*.json" Link="Monster/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Assets/Data/Relic/*.json" Link="Relic/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/Data/Adventure/*.json" Link="Adventure/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
     <ProjectReference Include="../Run/DungeonGO2.Run.csproj" />
+    <ProjectReference Include="../Adventure/DungeonGO2.Adventure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

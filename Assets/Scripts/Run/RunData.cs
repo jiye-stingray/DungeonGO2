@@ -50,6 +50,9 @@ namespace DungeonGO2.Run
             WinHealPercent = winHealPercent;
         }
 
+        /// <summary>런 순서 파일(trial-run.json 같은 것)을 읽는다. 잘못된 내용은 ArgumentException 이다.</summary>
+        public static RunPlan Read(byte[] json) => RunDataReader.Guard(() => RunDataReader.Plan(json));
+
         public string RunId { get; }
         public RunStart Start { get; }
         /// <summary>판 파일의 이름. 이 순서로 싸운다. 판 파일에는 적만 있고 플레이어는 <see cref="Start"/> 로 조립한다.</summary>
@@ -108,8 +111,7 @@ namespace DungeonGO2.Run
             var first = Battle(0, 0);
             StartPlayer = first.Player;
             StatLimits = first.Config.StatLimits;
-            OwnSkillIds = new ReadOnlyCollection<string>(character.Skills.Select(skill => skill.Id).Concat(weapon == null ? new string[0] : new[] { weapon.Id }).ToList());
-            RunSlotCount = PartyAssembler.RunSkillSlots(character, weapon != null);
+            Rules = AugmentRules.For(catalog, character, weapon);
             _rareAfter = Enumerable.Range(0, plan.Battles.Count)
                 .Select(i => Enemies(i, 0).Enemies.Any(enemy => enemy.UnitType == UnitType.Elite || enemy.UnitType == UnitType.Boss))
                 .ToArray();
@@ -122,10 +124,12 @@ namespace DungeonGO2.Run
         internal UnitSetup StartPlayer { get; }
         /// <summary>전투 밖에서 최대 HP 를 구할 때 쓰는 스탯 범위. 전투와 같은 설정 파일의 것이다.</summary>
         internal StatLimits StatLimits { get; }
+        /// <summary>시작 구성의 카드 규칙(뽑기, 고르기, 칸, 진화).</summary>
+        public AugmentRules Rules { get; }
         /// <summary>캐릭터와 무기가 이미 가진 스킬. 이 스킬을 주는 카드는 나오지 않는다(규칙 4-1). 다른 출처(재능, 펫)의 스킬은 넣지 않는다.</summary>
-        public IReadOnlyCollection<string> OwnSkillIds { get; }
+        public IReadOnlyCollection<string> OwnSkillIds => Rules.OwnSkillIds;
         /// <summary>런에서 채우는 능동 스킬 칸 수. 4칸에서 잠긴 칸을 뺀 것이다(08 규칙 2).</summary>
-        public int RunSlotCount { get; }
+        public int RunSlotCount => Rules.RunSlotCount;
 
         /// <summary>판 번호(0 부터)의 판을 그 시드로 새로 만든다. 플레이어와 펫은 시작 구성이고 런 카드가 붙기 전이다.</summary>
         public BattleSetup Battle(int battleIndex, int seed) => PartyAssembler.Assemble(StartLoadout()).ApplyTo(Enemies(battleIndex, seed));
@@ -157,7 +161,7 @@ namespace DungeonGO2.Run
         public static RunData Read(RunFiles files)
         {
             if (files == null) throw new ArgumentException("files is null");
-            try
+            return RunDataReader.Guard(() =>
             {
                 if (files.Skills == null || files.Skills.Count == 0) throw new ArgumentException("skills is null or empty");
                 var battles = new BattleDataReader(files.Skills, new[] { Need(files.Statuses, "statuses") }, Need(files.Config, "config"));
@@ -189,13 +193,7 @@ namespace DungeonGO2.Run
                 }
 
                 return new RunData(battles, catalog, plan, battleFiles, character, weapon, startPets);
-            }
-            catch (Exception e) when (e is KeyNotFoundException || e is FormatException || e is OverflowException || e is InvalidCastException ||
-                                      e is NullReferenceException || e is XmlException)
-            {
-                // 전투 데이터 읽기(BattleDataReader)는 잘못된 내용을 이 예외들로 알린다. 부르는 쪽은 ArgumentException 하나만 받는다.
-                throw new ArgumentException(e.GetType().Name + ": " + e.Message);
-            }
+            });
         }
 
         private static byte[] Need(byte[] bytes, string name) => bytes ?? throw new ArgumentException(name + " is null");
@@ -207,24 +205,41 @@ namespace DungeonGO2.Run
     /// </summary>
     internal static class RunDataReader
     {
+        /// <summary>
+        /// 읽기를 돌리고, 잘못된 내용이 낸 다른 예외를 ArgumentException 으로 바꾼다.
+        /// JSON 읽기와 전투 데이터 읽기(BattleDataReader)는 잘못된 내용을 이 예외들로 알린다. 부르는 쪽은 ArgumentException 하나만 받는다.
+        /// </summary>
+        public static T Guard<T>(Func<T> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception e) when (e is KeyNotFoundException || e is FormatException || e is OverflowException || e is InvalidCastException ||
+                                      e is NullReferenceException || e is XmlException)
+            {
+                throw new ArgumentException(e.GetType().Name + ": " + e.Message);
+            }
+        }
+
         /// <summary>런의 판 파일에는 적만 둔다. 플레이어와 펫은 런의 시작 구성으로 조립한다.</summary>
         public static void CheckEnemiesOnly(string name, byte[] battle)
         {
-            var root = Parse(battle);
+            var root = RunJson.Parse(battle);
             if (root.Element("player") != null) throw new ArgumentException("battle " + name + " has a player; a run builds the player from its start");
             if (root.Element("companions") != null) throw new ArgumentException("battle " + name + " has companions; a run builds the pets from its start");
         }
 
         public static AugmentCatalog Catalog(byte[] json, IReadOnlyDictionary<string, SkillDef> skills)
         {
-            var root = Parse(json);
-            Keys(root, "augments file", "choices", "gradeWeights", "maxLevel", "augments");
-            var weights = Need(root, "gradeWeights");
-            Keys(weights, "gradeWeights", Enum.GetNames(typeof(AugmentGrade)));
-            var config = new AugmentConfig(Whole(root, "choices"),
-                weights.Elements().ToDictionary(weight => Named<AugmentGrade>("gradeWeights", Name(weight)), weight => Whole(NumberText(weights, weight.Name.LocalName))),
-                Whole(root, "maxLevel"));
-            var augments = Items(root, "augments").Select((augment, i) =>
+            var root = RunJson.Parse(json);
+            RunJson.Keys(root, "augments file", "choices", "gradeWeights", "maxLevel", "augments");
+            var weights = RunJson.Need(root, "gradeWeights");
+            RunJson.Keys(weights, "gradeWeights", Enum.GetNames(typeof(AugmentGrade)));
+            var config = new AugmentConfig(RunJson.Whole(root, "choices"),
+                weights.Elements().ToDictionary(weight => RunJson.Named<AugmentGrade>("gradeWeights", RunJson.Name(weight)), weight => RunJson.Whole(RunJson.NumberText(weights, weight.Name.LocalName))),
+                RunJson.Whole(root, "maxLevel"));
+            var augments = RunJson.Items(root, "augments").Select((augment, i) =>
             {
                 var id = (string)augment.Element("id");
                 try
@@ -241,18 +256,18 @@ namespace DungeonGO2.Run
 
         public static AugmentTexts Texts(byte[] json, AugmentCatalog catalog)
         {
-            var root = Parse(json);
-            Keys(root, "augment text file", "augments");
-            var texts = Items(root, "augments").Select((text, i) =>
+            var root = RunJson.Parse(json);
+            RunJson.Keys(root, "augment text file", "augments");
+            var texts = RunJson.Items(root, "augments").Select((text, i) =>
             {
                 var id = (string)text.Element("id");
                 try
                 {
-                    Keys(text, "augment text", "id", "line", "change", "evolved", "newChip");
-                    var change = Need(text, "change");
-                    Keys(change, "change", "label", "value");
-                    return new AugmentTextDef(Text(text, "id"), Text(text, "line"), change.Element("label") == null ? null : Text(change, "label"), Text(change, "value"),
-                        text.Element("evolved") == null ? null : Text(text, "evolved"), text.Element("newChip") == null ? null : Text(text, "newChip"));
+                    RunJson.Keys(text, "augment text", "id", "line", "change", "evolved", "newChip");
+                    var change = RunJson.Need(text, "change");
+                    RunJson.Keys(change, "change", "label", "value");
+                    return new AugmentTextDef(RunJson.Text(text, "id"), RunJson.Text(text, "line"), change.Element("label") == null ? null : RunJson.Text(change, "label"), RunJson.Text(change, "value"),
+                        text.Element("evolved") == null ? null : RunJson.Text(text, "evolved"), text.Element("newChip") == null ? null : RunJson.Text(text, "newChip"));
                 }
                 catch (ArgumentException e)
                 {
@@ -264,49 +279,56 @@ namespace DungeonGO2.Run
 
         public static RunPlan Plan(byte[] json)
         {
-            var root = Parse(json);
-            Keys(root, "run file", "runId", "start", "battles", "winHealPercent");
-            var start = Need(root, "start");
-            Keys(start, "start", "characterId", "level", "weaponSkillId", "pets");
-            var runStart = new RunStart(Text(start, "characterId"), Whole(start, "level"), start.Element("weaponSkillId") == null ? null : Text(start, "weaponSkillId"),
-                Items(start, "pets").Select(pet =>
+            var root = RunJson.Parse(json);
+            RunJson.Keys(root, "run file", "runId", "start", "battles", "winHealPercent");
+            var start = RunJson.Need(root, "start");
+            RunJson.Keys(start, "start", "characterId", "level", "weaponSkillId", "pets");
+            var runStart = new RunStart(RunJson.Text(start, "characterId"), RunJson.Whole(start, "level"), start.Element("weaponSkillId") == null ? null : RunJson.Text(start, "weaponSkillId"),
+                RunJson.Items(start, "pets").Select(pet =>
                 {
                     if ((string)pet.Attribute("type") != "string") throw new ArgumentException("pets must hold strings");
                     return pet.Value;
                 }));
-            return new RunPlan(Text(root, "runId"), runStart, Items(root, "battles").Select(name =>
+            return new RunPlan(RunJson.Text(root, "runId"), runStart, RunJson.Items(root, "battles").Select(name =>
             {
                 if ((string)name.Attribute("type") != "string") throw new ArgumentException("battles must hold strings");
                 return name.Value;
-            }), Whole(root, "winHealPercent"));
+            }), RunJson.Whole(root, "winHealPercent"));
         }
 
         private static AugmentDef ToAugment(XElement augment, IReadOnlyDictionary<string, SkillDef> skills)
         {
-            Keys(augment, "augment", "id", "kind", "grade", "tags", "skillId", "evolvedSkillId", "modifiers", "name");
+            RunJson.Keys(augment, "augment", "id", "kind", "grade", "tags", "skillId", "evolvedSkillId", "modifiers", "name");
             SkillDef Skill(string key)
             {
                 if (augment.Element(key) == null) return null;
-                var id = Text(augment, key);
+                var id = RunJson.Text(augment, key);
                 return skills.TryGetValue(id, out var skill) ? skill : throw new ArgumentException(key + " is unknown: " + id);
             }
 
-            var modifiers = (augment.Element("modifiers") == null ? null : Items(augment, "modifiers"))?.Select(modifier =>
+            var modifiers = (augment.Element("modifiers") == null ? null : RunJson.Items(augment, "modifiers"))?.Select(modifier =>
             {
-                Keys(modifier, "modifier", "stat", "kind", "value");
-                return new StatChange(Named<StatType>("stat", Text(modifier, "stat")), Named<ModifierKind>("kind", Text(modifier, "kind")),
-                    BattleDataReader.Number(NumberText(modifier, "value")));
+                RunJson.Keys(modifier, "modifier", "stat", "kind", "value");
+                return new StatChange(RunJson.Named<StatType>("stat", RunJson.Text(modifier, "stat")), RunJson.Named<ModifierKind>("kind", RunJson.Text(modifier, "kind")),
+                    BattleDataReader.Number(RunJson.NumberText(modifier, "value")));
             });
-            return new AugmentDef(Text(augment, "id"), Named<AugmentKind>("kind", Text(augment, "kind")), Named<AugmentGrade>("grade", Text(augment, "grade")),
-                Items(augment, "tags").Select(tag =>
+            return new AugmentDef(RunJson.Text(augment, "id"), RunJson.Named<AugmentKind>("kind", RunJson.Text(augment, "kind")), RunJson.Named<AugmentGrade>("grade", RunJson.Text(augment, "grade")),
+                RunJson.Items(augment, "tags").Select(tag =>
                 {
                     if ((string)tag.Attribute("type") != "string") throw new ArgumentException("tags must hold strings");
-                    return Named<AugmentTag>("tags", tag.Value);
+                    return RunJson.Named<AugmentTag>("tags", tag.Value);
                 }), Skill("skillId"), Skill("evolvedSkillId"), modifiers,
-                augment.Element("name") == null ? null : Text(augment, "name"));
+                augment.Element("name") == null ? null : RunJson.Text(augment, "name"));
         }
+    }
 
-        internal static XElement Parse(byte[] json)
+    /// <summary>
+    /// 런·모험 데이터 JSON 을 엄격하게 읽는 도우미. 모르는 키, 겹친 키, 빠진 키, 다른 종류의 값을 거절하고 이유를 ArgumentException 으로 알린다.
+    /// JSON 은 DataContractJson 으로 읽어 XML 로 다룬다.
+    /// </summary>
+    public static class RunJson
+    {
+        public static XElement Parse(byte[] json)
         {
             // 전투 데이터 읽기처럼 UTF-8 BOM 으로 시작하는 파일도 읽는다.
             if (json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF) json = json.Skip(3).ToArray();
@@ -321,9 +343,9 @@ namespace DungeonGO2.Run
         }
 
         /// <summary>JSON 객체의 키. XML 이름이 될 수 없는 키는 item 속성에 온다.</summary>
-        private static string Name(XElement element) => (string)element.Attribute("item") ?? element.Name.LocalName;
+        public static string Name(XElement element) => (string)element.Attribute("item") ?? element.Name.LocalName;
 
-        private static void Keys(XElement element, string what, params string[] allowed)
+        public static void Keys(XElement element, string what, params string[] allowed)
         {
             if ((string)element.Attribute("type") != "object") throw new ArgumentException(what + " must be an object");
             // 객체 첫 칸의 "__type" 은 형식 힌트로 읽혀 키가 아니라 속성에 온다. 전투 데이터 읽기처럼 모르는 키로 거절한다.
@@ -335,43 +357,45 @@ namespace DungeonGO2.Run
             if (twice != null) throw new ArgumentException(what + " has the key " + twice.Key + " twice");
         }
 
-        private static XElement Need(XElement parent, string key)
+        public static XElement Need(XElement parent, string key)
         {
             var element = parent.Element(key);
             if (element == null || (string)element.Attribute("type") == "null") throw new ArgumentException(key + " is required");
             return element;
         }
 
-        private static IEnumerable<XElement> Items(XElement parent, string key)
+        public static IEnumerable<XElement> Items(XElement parent, string key)
         {
             var element = Need(parent, key);
             if ((string)element.Attribute("type") != "array") throw new ArgumentException(key + " must be an array");
             return element.Elements();
         }
 
-        private static string Text(XElement parent, string key)
+        public static string Text(XElement parent, string key)
         {
             var element = Need(parent, key);
             if ((string)element.Attribute("type") != "string" || element.Value.Length == 0) throw new ArgumentException(key + " must be a non-empty string");
             return element.Value;
         }
 
-        private static int Whole(XElement parent, string key) => Whole(NumberText(parent, key));
+        public static int Whole(XElement parent, string key) => Whole(NumberText(parent, key));
 
-        private static string NumberText(XElement parent, string key)
+        public static string NumberText(XElement parent, string key) => NumberOf(Need(parent, key), key);
+
+        /// <summary>JSON 숫자인 값의 글자. 문자열로 적은 숫자("45")는 거절한다. what 은 오류에 쓸 이름이다.</summary>
+        public static string NumberOf(XElement element, string what)
         {
-            var element = Need(parent, key);
-            if ((string)element.Attribute("type") != "number") throw new ArgumentException(key + " must be a number");
+            if ((string)element.Attribute("type") != "number") throw new ArgumentException(what + " must be a number");
             return element.Value;
         }
 
-        private static int Whole(string text)
+        public static int Whole(string text)
         {
             if (!int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)) throw new ArgumentException("not a whole number: " + text);
             return value;
         }
 
-        private static T Named<T>(string key, string text) where T : struct
+        public static T Named<T>(string key, string text) where T : struct
         {
             // 숫자나 쉼표로 묶은 이름은 Enum.TryParse 가 받아들이므로 이름 목록과 그대로 맞춘다.
             if (!Enum.GetNames(typeof(T)).Contains(text)) throw new ArgumentException(key + " is unknown: " + text);

@@ -13,6 +13,9 @@ using DungeonGO2.Battle;
 /// <summary>설정, 상태, 스킬, 전투 JSON 을 읽어 전투를 만든다. 잘못된 값은 ArgumentException 이다.</summary>
 internal static class BattleFiles
 {
+    /// <summary>쉼표로 이은 파일 여러 개. 그 이름의 파일이 있으면 쉼표가 들어 있어도 파일 하나다(--statuses, --skills).</summary>
+    public static string[] Paths(string value) => File.Exists(value) ? new[] { value } : value.Split(',');
+
     private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

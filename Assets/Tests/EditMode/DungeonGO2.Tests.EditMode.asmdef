@@ -11,6 +11,7 @@
         "DungeonGO2.Battle.View",
         "DungeonGO2.Battle.Data",
         "DungeonGO2.Run",
+        "DungeonGO2.Adventure",
         "DungeonGO2.CardScreen",
         "DungeonGO2.AdventureScreen",
         "DungeonGO2.Hero",

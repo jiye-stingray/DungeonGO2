@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using DungeonGO2.Battle;
 using DungeonGO2.Hero;
+using DungeonGO2.Adventure;
 using DungeonGO2.Run;
 
 namespace DungeonGO2.Save
@@ -132,7 +133,7 @@ namespace DungeonGO2.Save
     }
 
     /// <summary>
-    /// 진행 중인 런 하나. 런 순서의 이름과 런의 상태 그대로다. 전투 중에는 저장하지 않으므로,
+    /// 진행 중인 런 하나. 시험 런(<see cref="State"/>)이나 모험(<see cref="Adventure"/>) 가운데 하나를 그대로 든다. 전투 중에는 저장하지 않으므로,
     /// 전투 중에 꺼진 런은 "전투 전" 상태로 남아 같은 판을 같은 시드로 처음부터 다시 한다(11 규칙 7-4).
     /// </summary>
     public sealed class SavedRun
@@ -144,6 +145,15 @@ namespace DungeonGO2.Save
             State = state ?? throw new ArgumentException("state is null");
         }
 
+        /// <summary>모험. runId 는 챕터 키다.</summary>
+        public SavedRun(string runId, AdventureState adventure)
+        {
+            if (string.IsNullOrEmpty(runId)) throw new ArgumentException("runId is empty");
+            Adventure = adventure ?? throw new ArgumentException("adventure is null");
+            if (adventure.ChapterId != runId) throw new ArgumentException("an adventure's runId is its chapter " + adventure.ChapterId);
+            RunId = runId;
+        }
+
         /// <summary>지금 런의 상태를 담는다.</summary>
         public static SavedRun Of(RunSession run)
         {
@@ -151,20 +161,43 @@ namespace DungeonGO2.Save
             return new SavedRun(run.Data.Plan.RunId, run.State);
         }
 
-        /// <summary>런 순서 파일의 runId.</summary>
+        /// <summary>지금 모험의 상태를 담는다.</summary>
+        public static SavedRun Of(AdventureSession adventure)
+        {
+            if (adventure == null) throw new ArgumentException("adventure is null");
+            return new SavedRun(adventure.Chapter.Id, adventure.State);
+        }
+
+        /// <summary>시험 런은 런 순서 파일의 runId, 모험은 챕터 키.</summary>
         public string RunId { get; }
+        /// <summary>시험 런의 상태. 모험이면 null 이다.</summary>
         public RunState State { get; }
+        /// <summary>모험의 상태. 시험 런이면 null 이다.</summary>
+        public AdventureState Adventure { get; }
+        public bool IsAdventure => Adventure != null;
+        public int RunSeed => IsAdventure ? Adventure.RunSeed : State.RunSeed;
+
+        /// <summary>같은 런인가: 같은 종류, 같은 runId, 같은 런 시드. 저장소가 옛 칸에서 같은 런을 찾을 때 쓴다.</summary>
+        public bool SameRunAs(SavedRun other) => other != null && IsAdventure == other.IsAdventure && RunId == other.RunId && RunSeed == other.RunSeed;
 
         /// <summary>
-        /// 지금 런 데이터로 잇는다. 런 순서가 다르거나, 저장한 상태를 지금 데이터로 만들 수 없으면(카드가 빠짐, 판 수가 줄어듦 등) 잇지 못한다.
-        /// 맞으면 바뀐 수치로 잇고, 떠 있던 3택은 다시 뽑지 않는다(10 규칙 4-9).
+        /// 지금 데이터로 잇는다. 런의 종류에 맞는 데이터가 없거나, 런 순서(챕터)가 다르거나, 저장한 상태를 지금 데이터로 만들 수 없으면 잇지 못한다.
+        /// 맞으면 바뀐 수치로 잇고, 떠 있던 3택·문·유물은 다시 뽑지 않는다(10 규칙 4-9).
         /// </summary>
-        public RunResume Resume(RunData data)
+        public RunResume Resume(RunData data, AdventureData adventure = null)
         {
-            if (data == null) throw new ArgumentException("data is null");
-            if (data.Plan.RunId != RunId) return RunResume.Failed("the run " + RunId + " is not the current run " + data.Plan.RunId);
+            if (data == null && adventure == null) throw new ArgumentException("data is null");
             try
             {
+                if (IsAdventure)
+                {
+                    if (adventure == null) return RunResume.Failed("the adventure " + RunId + " has no adventure data to resume with");
+                    if (adventure.Chapter.Id != RunId) return RunResume.Failed("the adventure " + RunId + " is not the current chapter " + adventure.Chapter.Id);
+                    return RunResume.Resumed(AdventureSession.Restore(adventure, Adventure));
+                }
+
+                if (data == null) return RunResume.Failed("the run " + RunId + " has no run data to resume with");
+                if (data.Plan.RunId != RunId) return RunResume.Failed("the run " + RunId + " is not the current run " + data.Plan.RunId);
                 return RunResume.Resumed(RunSession.Restore(data, State));
             }
             catch (ArgumentException e)
@@ -174,20 +207,23 @@ namespace DungeonGO2.Save
         }
     }
 
-    /// <summary>런을 이은 결과. 잇지 못했으면 Session 이 null 이고 Problem 에 이유가 있다.</summary>
+    /// <summary>런을 이은 결과. 시험 런이면 Session, 모험이면 Adventure 에 있다. 잇지 못했으면 둘 다 null 이고 Problem 에 이유가 있다.</summary>
     public sealed class RunResume
     {
-        private RunResume(RunSession session, string problem)
+        private RunResume(RunSession session, AdventureSession adventure, string problem)
         {
             Session = session;
+            Adventure = adventure;
             Problem = problem;
         }
 
         public RunSession Session { get; }
+        public AdventureSession Adventure { get; }
         public string Problem { get; }
-        public bool Succeeded => Session != null;
+        public bool Succeeded => Session != null || Adventure != null;
 
-        internal static RunResume Resumed(RunSession session) => new RunResume(session, null);
-        internal static RunResume Failed(string problem) => new RunResume(null, problem);
+        internal static RunResume Resumed(RunSession session) => new RunResume(session, null, null);
+        internal static RunResume Resumed(AdventureSession adventure) => new RunResume(null, adventure, null);
+        internal static RunResume Failed(string problem) => new RunResume(null, null, problem);
     }
 }
