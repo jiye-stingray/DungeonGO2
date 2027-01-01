@@ -14,13 +14,36 @@ namespace DungeonGO2.Tests.PlayMode.BattlePlayback
     {
         private const string Scene = "BattlePlaybackDemo";
 
+        private Scene _previousScene;
+        private Scene _scene;
+        private BattleDemo _demo;
+
+        /// <summary>데모 씬을 덧붙여 읽고 활성 씬으로 둔다. 데모는 이 씬 안에서만 찾는다.</summary>
+        [UnitySetUp]
+        public IEnumerator SetUp()
+        {
+            _previousScene = SceneManager.GetActiveScene();
+            var before = SceneManager.sceneCount;
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Additive);
+            _scene = SceneManager.GetSceneAt(before);
+            Assert.AreEqual(Scene, _scene.name);
+            SceneManager.SetActiveScene(_scene);
+            yield return null;
+            _demo = _scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<BattleDemo>(true)).FirstOrDefault(found => found != null);
+        }
+
+        /// <summary>원래 활성 씬으로 돌리고 데모 씬을 내린다. 남겨 두면 뒤에 도는 테스트의 카메라에 데모 유닛이 찍힌다.</summary>
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            if (_previousScene.IsValid() && _previousScene.isLoaded) SceneManager.SetActiveScene(_previousScene);
+            if (_scene.IsValid() && _scene.isLoaded) yield return SceneManager.UnloadSceneAsync(_scene);
+        }
+
         [UnityTest]
         public IEnumerator Demo_ReadsTheBattleAndPlaysItInRealTime()
         {
-            yield return SceneManager.LoadSceneAsync(Scene);
-            yield return null;
-
-            var demo = Object.FindAnyObjectByType<BattleDemo>();
+            var demo = _demo;
             Assert.IsNotNull(demo, "데모 씬에 판을 읽는 곳이 있다");
             Assert.IsNotNull(demo.Script, "Start 에서 판을 읽어 돌렸다");
             Assert.AreEqual(Result.Win, demo.Script.Result);
@@ -50,10 +73,7 @@ namespace DungeonGO2.Tests.PlayMode.BattlePlayback
         [UnityTest]
         public IEnumerator Demo_PlaysToTheEndOnItsOwn()
         {
-            yield return SceneManager.LoadSceneAsync(Scene);
-            yield return null;
-
-            var demo = Object.FindAnyObjectByType<BattleDemo>();
+            var demo = _demo;
             var director = demo.director;
             Assert.IsTrue(director.SetSpeed(demo.Script.SpeedOptions.Max()));
             var finished = 0;
