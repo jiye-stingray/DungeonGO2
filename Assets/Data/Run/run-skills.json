@@ -1,0 +1,220 @@
+[
+    {
+        "id": "skill_heal_evolved",
+        "name": "축복의 회복",
+        "kind": "Active",
+        "trigger": "OnSelect",
+        "cost": 1,
+        "targetType": "Self",
+        "effects": [
+            {
+                "type": "Heal",
+                "coefPercent": 100
+            },
+            {
+                "type": "Shield",
+                "maxHpPercent": 10
+            }
+        ],
+        "chance": 100,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_heal"
+    },
+    {
+        "id": "skill_venom_evolved",
+        "name": "맹독침",
+        "kind": "Active",
+        "trigger": "OnSelect",
+        "cost": 1,
+        "targetType": "SingleEnemy",
+        "effects": [
+            {
+                "type": "Damage",
+                "coefPercent": 80,
+                "hits": 1,
+                "damageKind": "Skill"
+            },
+            {
+                "type": "ApplyStatus",
+                "statusId": "status_poison",
+                "chance": 100,
+                "stacks": 3
+            }
+        ],
+        "chance": 100,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_venom"
+    },
+    {
+        "id": "skill_shield_bash_evolved",
+        "name": "수호의 방패 치기",
+        "kind": "Active",
+        "trigger": "OnSelect",
+        "cost": 2,
+        "targetType": "SingleEnemy",
+        "effects": [
+            {
+                "type": "Damage",
+                "coefPercent": 120,
+                "hits": 1,
+                "damageKind": "Skill"
+            },
+            {
+                "type": "ApplyStatus",
+                "statusId": "status_stun",
+                "chance": 50
+            },
+            {
+                "type": "Shield",
+                "maxHpPercent": 10,
+                "targetType": "Self"
+            }
+        ],
+        "chance": 100,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_shield_bash"
+    },
+    {
+        "id": "skill_war_cry_evolved",
+        "name": "투지의 함성",
+        "kind": "Active",
+        "trigger": "OnSelect",
+        "cost": 1,
+        "targetType": "Self",
+        "effects": [
+            {
+                "type": "ApplyStatus",
+                "statusId": "status_atk_mod"
+            },
+            {
+                "type": "Shield",
+                "coefPercent": 60,
+                "durationTurns": 2
+            },
+            {
+                "type": "EnergyMod",
+                "energyAmount": 1
+            }
+        ],
+        "chance": 100,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_war_cry"
+    },
+    {
+        "id": "skill_cleave_evolved",
+        "name": "위압의 전체 베기",
+        "kind": "Active",
+        "trigger": "OnSelect",
+        "cost": 3,
+        "targetType": "AllEnemies",
+        "effects": [
+            {
+                "type": "Damage",
+                "coefPercent": 100,
+                "hits": 1,
+                "damageKind": "Skill"
+            },
+            {
+                "type": "ApplyStatus",
+                "statusId": "status_atk_down"
+            }
+        ],
+        "chance": 100,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_cleave"
+    },
+    {
+        "id": "passive_counter_evolved",
+        "name": "철벽 반격",
+        "kind": "Passive",
+        "trigger": "OnHitTaken",
+        "cost": 0,
+        "targetType": "Attacker",
+        "effects": [
+            {
+                "type": "Damage",
+                "coefPercent": 80,
+                "hits": 1,
+                "damageKind": "Skill"
+            },
+            {
+                "type": "Shield",
+                "maxHpPercent": 3,
+                "targetType": "Self"
+            }
+        ],
+        "chance": 30,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_counter"
+    },
+    {
+        "id": "passive_toxic_touch_evolved",
+        "name": "독 바르기",
+        "kind": "Passive",
+        "trigger": "OnAfterAction",
+        "cost": 0,
+        "targetType": "ActionTarget",
+        "effects": [
+            {
+                "type": "ApplyStatus",
+                "statusId": "status_poison",
+                "stacks": 2
+            }
+        ],
+        "chance": 30,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_toxic_touch"
+    },
+    {
+        "id": "passive_last_stand_evolved",
+        "name": "불굴",
+        "kind": "Passive",
+        "trigger": "OnHpBelow",
+        "triggerParam": 30,
+        "cost": 0,
+        "targetType": "Self",
+        "effects": [
+            {
+                "type": "Shield",
+                "maxHpPercent": 20
+            },
+            {
+                "type": "ApplyStatus",
+                "statusId": "status_atk_mod"
+            }
+        ],
+        "chance": 100,
+        "maxTriggersPerTurn": 1,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_last_stand"
+    },
+    {
+        "id": "passive_kill_energy_evolved",
+        "name": "처치 회복",
+        "kind": "Passive",
+        "trigger": "OnKill",
+        "cost": 0,
+        "targetType": "Self",
+        "effects": [
+            {
+                "type": "EnergyMod",
+                "energyAmount": 1
+            },
+            {
+                "type": "Heal",
+                "maxHpPercent": 5
+            }
+        ],
+        "chance": 100,
+        "maxTriggersPerTurn": 5,
+        "cooldownTurns": 0,
+        "vfxKey": "vfx_kill_energy"
+    }
+]

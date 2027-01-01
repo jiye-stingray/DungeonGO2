@@ -9,7 +9,8 @@
         "DungeonGO2.Battle",
         "DungeonGO2.Battle.Playback",
         "DungeonGO2.Battle.View",
-        "DungeonGO2.Battle.Data"
+        "DungeonGO2.Battle.Data",
+        "DungeonGO2.Run"
     ],
     "includePlatforms": [
         "Editor"

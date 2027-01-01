@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 유니티와 같은 소스를 컴파일한다. 판 JSON 읽기(BattleData)는 유니티에서는 따로 있는 어셈블리다. -->
+    <Compile Include="../../Assets/Scripts/Run/**/*.cs" />
+    <Compile Include="../../Assets/Scripts/BattleData/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
+  </ItemGroup>
+
+</Project>

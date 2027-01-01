@@ -1,0 +1,166 @@
+{
+    "choices": 3,
+    "gradeWeights": {
+        "Common": 70,
+        "Rare": 25,
+        "Legendary": 5
+    },
+    "maxLevel": 3,
+    "augments": [
+        {
+            "id": "aug_heal",
+            "kind": "ActiveSkill",
+            "grade": "Common",
+            "tags": [
+                "Heal"
+            ],
+            "skillId": "skill_heal",
+            "evolvedSkillId": "skill_heal_evolved"
+        },
+        {
+            "id": "aug_venom",
+            "kind": "ActiveSkill",
+            "grade": "Common",
+            "tags": [
+                "Poison"
+            ],
+            "skillId": "skill_venom",
+            "evolvedSkillId": "skill_venom_evolved"
+        },
+        {
+            "id": "aug_shield_bash",
+            "kind": "ActiveSkill",
+            "grade": "Rare",
+            "tags": [
+                "Stun",
+                "Defense"
+            ],
+            "skillId": "skill_shield_bash",
+            "evolvedSkillId": "skill_shield_bash_evolved"
+        },
+        {
+            "id": "aug_war_cry",
+            "kind": "ActiveSkill",
+            "grade": "Rare",
+            "tags": [
+                "Attack"
+            ],
+            "skillId": "skill_war_cry",
+            "evolvedSkillId": "skill_war_cry_evolved"
+        },
+        {
+            "id": "aug_cleave",
+            "kind": "ActiveSkill",
+            "grade": "Legendary",
+            "tags": [
+                "Attack"
+            ],
+            "skillId": "skill_cleave",
+            "evolvedSkillId": "skill_cleave_evolved"
+        },
+        {
+            "id": "aug_counter",
+            "kind": "Passive",
+            "grade": "Common",
+            "tags": [
+                "Defense"
+            ],
+            "skillId": "passive_counter",
+            "evolvedSkillId": "passive_counter_evolved"
+        },
+        {
+            "id": "aug_toxic_touch",
+            "kind": "Passive",
+            "grade": "Common",
+            "tags": [
+                "Poison"
+            ],
+            "skillId": "passive_toxic_touch",
+            "evolvedSkillId": "passive_toxic_touch_evolved"
+        },
+        {
+            "id": "aug_last_stand",
+            "kind": "Passive",
+            "grade": "Rare",
+            "tags": [
+                "Defense"
+            ],
+            "skillId": "passive_last_stand",
+            "evolvedSkillId": "passive_last_stand_evolved"
+        },
+        {
+            "id": "aug_kill_energy",
+            "kind": "Passive",
+            "grade": "Rare",
+            "tags": [
+                "Energy"
+            ],
+            "skillId": "passive_kill_energy",
+            "evolvedSkillId": "passive_kill_energy_evolved"
+        },
+        {
+            "id": "aug_atk_training",
+            "kind": "Stat",
+            "grade": "Common",
+            "tags": [
+                "Attack"
+            ],
+            "name": "공격 단련",
+            "modifiers": [
+                {
+                    "stat": "Atk",
+                    "kind": "Percent",
+                    "value": 10
+                }
+            ]
+        },
+        {
+            "id": "aug_hp_training",
+            "kind": "Stat",
+            "grade": "Common",
+            "tags": [
+                "Defense"
+            ],
+            "name": "체력 단련",
+            "modifiers": [
+                {
+                    "stat": "Hp",
+                    "kind": "Percent",
+                    "value": 10
+                }
+            ]
+        },
+        {
+            "id": "aug_def_training",
+            "kind": "Stat",
+            "grade": "Common",
+            "tags": [
+                "Defense"
+            ],
+            "name": "방어 단련",
+            "modifiers": [
+                {
+                    "stat": "Def",
+                    "kind": "Percent",
+                    "value": 15
+                }
+            ]
+        },
+        {
+            "id": "aug_crit_training",
+            "kind": "Stat",
+            "grade": "Rare",
+            "tags": [
+                "Attack"
+            ],
+            "name": "치명 단련",
+            "modifiers": [
+                {
+                    "stat": "CritRate",
+                    "kind": "Flat",
+                    "value": 5
+                }
+            ]
+        }
+    ]
+}

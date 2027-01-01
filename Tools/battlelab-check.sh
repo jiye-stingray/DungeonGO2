@@ -43,4 +43,20 @@ status=0
 "$dotnet" "$lab" --battle Assets/Data/Battle/boss-battle.json --policy search >/dev/null 2>"$tmp/err" || status=$?
 if [[ $status != 1 ]]; then echo "FAIL: --policy search exit=$status"; exit 1; fi
 grep -qF "new random seed" "$tmp/err"
+# 런 방식: 스레드 수와 부른 폴더가 달라도 표, CSV, JSON, 따라가기가 글자까지 같다.
+run="$PWD/Assets/Data/Run/trial-run.json"
+for format in table csv json trace; do
+  "$dotnet" "$lab" --run "$run" --games 60 --play auto,runfirst,rotate --format "$format" --threads 1 >"$tmp/one" 2>/dev/null
+  (cd /tmp && "$dotnet" "$lab" --run "$run" --games 60 --play auto,runfirst,rotate --format "$format" --threads 8 >"$tmp/many" 2>/dev/null)
+  diff "$tmp/one" "$tmp/many"
+done
+
+# 시험 런의 판 파일은 BattleCli 의 엄격한 읽기로도 읽힌다. 진화 스킬은 기본 스킬 파일에 이어 붙여 읽는다.
+cli="$PWD/Tools/BattleCli/bin/Debug/net10.0/BattleCli.dll"
+[[ -f "$cli" ]] || "$dotnet" build Tools/BattleCli
+{ sed '$d' Assets/Data/Battle/skills.json | sed '$s/}[[:space:]]*$/},/'; sed '1d' Assets/Data/Run/run-skills.json; } >"$tmp/skills.json"
+for battle in Assets/Data/Run/trial-*-battle.json; do
+  "$dotnet" "$cli" --battle "$battle" --skills "$tmp/skills.json" --seed 918273 | tail -n 1 | grep -F " BattleEnded "
+done
+
 echo "battlelab-check: ok"

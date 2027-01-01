@@ -50,6 +50,7 @@ namespace DungeonGO2.BattleLab
 
         public static int Run(string[] args, TextWriter output, TextWriter error)
         {
+            if (args.Contains("--run")) return RunCli.Run(args, output, error);
             try
             {
                 var request = Parse(args);
@@ -118,21 +119,21 @@ namespace DungeonGO2.BattleLab
         }
 
         /// <summary>틀린 값은 FormatException 이고, Parse 가 인자 이름을 앞에 붙인다.</summary>
-        private static int Int(string value, int min)
+        internal static int Int(string value, int min)
         {
             if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)) throw new FormatException("is not an int: " + value);
             if (number < min) throw new FormatException("must be " + min + " or more");
             return number;
         }
 
-        private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
+        internal static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
 
-        private static string F(double? value, int digits) => value == null ? "-" : value.Value.ToString("F" + digits, CultureInfo.InvariantCulture);
+        internal static string F(double? value, int digits) => value == null ? "-" : value.Value.ToString("F" + digits, CultureInfo.InvariantCulture);
 
-        private static string Percent(double? value, int digits) => F(value * 100, digits);
+        internal static string Percent(double? value, int digits) => F(value * 100, digits);
 
         /// <summary>보이는 자리에서 0 이 되는 값은 +0 으로 쓴다.</summary>
-        private static string Signed(double? value, int digits)
+        internal static string Signed(double? value, int digits)
         {
             if (value == null) return "-";
 
@@ -197,7 +198,7 @@ namespace DungeonGO2.BattleLab
         }
 
         /// <summary>앞의 textColumns 칸은 왼쪽에, 나머지 숫자 칸은 오른쪽에 붙인다.</summary>
-        private static void AppendColumns(StringBuilder text, IReadOnlyList<string[]> rows, int textColumns)
+        internal static void AppendColumns(StringBuilder text, IReadOnlyList<string[]> rows, int textColumns)
         {
             var widths = Enumerable.Range(0, rows[0].Length).Select(column => rows.Max(row => row[column].Length)).ToArray();
             foreach (var row in rows)
@@ -223,7 +224,7 @@ namespace DungeonGO2.BattleLab
             return text.ToString();
         }
 
-        private static string Csv(string value) =>
+        internal static string Csv(string value) =>
             value.IndexOfAny(new[] { ',', '"', '\n', '\r' }) < 0 ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
 
         internal static string WriteJson(LabReport report)
