@@ -41,7 +41,7 @@ while (!run.IsOver)
 {
     switch (run.Phase)
     {
-        case RunPhase.Battle:   var setup = run.PrepareBattle(); /* 전투를 돌린다 */ run.FinishBattle(result); break;
+        case RunPhase.Battle:   var setup = run.PrepareBattle(); /* 전투를 돌린다 */ run.FinishBattle(result, hpLeft); break;
         case RunPhase.Offer:    // run.Offer 의 세 장, run.Choices() 는 Pick(0..2), Skip
         case RunPhase.Replace:  // run.Choices() 는 ReplaceSlot(칸), Cancel
             run.Submit(choice); break;
@@ -49,7 +49,7 @@ while (!run.IsOver)
 }
 ```
 
-- `PrepareBattle` 은 판 파일을 그 판의 전투 시드로 읽고, 시작 플레이어에 런 스킬과 보정을 입힌 `BattleSetup` 을 준다. 전투마다 새로 만들므로 HP 는 가득 찬다(01 규칙 2-2).
+- `PrepareBattle` 은 판 파일을 그 판의 전투 시드로 읽고, 시작 플레이어에 런 스킬과 보정을 입힌 `BattleSetup` 을 준다. 런은 HP 를 이어 세고(`State.Hp`), 그 HP 로 전투를 시작하는 것은 #36 의 시작 HP 창구가 머지된 뒤다. 그 전에는 전투가 가득 찬 HP 로 시작한다.
 - 능동 스킬은 칸 번호 순서로, 패시브는 얻은 순서로 `Run` 출처에 넣는다. 전투는 같은 출처 안에서 넣은 순서대로 칸을 주므로(런 칸은 빈틈 없이 앞부터 찬다) 런이 정한 칸과 전투의 칸이 같다. 테스트가 이것을 본다.
 - 스탯 카드는 고를 때마다 `StatModifier`(출처 `Run`, 번호는 그 카드의 얻은 순서)를 하나씩 더 쌓는다.
 - 상태는 `RunState`(런 시드, 판 번호, 얻은 카드, 지금 3택, 교체 대기, 고른 기록)로 꺼내고 다시 넣을 수 있다. 떠 있는 3택은 저장된 것을 그대로 쓴다(규칙 4-9).
@@ -126,7 +126,7 @@ while (!run.IsOver)
 
 | 번호 | 조건 |
 |---|---|
-| AC-1 | `DungeonGO2.Run` 이 엔진을 참조하지 않고, 규칙 1, 4(1~9), 5, 6, 7-1, 9 를 구현한다. 규칙 번호마다 테스트가 있다 |
+| AC-1 | `DungeonGO2.Run` 이 엔진을 참조하지 않고, 규칙 1, 4(1~9), 5, 6, 7-1, 9 를 구현한다. 규칙 번호마다 테스트가 있다. 5-2 는 런이 레벨을 세는 것까지이고, 레벨 2 수치가 전투에 들어가는 것은 #36 머지 뒤다 |
 | AC-2 | 창구가 "지금 낼 수 있는 선택 → 선택 → 다음 상태"다. 같은 런 시드와 선택이면 같은 결과다 |
 | AC-3 | 런 시드와 전투 시드가 나뉘어, 전투의 난수 사용이 3택을 바꾸지 않는다 |
 | AC-4 | 카드 데이터(맹독 사냥꾼은 #36 머지 뒤 14장)와 진화 스킬 데이터가 새 파일에 있고, 모든 카드가 읽히며 진화 스킬이 코스트·대상 타입을 지킨다 |
