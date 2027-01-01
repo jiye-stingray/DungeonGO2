@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using DungeonGO2.Battle;
 
@@ -39,7 +40,7 @@ namespace DungeonGO2.Hero
             Grade = grade;
             Skills = Array.AsReadOnly(owned);
             BaseStats = baseStats ?? throw new ArgumentException("character " + id + ": baseStats is null");
-            GrowthPerLevel = GrowingStats.Where(growth.ContainsKey).ToDictionary(stat => stat, stat => growth[stat]);
+            GrowthPerLevel = new ReadOnlyDictionary<StatType, StatNumber>(GrowingStats.Where(growth.ContainsKey).ToDictionary(stat => stat, stat => growth[stat]));
             InitialEnergy = initialEnergy;
             SpriteKey = spriteKey;
         }

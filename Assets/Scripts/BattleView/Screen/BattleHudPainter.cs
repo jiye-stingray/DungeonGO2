@@ -44,6 +44,9 @@ namespace DungeonGO2.Battle.View.Screen
         private readonly SpriteBoxes _boxes;
         private readonly Material _stone;
         private readonly List<HudTarget> _targets = new List<HudTarget>();
+        /// <summary>마지막으로 잰 플레이어 HP 글자와 그 크기. 값이 바뀔 때만 다시 잰다.</summary>
+        private string _playerHpText;
+        private Vector2Int _playerHpSize;
         /// <summary>이번에 그린 유닛마다 머리 위 줄의 맨 위 가운데. 잠깐 뜨는 글자를 그 위에 둔다.</summary>
         private readonly Dictionary<int, Vector2Int> _headTops = new Dictionary<int, Vector2Int>();
 
@@ -195,7 +198,7 @@ namespace DungeonGO2.Battle.View.Screen
             _p.Rect(mark.x + 1, mark.y + 1, mark.width - 2, 1, Palette.Blue, RingOrder);
             _p.Rect(mark.x + 2, mark.y + 2, mark.width - 4, 1, Palette.Outline, RingOrder);
             _p.Rect(mark.x + 3, mark.y, mark.width - 6, 1, Palette.Blue, RingOrder);
-            _targets.Add(new HudTarget(new RectInt(companion.Feet.x - 8, companion.Feet.y - 16, 16, 18), HudButton.None, -1, null));
+            _targets.Add(new HudTarget(companion.Tap, HudButton.None, -1, null));
         }
 
         private void DrawPlayer(UnitSnapshot unit, HudUnit hud, HudStatus[] statuses, SpriteBox box, HudScene s)
@@ -208,7 +211,13 @@ namespace DungeonGO2.Battle.View.Screen
             if (block.Statuses.HasValue) StatusRow(block.Statuses.Value.x, block.Statuses.Value.y, statuses);
             PixelShapes.HpBar(_p, block.Hp.x, block.Hp.y, block.Hp.width, block.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
             var hpText = $"{unit.Hp}/{unit.MaxHp}";
-            var number = ScreenLayout.PlayerNumberOf(block, G7.Measure(hpText, outline: true));
+            if (hpText != _playerHpText)
+            {
+                _playerHpText = hpText;
+                _playerHpSize = G7.Measure(hpText, outline: true);
+            }
+
+            var number = ScreenLayout.PlayerNumberOf(block, _playerHpSize);
             _p.Text(G7, hpText, number.x, number.y, Palette.White, OverlayOrder, TextAlign.Left, Palette.Outline);
             if (hud?.Energy != null && hud.MaxEnergy > 0)
             {

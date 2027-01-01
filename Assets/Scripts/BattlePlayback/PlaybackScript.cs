@@ -71,7 +71,7 @@ namespace DungeonGO2.Battle.Playback
 
             var builder = new Builder(start);
             foreach (var e in events) builder.Add(e);
-            builder.Flush();
+            builder.End();
 
             return new PlaybackScript(ReadOnlyItems.Of(start), ReadOnlyItems.Of(final), ReadOnlyItems.Of(builder.Groups), ReadOnlyItems.Of(builder.Skipped),
                 result, ReadOnlyItems.Of(speedOptions), speed);
@@ -95,6 +95,8 @@ namespace DungeonGO2.Battle.Playback
             private readonly HashSet<(int, int?, int)> _lunged = new HashSet<(int, int?, int)>();
             /// <summary>펫이 이미 돌진한 발동.</summary>
             private readonly HashSet<int> _companionCasts = new HashSet<int>();
+            /// <summary>아군만 고른 펫 돌진. 같은 발동이 상대를 고르면 버리고, 발동이 끝나면 고른 자리(묶음 번호)에 넣는다.</summary>
+            private (int Activation, int At, PlaybackCue Cue)? _allyCast;
 
             public Builder(IReadOnlyList<UnitSnapshot> start)
             {
@@ -106,6 +108,7 @@ namespace DungeonGO2.Battle.Playback
 
             public void Add(BattleEvent e)
             {
+                if (_allyCast.HasValue && e.Origin?.ActivationId != _allyCast.Value.Activation) PlaceAllyCast();
                 switch (e.Type)
                 {
                     case EventType.RoundStarted:
@@ -171,6 +174,22 @@ namespace DungeonGO2.Battle.Playback
                         Skipped.Add(new SkippedEvent(e.Seq, e.Type.ToString()));
                         break;
                 }
+            }
+
+            /// <summary>마지막 이벤트 뒤. 미룬 펫 돌진과 모아 둔 것을 내보낸다.</summary>
+            public void End()
+            {
+                PlaceAllyCast();
+                Flush();
+            }
+
+            private void PlaceAllyCast()
+            {
+                if (!_allyCast.HasValue) return;
+                var cast = _allyCast.Value;
+                _allyCast = null;
+                _companionCasts.Add(cast.Activation);
+                Groups.Insert(cast.At, new PlaybackGroup(new[] { Applied(cast.Cue) }));
             }
 
             /// <summary>모아 둔 피격, 그 사망, 그동안 미룬 혼자인 동작을 차례로 묶음으로 내보낸다.</summary>
@@ -249,7 +268,8 @@ namespace DungeonGO2.Battle.Playback
 
             /// <summary>
             /// 상대 진영을 고른 것을 그 고름을 쓰는 첫 피격까지 들고 있다. 자기와 아군만 고른 것은 제자리에서 한다.
-            /// 펫의 스킬은 발동마다 그 펫이 한 번 돌진한다. 그 발동의 첫 고름에서 바로 나가고, 고른 것에 상대가 있으면 상대 쪽, 없으면(회복, 쉴드) 고른 아군 쪽이다.
+            /// 펫의 스킬은 발동마다 그 펫이 한 번 돌진한다. 발동 안에서 상대를 고르면 그 고름에서 상대 쪽으로 나간다.
+            /// 발동이 끝날 때까지 아군만 골랐으면(회복, 쉴드) 처음 고른 자리에 고른 아군 쪽 돌진을 넣는다. 효과 순서가 자기 버프 먼저여도 공격이 있으면 상대 쪽이다.
             /// 펫의 피격은 따로 돌진하지 않는다.
             /// 구독 콜백의 고름은 들지 않는다. 콜백의 피해에는 어느 고름의 것인지가 없어, 콜백의 피격은 돌진 없이 제자리에서 보인다.
             /// </summary>
@@ -264,9 +284,19 @@ namespace DungeonGO2.Battle.Playback
                 if (e.SourceRef?.Kind == SourceKind.Companion)
                 {
                     _aims[key] = null;
-                    var targets = opponents.Length > 0 ? opponents : payload.ResolvedIds.ToArray();
-                    if (targets.Length > 0 && _companionCasts.Add(e.Origin.ActivationId))
-                        Single(PlaybackCue.Lunge(e.Seq, actor.UnitId, targets, e.SourceRef.Value.Id));
+                    if (_companionCasts.Contains(e.Origin.ActivationId)) return;
+                    if (opponents.Length > 0)
+                    {
+                        _companionCasts.Add(e.Origin.ActivationId);
+                        _allyCast = null;
+                        Single(PlaybackCue.Lunge(e.Seq, actor.UnitId, opponents, e.SourceRef.Value.Id));
+                    }
+                    else if (!_allyCast.HasValue && payload.ResolvedIds.Count > 0)
+                    {
+                        Flush();
+                        _allyCast = (e.Origin.ActivationId, Groups.Count, PlaybackCue.Lunge(e.Seq, actor.UnitId, payload.ResolvedIds.ToArray(), e.SourceRef.Value.Id));
+                    }
+
                     return;
                 }
 

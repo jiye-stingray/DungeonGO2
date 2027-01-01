@@ -120,6 +120,9 @@ namespace DungeonGO2.Battle.View.Screen
             }
         }
 
+        /// <summary>펫의 누를 자리. 16×18 그림 칸에 오른쪽으로 돌진하는 거리(reach)를 더한다.</summary>
+        public static RectInt PetTapOf(Vector2Int feet, int reach) => new RectInt(feet.x - 8, feet.y - 16, 16 + Math.Max(0, reach), 18);
+
         /// <summary>펫 발밑의 아군 표시(가로 12, 세로 3). 발 가운데 바로 아래다.</summary>
         public static RectInt AllyMarkOf(Vector2Int feet) => new RectInt(feet.x - 6, feet.y - 1, 12, 3);
 

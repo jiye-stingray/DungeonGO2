@@ -168,6 +168,8 @@ namespace DungeonGO2.Battle.View.Screen
         private void Begin(BattleSetup setup)
         {
             _closedSent = false;
+            _down = null;
+            _downOnField = false;
             setup.AutoBattle = _autoBattle;
             if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
 
@@ -203,7 +205,7 @@ namespace DungeonGO2.Battle.View.Screen
                 var key = companion.PetId != null && _pets.TryGetValue(companion.PetId, out var pet) && pet.SpriteKey != null ? pet.SpriteKey : companion.PetId;
                 var sprites = director.art.For(key, Side.Ally);
                 director.AddCompanion(companion.CompanionId, sprites, ScreenLayout.ToWorldPx(feet));
-                _companions.Add(new CompanionView { CompanionId = companion.CompanionId, Slot = companion.Slot, Feet = feet });
+                _companions.Add(new CompanionView { CompanionId = companion.CompanionId, Slot = companion.Slot, Feet = feet, Tap = ScreenLayout.PetTapOf(feet, director.settings.lungePx) });
                 _companionSprites[companion.CompanionId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
             }
 
@@ -516,9 +518,10 @@ namespace DungeonGO2.Battle.View.Screen
             if (onField && !up.HasValue && ScreenLayout.Field.Contains(canvas) && !OnAnyUnit(canvas) && Playing) Skip();
         }
 
-        /// <summary>사망 연출 중이라 HUD 가 탭 자리를 지운 유닛도 그림이 남아 있으면 빈 전장이 아니다.</summary>
+        /// <summary>사망 연출 중이라 HUD 가 탭 자리를 지운 유닛도 그림이 남아 있으면 빈 전장이 아니다. 펫의 누를 자리(돌진해 나간 자리 포함)도 빈 전장이 아니다.</summary>
         private bool OnAnyUnit(Vector2Int canvas)
         {
+            if (_companions.Any(companion => companion.Tap.Contains(canvas))) return true;
             foreach (var unit in _feet)
             {
                 if (!_boxes.TryGetValue(unit.Key, out var box)) continue;
@@ -552,7 +555,7 @@ namespace DungeonGO2.Battle.View.Screen
                 case HudButton.Continue:
                 case HudButton.Exit:
                     if (_external == null) ShowPicker();
-                    else if (!_closedSent)
+                    else if (_result != null && !_closedSent)
                     {
                         _closedSent = true;
                         Closed?.Invoke(_result);

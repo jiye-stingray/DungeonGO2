@@ -27,20 +27,29 @@ def load(name):
 SCREEN = {"pet-five-battle": "skill-battle", "pet-boss-battle": "boss-battle"}
 
 
+def pet_modifiers(pets, slots):
+    """레벨 1 펫 보정. 출처는 Pet, 번호는 칸이다."""
+    return [
+        {"stat": m["stat"], "kind": m["kind"], "value": m["baseValue"], "source": "Pet", "sourceId": slot}
+        for slot, pet in enumerate(slots) if pet for m in pets[pet]["modifiers"]
+    ]
+
+
+def companions(pets, slots):
+    return [{"slot": slot, "petId": pet, "skills": [pets[pet]["battleSkillId"]]} for slot, pet in enumerate(slots) if pet]
+
+
 def knight_battle(battle, knight, pets, slots, battle_id):
     player = {
         "sourceId": knight["id"],
         "stats": knight["baseStats"],
-        "modifiers": [
-            {"stat": m["stat"], "kind": m["kind"], "value": m["baseValue"], "source": "Pet", "sourceId": slot}
-            for slot, pet in enumerate(slots) if pet for m in pets[pet]["modifiers"]
-        ],
+        "modifiers": pet_modifiers(pets, slots),
         "initialEnergy": knight["initialEnergy"],
         "skills": [{"id": s, "source": "Character"} for s in knight["skillIds"]]
         + [{"id": "skill_fireball", "source": "Weapon"}, {"id": "skill_cleave", "source": "Run"}],
     }
     out = {"battleId": battle_id, "speed": battle["speed"], "player": player, "enemies": battle["enemies"]}
-    out["companions"] = [{"slot": slot, "petId": pet, "skills": [pets[pet]["battleSkillId"]]} for slot, pet in enumerate(slots) if pet]
+    out["companions"] = companions(pets, slots)
     return out
 
 
@@ -62,19 +71,12 @@ def main():
             player["sourceId"] = knight["id"]
             player["stats"] = knight["baseStats"]
             player["initialEnergy"] = knight["initialEnergy"]
-            player["modifiers"] = [
-                {"stat": m["stat"], "kind": m["kind"], "value": m["baseValue"], "source": "Pet", "sourceId": slot}
-                for slot, pet in enumerate(slots) if pet for m in pets[pet]["modifiers"]
-            ]
+            player["modifiers"] = pet_modifiers(pets, slots)
             out = dict(battle)
             out["battleId"] = battle["battleId"] + "_pet_" + name
             out["player"] = player
-            out["companions"] = [
-                {"slot": slot, "petId": pet, "skills": [pets[pet]["battleSkillId"]]} for slot, pet in enumerate(slots) if pet
-            ]
-            with open(os.path.join(ROOT, base + "-" + name + ".json"), "w", encoding="utf-8") as f:
-                json.dump(out, f, ensure_ascii=False, indent=4)
-                f.write("\n")
+            out["companions"] = companions(pets, slots)
+            write(os.path.join(ROOT, base + "-" + name + ".json"), out)
 
 
 if __name__ == "__main__":

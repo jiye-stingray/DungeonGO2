@@ -161,6 +161,39 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.IsNotEmpty(selfSkills, "아군에게 쓴 펫 스킬도 돌진으로 보인다");
         }
 
+        /// <summary>
+        /// 자기 버프 효과가 공격 효과보다 먼저인 펫 스킬도 발동마다 한 번, 상대 쪽으로 돌진한다.
+        /// 스킬의 대상은 처음 필요할 때 고르므로 이 순서에서는 자기(아군)를 고른 것이 먼저 온다.
+        /// </summary>
+        [Test]
+        public void PetSkillWithTheSelfBuffFirst_StillLungesAtTheEnemyOnce()
+        {
+            const string damage = "{ \"type\": \"Damage\", \"coefPercent\": 200, \"hits\": 1, \"damageKind\": \"Skill\" }";
+            const string buff = "{ \"type\": \"StatMod\", \"targetType\": \"Self\", \"statModifier\": { \"stat\": \"SkillDmg\", \"kind\": \"Flat\", \"value\": 15 }, \"maxStacks\": 3, \"durationTurns\": null }";
+            var text = System.Text.Encoding.UTF8.GetString(BattleDataFile.Bytes("skills.json"));
+            var start = text.IndexOf("\"id\": \"pet_freya_battle\"", StringComparison.Ordinal);
+            var end = text.IndexOf("vfx_pet_freya", start, StringComparison.Ordinal);
+            var entry = text.Substring(start, end - start);
+            var swapped = entry.Replace(damage, "@").Replace(buff, damage).Replace("@", buff);
+            Assert.AreNotEqual(entry, swapped, "skills.json changed, fix this test");
+            var skills = System.Text.Encoding.UTF8.GetBytes(text.Substring(0, start) + swapped + text.Substring(end));
+            var reader = new DungeonGO2.Battle.Data.BattleDataReader(skills, BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            BattleSetup Setup() => reader.Battle(BattleDataFile.Bytes("pet-boss-battle.json"), 918273);
+
+            var battle = new BattleSimulation(Setup(), new TemporaryBattleRules());
+            while (battle.Step() != StepResult.Ended) { }
+            var units = battle.State.Units;
+            var freya = battle.State.Events.Where(e => e.Type == EventType.TargetsResolved && e.SourceRef?.Kind == SourceKind.Companion && e.SourceRef.Value.Id == 0).ToArray();
+            var firstPicks = freya.GroupBy(e => e.Origin.ActivationId).Select(group => group.First()).ToArray();
+            Assert.IsNotEmpty(firstPicks);
+            Assert.That(firstPicks.All(e => ((TargetsResolvedPayload)e.Payload).ResolvedIds.All(id => units[id].Side == Side.Ally)), "이 순서에서는 자기를 먼저 고른다");
+
+            var lunges = BattleRecorder.Record(Setup(), new TemporaryBattleRules()).Groups.SelectMany(group => group.Cues)
+                .Where(cue => cue.Kind == CueKind.Lunge && cue.CompanionId == 0).ToArray();
+            Assert.AreEqual(firstPicks.Length, lunges.Length, "발동마다 한 번");
+            Assert.That(lunges.All(cue => cue.TargetIds.All(id => units[id].Side == Side.Enemy)), "상대 쪽으로 나간다");
+        }
+
         private static IReadOnlyList<BattleEvent> BattleRecorderEvents(string name)
         {
             var battle = new BattleSimulation(Battles[name](), new TemporaryBattleRules());

@@ -39,6 +39,8 @@ namespace DungeonGO2.Battle.View.Screen
         public int Slot;
         /// <summary>발 가운데(캔버스).</summary>
         public Vector2Int Feet;
+        /// <summary>누를 자리. 돌진해 나간 자리까지 든다.</summary>
+        public RectInt Tap;
     }
 
     /// <summary>결과 창에 보일 값.</summary>
