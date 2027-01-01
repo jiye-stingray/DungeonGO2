@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 유니티와 같은 소스를 컴파일한다. 파일 저장소(SaveDevice/FileSaveStorage.cs)는 엔진을 쓰지 않아 함께 넣고, 유니티의 저장 자리(DeviceSave.cs)는 뺀다. -->
+    <Compile Include="../../Assets/Scripts/Save/**/*.cs" />
+    <Compile Include="../../Assets/Scripts/SaveDevice/FileSaveStorage.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
+    <ProjectReference Include="../Run/DungeonGO2.Run.csproj" />
+  </ItemGroup>
+
+</Project>

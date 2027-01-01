@@ -1,0 +1,87 @@
+{
+  "format": "dungeongo2-save",
+  "version": 1,
+  "settings": {
+    "speed": 2,
+    "autoBattle": false
+  },
+  "characters": {
+    "owned": {
+      "char_knight": 3
+    },
+    "selectedId": "char_knight"
+  },
+  "pets": {
+    "owned": [
+      {
+        "petId": "pet_freya",
+        "level": 1,
+        "evolution": 0
+      },
+      {
+        "petId": "pet_pebble",
+        "level": 2,
+        "evolution": 0
+      }
+    ],
+    "slots": ["pet_freya", null, "pet_pebble"]
+  },
+  "run": {
+    "runId": "trial",
+    "state": {
+      "runSeed": 1,
+      "phase": "Replace",
+      "battleIndex": 3,
+      "hp": 573,
+      "maxHp": 1000,
+      "nextOrder": 3,
+      "owned": [
+        {
+          "augmentId": "aug_heal",
+          "level": 1,
+          "order": 0,
+          "slotIndex": 2
+        },
+        {
+          "augmentId": "aug_shield_bash",
+          "level": 1,
+          "order": 1,
+          "slotIndex": 3
+        },
+        {
+          "augmentId": "aug_toxic_touch",
+          "level": 1,
+          "order": 2,
+          "slotIndex": null
+        }
+      ],
+      "offer": {
+        "offerIndex": 3,
+        "augmentIds": ["aug_venom", "aug_shield_bash", "aug_hp_training"],
+        "guaranteeRare": false
+      },
+      "pendingPick": 0,
+      "picks": [
+        {
+          "offerIndex": 0,
+          "augmentId": "aug_heal",
+          "level": 1,
+          "replacedAugmentId": null
+        },
+        {
+          "offerIndex": 1,
+          "augmentId": "aug_shield_bash",
+          "level": 1,
+          "replacedAugmentId": null
+        },
+        {
+          "offerIndex": 2,
+          "augmentId": "aug_toxic_touch",
+          "level": 1,
+          "replacedAugmentId": null
+        }
+      ]
+    },
+    "adventure": null
+  }
+}

@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Xml.Linq;
+using DungeonGO2.Run;
+using static DungeonGO2.Save.SaveJsonReader;
+
+namespace DungeonGO2.Save
+{
+    /// <summary>저장 파일을 읽지 못한 이유.</summary>
+    public enum SaveProblem
+    {
+        /// <summary>0 바이트 파일.</summary>
+        Empty,
+        /// <summary>JSON 으로 읽히지 않는다. 쓰다 끊긴 파일이 대개 여기다.</summary>
+        NotJson,
+        /// <summary>JSON 이지만 맨 위의 형식 이름이 저장 파일의 것이 아니다.</summary>
+        NotASave,
+        /// <summary>이 게임이 아는 것보다 새 버전의 파일이다.</summary>
+        NewerVersion,
+        /// <summary>옮길 길이 없는 옛 버전이다.</summary>
+        UnsupportedVersion,
+        /// <summary>칸이 모자라거나, 모르는 칸이 있거나, 값이 규칙 밖이다.</summary>
+        BadShape
+    }
+
+    public sealed class SaveFormatException : Exception
+    {
+        public SaveFormatException(SaveProblem problem, string message) : base(message) => Problem = problem;
+
+        public SaveProblem Problem { get; }
+    }
+
+    /// <summary>옛 버전의 저장 하나를 한 버전 위의 모양으로 바꾼다. 받은 JSON(XML 로 읽은 것)을 바꾸거나 새것을 돌려준다.</summary>
+    public sealed class SaveMigration
+    {
+        public SaveMigration(int from, Func<XElement, XElement> apply)
+        {
+            From = from;
+            Apply = apply ?? throw new ArgumentException("apply is null");
+        }
+
+        /// <summary>이 단계가 받는 버전. 결과는 From + 1 버전의 모양이다.</summary>
+        public int From { get; }
+        public Func<XElement, XElement> Apply { get; }
+    }
+
+    /// <summary>
+    /// 저장 파일의 모양(형식 이름과 버전)과 쓰기·읽기. 엔진을 쓰지 않는다.
+    /// 쓸 때는 늘 지금 버전으로, 읽을 때는 옛 버전을 옮기기 단계로 차례로 올린 뒤 지금 모양으로 엄격하게 읽는다.
+    /// </summary>
+    public sealed class SaveFormat
+    {
+        public const string FormatName = "dungeongo2-save";
+        /// <summary>지금 형식 버전. 모양을 바꾸면 올리고 <see cref="Migrations"/> 에 옛 버전에서 오는 단계를 더한다.</summary>
+        public const int LatestVersion = 1;
+
+        /// <summary>게임이 쓰는 형식. 지금은 버전 1 뿐이라 옮기기 단계가 없다.</summary>
+        public static SaveFormat Current { get; } = new SaveFormat(LatestVersion, System.Array.Empty<SaveMigration>());
+
+        private readonly Dictionary<int, SaveMigration> _migrations;
+
+        /// <summary>버전과 옮기기 단계를 정한 형식. 게임은 <see cref="Current"/> 를 쓰고, 테스트는 옮기기를 보려고 따로 만든다.</summary>
+        public SaveFormat(int version, IEnumerable<SaveMigration> migrations)
+        {
+            if (version < 1) throw new ArgumentException("version must be 1 or more");
+            Version = version;
+            _migrations = (migrations ?? throw new ArgumentException("migrations is null")).ToDictionary(step => step.From);
+            if (_migrations.Keys.Any(from => from >= version)) throw new ArgumentException("a migration starts at or after the current version");
+        }
+
+        public int Version { get; }
+        public IEnumerable<SaveMigration> Migrations => _migrations.Values.OrderBy(step => step.From);
+
+        /// <summary>저장 파일의 바이트. UTF-8(BOM 없음), 두 칸 들여쓰기의 JSON 이다.</summary>
+        public byte[] Write(SaveData data)
+        {
+            if (data == null) throw new ArgumentException("data is null");
+            var root = new JsonObject()
+                .Add("format", JsonNode.Of(FormatName))
+                .Add("version", JsonNode.Of(Version))
+                .Add("settings", new JsonObject()
+                    .Add("speed", JsonNode.Of(data.Settings.Speed))
+                    .Add("autoBattle", JsonNode.Of(data.Settings.AutoBattle)))
+                .Add("characters", Characters(data.Characters))
+                .Add("pets", Pets(data.Pets))
+                .Add("run", data.Run == null ? JsonLiteral.Null : Run(data.Run));
+            return new UTF8Encoding(false).GetBytes(root.ToJson());
+        }
+
+        /// <summary>바이트를 읽는다. 읽지 못하면 이유를 담은 <see cref="SaveFormatException"/> 이다.</summary>
+        public SaveData Read(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0) throw new SaveFormatException(SaveProblem.Empty, "the file is empty");
+            var root = Parse(bytes);
+            if (Type(root) != "object") throw new SaveFormatException(SaveProblem.NotASave, "the file is not a save: the top is not an object");
+            var format = root.Elements().FirstOrDefault(child => Name(child) == "format");
+            if (format == null || Type(format) != "string" || format.Value != FormatName) throw new SaveFormatException(SaveProblem.NotASave, "the file is not a save: format is not " + FormatName);
+            var versionField = root.Elements().FirstOrDefault(child => Name(child) == "version");
+            if (versionField == null) throw Bad("version is missing");
+            var version = Whole(versionField, "version");
+            if (version > Version) throw new SaveFormatException(SaveProblem.NewerVersion, "the save is version " + version + ", newer than " + Version);
+
+            while (version < Version)
+            {
+                if (!_migrations.TryGetValue(version, out var step)) throw new SaveFormatException(SaveProblem.UnsupportedVersion, "there is no migration from version " + version);
+                try
+                {
+                    root = step.Apply(root);
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is FormatException || e is NullReferenceException)
+                {
+                    // 옛 파일이 그 버전의 모양이 아니면 옮기기가 실패한다. 손상된 파일로 본다.
+                    throw Bad("the migration from version " + version + " failed: " + e.Message);
+                }
+
+                if (root == null) throw Bad("the migration from version " + version + " returned nothing");
+                version++;
+                var field = root.Elements().FirstOrDefault(child => Name(child) == "version") ?? throw Bad("the migration from version " + (version - 1) + " removed version");
+                field.Value = version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            try
+            {
+                return ReadLatest(root);
+            }
+            catch (ArgumentException e)
+            {
+                // 값의 규칙(레벨 1 이상, 같은 펫 두 칸 등)은 자료의 생성자가 본다. 읽기에서는 모양이 틀린 것과 같다.
+                throw Bad(e.Message);
+            }
+        }
+
+        private static SaveData ReadLatest(XElement root)
+        {
+            Object(root, "save", "format", "version", "settings", "characters", "pets", "run");
+            var settings = Object(Field(root, "settings"), "settings", "speed", "autoBattle");
+            var run = Field(root, "run");
+            return new SaveData(
+                new GameSettings(Whole(Field(settings, "speed"), "settings.speed"), Bool(Field(settings, "autoBattle"), "settings.autoBattle")),
+                ReadCharacters(Field(root, "characters")),
+                ReadPets(Field(root, "pets")),
+                IsNull(run) ? null : ReadRun(run));
+        }
+
+        private static JsonNode Characters(CharacterCollection characters)
+        {
+            var owned = new JsonObject();
+            foreach (var pair in characters.Owned) owned.Add(pair.Key, JsonNode.Of(pair.Value));
+            return new JsonObject().Add("owned", owned).Add("selectedId", JsonNode.Of(characters.SelectedId));
+        }
+
+        private static CharacterCollection ReadCharacters(XElement element)
+        {
+            Object(element, "characters", "owned", "selectedId");
+            var owned = Object(Field(element, "owned"), "characters.owned", null);
+            return new CharacterCollection(
+                owned.Elements().Select(level => new KeyValuePair<string, int>(Name(level), Whole(level, "characters.owned." + Name(level)))),
+                TextOrNull(Field(element, "selectedId"), "characters.selectedId"));
+        }
+
+        private static JsonNode Pets(PetCollection pets)
+        {
+            return new JsonObject()
+                .Add("owned", new JsonArray(pets.Owned.Select(pet => new JsonObject()
+                    .Add("petId", JsonNode.Of(pet.PetId))
+                    .Add("level", JsonNode.Of(pet.Level))
+                    .Add("evolution", JsonNode.Of(pet.Evolution)))))
+                .Add("slots", new JsonArray(pets.Slots.Select(JsonNode.Of)));
+        }
+
+        private static PetCollection ReadPets(XElement element)
+        {
+            Object(element, "pets", "owned", "slots");
+            var owned = Array(Field(element, "owned"), "pets.owned").Select((pet, i) =>
+            {
+                var what = "pets.owned[" + i + "]";
+                Object(pet, what, "petId", "level", "evolution");
+                return new OwnedPet(Text(Field(pet, "petId"), what + ".petId"), Whole(Field(pet, "level"), what + ".level"), Whole(Field(pet, "evolution"), what + ".evolution"));
+            }).ToList();
+            var slots = Array(Field(element, "slots"), "pets.slots").Select((slot, i) => TextOrNull(slot, "pets.slots[" + i + "]")).ToList();
+            return new PetCollection(owned, slots);
+        }
+
+        private static JsonNode Run(SavedRun run)
+        {
+            var s = run.State;
+            var state = new JsonObject()
+                .Add("runSeed", JsonNode.Of(s.RunSeed))
+                .Add("phase", JsonNode.Of(s.Phase.ToString()))
+                .Add("battleIndex", JsonNode.Of(s.BattleIndex))
+                .Add("hp", JsonNode.Of(s.Hp))
+                .Add("maxHp", JsonNode.Of(s.MaxHp))
+                .Add("nextOrder", JsonNode.Of(s.NextOrder))
+                .Add("owned", new JsonArray(s.Owned.Select(card => new JsonObject()
+                    .Add("augmentId", JsonNode.Of(card.AugmentId))
+                    .Add("level", JsonNode.Of(card.Level))
+                    .Add("order", JsonNode.Of(card.Order))
+                    .Add("slotIndex", JsonNode.Of(card.SlotIndex)))))
+                .Add("offer", s.Offer == null ? JsonLiteral.Null : new JsonObject()
+                    .Add("offerIndex", JsonNode.Of(s.Offer.OfferIndex))
+                    .Add("augmentIds", new JsonArray(s.Offer.AugmentIds.Select(JsonNode.Of)))
+                    .Add("guaranteeRare", JsonNode.Of(s.Offer.GuaranteeRare)))
+                .Add("pendingPick", JsonNode.Of(s.PendingPick))
+                .Add("picks", new JsonArray(s.Picks.Select(pick => new JsonObject()
+                    .Add("offerIndex", JsonNode.Of(pick.OfferIndex))
+                    .Add("augmentId", JsonNode.Of(pick.AugmentId))
+                    .Add("level", JsonNode.Of(pick.Level))
+                    .Add("replacedAugmentId", JsonNode.Of(pick.ReplacedAugmentId)))));
+            // adventure 는 11 의 모험 상태(갈림길, 진행도, 코인 등)가 들어올 자리다. 버전 1 에서는 늘 null 이다.
+            return new JsonObject().Add("runId", JsonNode.Of(run.RunId)).Add("state", state).Add("adventure", JsonLiteral.Null);
+        }
+
+        private static SavedRun ReadRun(XElement element)
+        {
+            Object(element, "run", "runId", "state", "adventure");
+            if (!IsNull(Field(element, "adventure"))) throw Bad("run.adventure must be null in version " + LatestVersion);
+            var s = Object(Field(element, "state"), "run.state", "runSeed", "phase", "battleIndex", "hp", "maxHp", "nextOrder", "owned", "offer", "pendingPick", "picks");
+            var owned = Array(Field(s, "owned"), "run.state.owned").Select((card, i) =>
+            {
+                var what = "run.state.owned[" + i + "]";
+                Object(card, what, "augmentId", "level", "order", "slotIndex");
+                return new OwnedAugment(Text(Field(card, "augmentId"), what + ".augmentId"), Whole(Field(card, "level"), what + ".level"),
+                    Whole(Field(card, "order"), what + ".order"), WholeOrNull(Field(card, "slotIndex"), what + ".slotIndex"));
+            }).ToList();
+            var offerField = Field(s, "offer");
+            AugmentOffer offer = null;
+            if (!IsNull(offerField))
+            {
+                Object(offerField, "run.state.offer", "offerIndex", "augmentIds", "guaranteeRare");
+                offer = new AugmentOffer(Whole(Field(offerField, "offerIndex"), "run.state.offer.offerIndex"),
+                    Array(Field(offerField, "augmentIds"), "run.state.offer.augmentIds").Select((id, i) => Text(id, "run.state.offer.augmentIds[" + i + "]")).ToList(),
+                    Bool(Field(offerField, "guaranteeRare"), "run.state.offer.guaranteeRare"));
+            }
+
+            var picks = Array(Field(s, "picks"), "run.state.picks").Select((pick, i) =>
+            {
+                var what = "run.state.picks[" + i + "]";
+                Object(pick, what, "offerIndex", "augmentId", "level", "replacedAugmentId");
+                return new RunPick(Whole(Field(pick, "offerIndex"), what + ".offerIndex"), TextOrNull(Field(pick, "augmentId"), what + ".augmentId"),
+                    Whole(Field(pick, "level"), what + ".level"), TextOrNull(Field(pick, "replacedAugmentId"), what + ".replacedAugmentId"));
+            }).ToList();
+
+            var state = new RunState(Whole(Field(s, "runSeed"), "run.state.runSeed"), Named<RunPhase>(Field(s, "phase"), "run.state.phase"),
+                Whole(Field(s, "battleIndex"), "run.state.battleIndex"), Whole(Field(s, "hp"), "run.state.hp"), Whole(Field(s, "maxHp"), "run.state.maxHp"),
+                Whole(Field(s, "nextOrder"), "run.state.nextOrder"), owned, offer, WholeOrNull(Field(s, "pendingPick"), "run.state.pendingPick"), picks);
+            return new SavedRun(Text(Field(element, "runId"), "run.runId"), state);
+        }
+    }
+}

@@ -11,7 +11,9 @@
         "DungeonGO2.Battle.View",
         "DungeonGO2.Battle.Data",
         "DungeonGO2.Run",
-        "DungeonGO2.Hero"
+        "DungeonGO2.Hero",
+        "DungeonGO2.Save",
+        "DungeonGO2.Save.Device"
     ],
     "includePlatforms": [
         "Editor"

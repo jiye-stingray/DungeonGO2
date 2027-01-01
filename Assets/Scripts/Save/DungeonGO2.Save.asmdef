@@ -1,0 +1,18 @@
+{
+    "name": "DungeonGO2.Save",
+    "rootNamespace": "DungeonGO2.Save",
+    "references": [
+        "DungeonGO2.Run",
+        "DungeonGO2.Battle",
+        "DungeonGO2.Battle.Data"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}
