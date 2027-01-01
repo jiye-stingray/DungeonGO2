@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DungeonGO2.Battle;
+using DungeonGO2.Battle.Monsters;
+using DungeonGO2.Battle.Relics;
+using NUnit.Framework;
+using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
+
+namespace DungeonGO2.Tests.EditMode.Battle
+{
+    /// <summary>기획서 12-1 규칙 1(얻기)과 2(효과). 유물 6개의 데이터와 전투 효과.</summary>
+    public sealed class RelicTests
+    {
+        private static RelicBook Book => MonsterDataFile.Relics;
+
+        private static readonly string[] All =
+            { "relic_ember_jar", "relic_warm_heart", "relic_hourglass", "relic_thorn_armor", "relic_red_fang", "relic_glass_sword" };
+
+        // 데이터
+
+        [Test]
+        public void Relics_AreTheSixOfTheDesign()
+        {
+            CollectionAssert.AreEqual(All, Book.Relics.Select(relic => relic.Id));
+            CollectionAssert.AreEqual(new[] { "불씨 항아리", "데워진 심장", "모래시계", "가시 갑옷", "붉은 송곳니", "유리 검" }, Book.Relics.Select(relic => relic.Name));
+            Assert.AreEqual(2, Book.OfferCount);
+            Assert.IsTrue(Book.Relics.All(relic => relic.UnlockedByDefault));
+            Assert.IsTrue(Book.Relics.All(relic => relic.IconKey == relic.Id.Replace("relic_", "icon_relic_")));
+            CollectionAssert.AreEqual(new[] { "passive_relic_ember_jar" }, Book["relic_ember_jar"].Passives.Select(skill => skill.Id));
+            var glass = Book["relic_glass_sword"];
+            CollectionAssert.IsEmpty(glass.Passives);
+            CollectionAssert.AreEqual(new[] { "Atk Percent 40", "Hp Percent -25" }, glass.Modifiers.Select(change => change.Stat + " " + change.Kind + " " + change.Value));
+        }
+
+        private static void Rejects(Func<string, string> change, string message)
+        {
+            var error = Assert.Throws<ArgumentException>(() => MonsterDataFile.ReadRelics(change));
+            StringAssert.Contains(message, error.Message);
+        }
+
+        private static string Once(string text, string from, string to)
+        {
+            var at = text.IndexOf(from, StringComparison.Ordinal);
+            Assert.GreaterOrEqual(at, 0, from);
+            return text.Substring(0, at) + to + text.Substring(at + from.Length);
+        }
+
+        [Test]
+        public void WrongRelicFiles_AreRejected()
+        {
+            Rejects(text => Once(text, "\"iconKey\"", "\"icon\""), "unknown field: icon");
+            Rejects(text => Once(text, "\"relic_warm_heart\"", "\"relic_ember_jar\""), "relic relic_ember_jar is defined twice");
+            Rejects(text => Once(text, "\"passive_relic_ember_jar\"", "\"passive_nothing\""), "unknown skill: passive_nothing");
+            Rejects(text => Once(text, "\"passive_relic_ember_jar\"", "\"skill_cleave\""), "skill_cleave is not a passive");
+            Rejects(text => Once(text, "\"passive_relic_ember_jar\"\n            ]", "]"), "a relic needs a passive or a modifier");
+            Rejects(text => Once(text, "\"stat\": \"Atk\"", "\"stat\": \"Power\""), "Power");
+            Rejects(text => Once(text, "\"offerCount\": 2", "\"offerCount\": 0"), "offerCount must be 1 or more");
+        }
+
+        // 규칙 1 얻기
+
+        [Test]
+        public void OnlyElites_GiveRelics()
+        {
+            Assert.IsTrue(RelicDraw.IsRewardedBy(EncounterNode.Elite));
+            Assert.IsFalse(RelicDraw.IsRewardedBy(EncounterNode.Battle));
+            Assert.IsFalse(RelicDraw.IsRewardedBy(EncounterNode.Boss));
+        }
+
+        private static IReadOnlyList<string> Offer(IReadOnlyCollection<string> owned, int seed, RelicBook book = null, IReadOnlyCollection<string> unlocked = null) =>
+            RelicDraw.Offer(book ?? Book, owned, unlocked ?? new string[0], new BattleRandom(seed));
+
+        [Test]
+        public void Offer_ShowsTwoDifferentRelicsNotOwned()
+        {
+            var owned = new[] { "relic_ember_jar", "relic_glass_sword" };
+            var seen = new HashSet<string>();
+            for (var seed = 0; seed < 200; seed++)
+            {
+                var offer = Offer(owned, seed);
+                Assert.AreEqual(2, offer.Count);
+                Assert.AreNotEqual(offer[0], offer[1]);
+                CollectionAssert.IsEmpty(offer.Intersect(owned));
+                seen.UnionWith(offer);
+            }
+
+            CollectionAssert.AreEquivalent(All.Except(new[] { "relic_ember_jar", "relic_glass_sword" }), seen);
+        }
+
+        [Test]
+        public void Offer_ShrinksWhenFewAreLeft()
+        {
+            CollectionAssert.AreEqual(new[] { "relic_glass_sword" }, Offer(All.Take(5).ToArray(), 1));
+            CollectionAssert.IsEmpty(Offer(All, 1));
+        }
+
+        [Test]
+        public void LockedRelic_AppearsOnlyOnceUnlocked()
+        {
+            var book = MonsterDataFile.ReadRelics(text => Once(text, "\"unlockedByDefault\": true", "\"unlockedByDefault\": false"));
+            var others = All.Skip(1).ToArray();
+
+            CollectionAssert.IsEmpty(Offer(others, 1, book));
+            CollectionAssert.AreEqual(new[] { "relic_ember_jar" }, Offer(others, 1, book, new[] { "relic_ember_jar" }));
+        }
+
+        [Test]
+        public void Offer_IsFixedByTheRandom()
+        {
+            var first = Enumerable.Range(0, 20).SelectMany(seed => Offer(new string[0], seed)).ToArray();
+            var again = Enumerable.Range(0, 20).SelectMany(seed => Offer(new string[0], seed)).ToArray();
+
+            CollectionAssert.AreEqual(first, again);
+        }
+
+        [Test]
+        public void Take_AddsInOrderOrPasses()
+        {
+            var owned = new[] { "relic_hourglass" };
+            var offer = new[] { "relic_red_fang", "relic_thorn_armor" };
+
+            CollectionAssert.AreEqual(new[] { "relic_hourglass", "relic_thorn_armor" }, RelicDraw.Take(Book, owned, offer, "relic_thorn_armor"));
+            CollectionAssert.AreEqual(owned, RelicDraw.Take(Book, owned, offer, null));
+        }
+
+        [Test]
+        public void Take_RejectsWhatWasNotOfferedOrIsOwned()
+        {
+            StringAssert.Contains("is not in the offer",
+                Assert.Throws<ArgumentException>(() => RelicDraw.Take(Book, new string[0], new[] { "relic_red_fang" }, "relic_hourglass")).Message);
+            StringAssert.Contains("is already owned",
+                Assert.Throws<ArgumentException>(() => RelicDraw.Take(Book, new[] { "relic_red_fang" }, new[] { "relic_red_fang" }, "relic_red_fang")).Message);
+            StringAssert.Contains("unknown relic",
+                Assert.Throws<ArgumentException>(() => RelicDraw.Take(Book, new string[0], new[] { "relic_nothing" }, "relic_nothing")).Message);
+        }
+
+        // 규칙 2 효과
+
+        [Test]
+        public void RelicSkillsAndModifiers_ComeFromRun()
+        {
+            Assert.IsTrue(Book.Relics.SelectMany(relic => relic.RunSkills()).All(skill => skill.Source == SkillSource.Run));
+            var modifiers = Book["relic_glass_sword"].RunModifiers(7).ToArray();
+            Assert.IsTrue(modifiers.All(modifier => modifier.Source.Kind == StatSourceKind.Run && modifier.Source.Id == 7));
+        }
+
+        private static SkillDef Card(string id) => Passive(id, SkillTrigger.OnBattleStart, TargetType.Self, new EnergyEffect(1));
+
+        /// <summary>카드와 유물은 함께 얻은 순서로 발동한다(06 규칙 8-5).</summary>
+        [Test]
+        public void CardsAndRelics_FireInTheOrderGained()
+        {
+            var gains = new[]
+            {
+                new RunGain(2, Own(SkillSource.Run, Card("card_late"))),
+                new RunGain(0, Own(SkillSource.Run, Card("card_first"))),
+                new RunGain(1, Book["relic_warm_heart"].RunSkills())
+            };
+            var player = Player(energy: new EnergySetup(5, 0, 0, 0));
+            player.Skills = RelicEffects.RunSkillsInOrder(gains);
+            var kit = new BattleTestKit(Setup(player, Enemy(0)));
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { "0 card_first", "0 passive_relic_warm_heart", "0 card_late" }, kit.Fired());
+        }
+
+        [Test]
+        public void RunSkillsInOrder_RejectsASharedOrderAndOtherSources()
+        {
+            var relic = Book["relic_warm_heart"].RunSkills();
+            Assert.Throws<ArgumentException>(() => RelicEffects.RunSkillsInOrder(new[] { new RunGain(1, relic), new RunGain(1, Own(SkillSource.Run, Card("card"))) }));
+            Assert.Throws<ArgumentException>(() => RelicEffects.RunSkillsInOrder(new[] { new RunGain(0, Own(SkillSource.Character, Card("card"))) }));
+        }
+
+        private static BattleTestKit WithRelic(string relic, UnitSetup player, params UnitSetup[] enemies)
+        {
+            player.Skills = Book[relic].RunSkills().ToList();
+            player.Modifiers = Book[relic].RunModifiers(0).ToList();
+            return new BattleTestKit(Setup(player, enemies.Length == 0 ? new[] { Enemy(0) } : enemies));
+        }
+
+        [Test]
+        public void EmberJar_BurnsEveryEnemyAtTheStart()
+        {
+            var kit = WithRelic("relic_ember_jar", Player(), Enemy(0), Enemy(1));
+            kit.Step();
+
+            Assert.AreEqual(new[] { "status_burn", "status_burn" }, new[] { 1, 2 }.Select(id => kit.Unit(id).Statuses.Single().Def.Id).ToArray());
+        }
+
+        [Test]
+        public void WarmHeart_GivesOneEnergyAtTheStart()
+        {
+            var kit = WithRelic("relic_warm_heart", Player(energy: new EnergySetup(5, 0, 0, 0)));
+            kit.Step();
+
+            Assert.AreEqual(1, kit.Unit(0).Energy);
+        }
+
+        [Test]
+        public void Hourglass_GivesTwoEnergyEveryFourthRound()
+        {
+            var kit = WithRelic("relic_hourglass", Player(energy: new EnergySetup(10, 0, 0, 0)));
+            var energy = new List<int>();
+            kit.On(TriggerType.TurnEnd, 0, () => energy.Add(kit.Unit(0).Energy.Value));
+            while (energy.Count < 9) kit.Step();
+
+            // 4라운드가 끝날 때 발동하므로 5라운드의 턴부터 보인다.
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, 0, 2, 2, 2, 2, 4 }, energy);
+        }
+
+        [Test]
+        public void ThornArmor_HitsTheAttackerBack()
+        {
+            var kit = WithRelic("relic_thorn_armor", Player(atk: 100), Enemy(0, hp: 100000, atk: 10, spd: 20));
+            kit.Step();
+
+            Assert.AreEqual("0 passive_relic_thorn_armor", kit.Fired().First());
+            Assert.Less(kit.Unit(1).CurrentHp, 100000);
+        }
+
+        [Test]
+        public void RedFang_HealsOnAKill()
+        {
+            var kit = WithRelic("relic_red_fang", Player(hp: 1000, atk: 1000), Enemy(0, hp: 10), Enemy(1, hp: 100000));
+            kit.On(TriggerType.TurnStart, 0, () =>
+            {
+                if (kit.Unit(0).CurrentHp == 1000) kit.DealPiercing(0, 500, 1);
+            });
+            kit.Step();
+
+            CollectionAssert.AreEqual(new[] { "0 passive_relic_red_fang" }, kit.Fired());
+            Assert.AreEqual(560, kit.Unit(0).CurrentHp);
+        }
+
+        [Test]
+        public void GlassSword_RaisesAtkAndCutsMaxHp()
+        {
+            var kit = WithRelic("relic_glass_sword", Player(hp: 1000, atk: 100));
+
+            Assert.AreEqual(140, kit.Unit(0).Stats[StatType.Atk].Whole);
+            Assert.AreEqual(750, kit.Unit(0).MaxHp);
+        }
+
+        /// <summary>최대 HP 가 줄면 지금 HP 도 거기까지 잘린다(2-4).</summary>
+        [Test]
+        public void ClampHp_CutsToTheNewMaxHp()
+        {
+            var player = Player(hp: 1000);
+            player.Modifiers = Book["relic_glass_sword"].RunModifiers(0).ToList();
+            var limits = BattleDataFile.Config().StatLimits;
+
+            Assert.AreEqual(750, RelicEffects.ClampHp(900, player, limits));
+            Assert.AreEqual(500, RelicEffects.ClampHp(500, player, limits));
+        }
+    }
+}

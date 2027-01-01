@@ -21,6 +21,8 @@ namespace DungeonGO2.Battle
         public List<StatusCategory> ImmuneCategories { get; set; } = new List<StatusCategory>();
         /// <summary>플레이어만 쓴다. 앞 전투에서 남은 HP 처럼 시작 HP 를 준다. 1 이상, 보정까지 든 최대 HP 이하다. null 이면 최대 HP 다.</summary>
         public int? StartHp { get; set; }
+        /// <summary>에너지가 있는 적만 쓴다. 행동 순서를 정하는 패턴이다(기획서 12 규칙 4). null 이면 02 규칙 7-3 으로 고른다.</summary>
+        public PatternDef Pattern { get; set; }
     }
 
     public sealed class CompanionSetup
@@ -101,6 +103,17 @@ namespace DungeonGO2.Battle
             if (twice != null) throw new ArgumentException("status " + twice.Key + " has two definitions");
         }
 
+        /// <summary>패턴의 스킬은 그 유닛의 능동 스킬 하나를 가리킨다.</summary>
+        private static void ValidatePattern(UnitSetup unit)
+        {
+            if (unit.Pattern == null) return;
+            foreach (var id in unit.Pattern.SkillIds)
+            {
+                var count = unit.Skills.Count(skill => skill.Def.Id == id && skill.Def.Kind == SkillKind.Active);
+                if (count != 1) throw new ArgumentException("pattern " + unit.Pattern.Id + ": " + id + " must be one active skill of " + unit.SourceId);
+            }
+        }
+
         private static void ValidateUnit(UnitSetup unit, UnitType unitType)
         {
             if (unit.BaseStats == null) throw new ArgumentException("base stats are null");
@@ -134,9 +147,12 @@ namespace DungeonGO2.Battle
             {
                 if (unit.InitialEnergy < 0) throw new ArgumentException("initialEnergy is negative");
                 if (unit.InitialEnergy > unit.BaseStats[StatType.EnergyMax].Whole) throw new ArgumentException("initialEnergy is greater than EnergyMax");
+                if (unitType != UnitType.Player) ValidatePattern(unit);
+                else if (unit.Pattern != null) throw new ArgumentException("pattern is only for enemies");
                 return;
             }
 
+            if (unit.Pattern != null) throw new ArgumentException("pattern is only for units with energy");
             if (unit.InitialEnergy != null) throw new ArgumentException("initialEnergy is not allowed for " + unitType + " without active skills");
             foreach (var stat in new[] { StatType.EnergyMax, StatType.EnergyGainPerTurn, StatType.EnergyGainPerBasic })
             {

@@ -21,10 +21,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return new BattleTestKit(setup);
         }
 
-        /// <summary>보스(유닛 1)가 가장 먼저 행동하고 일반 적이 하나 더 있다.</summary>
+        /// <summary>보스(유닛 1)가 가장 먼저 행동하고 일반 적이 하나 더 있다. 스킬을 주면 패턴이 언제나 첫 스킬을 쓴다.</summary>
         private static BattleSetup BossFirst(params SkillDef[] skills)
         {
             var boss = Enemy(0, spd: 20, unitType: UnitType.Boss, energy: new EnergySetup(3, 3, 0, 0), skills: skills);
+            if (skills.Length > 0) boss.Pattern = new PatternDef("pattern", new[] { new PatternPhase(100, new[] { skills[0].Id }) });
             return Setup(Player(), boss, Enemy(1));
         }
 
@@ -143,7 +144,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Self_OfBossIsTheBoss()
         {
             var kit = new BattleTestKit(BossFirst(Skill(1, TargetType.Self)));
-            kit.Rules.Pattern = unit => unit.Skills[0];
 
             kit.Step();
 
@@ -157,7 +157,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void EnemyTypeOfBoss_TakesThePlayer(TargetType type, int draws)
         {
             var kit = new BattleTestKit(BossFirst(Skill(1, type)));
-            kit.Rules.Pattern = unit => unit.Skills[0];
             var next = -1;
             kit.On(TriggerType.BeforeAction, 1, () => next = kit.Battle.Roll(0, 1000000));
 
@@ -829,13 +828,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1000, kit.Unit(1).CurrentHp);
         }
 
-        [TestCase("TryGetPattern")]
-        [TestCase("FilterTargets")]
-        public void SettingsAfterExceptionWhileChoosing_AreRejected(string rule)
+        [Test]
+        public void SettingsAfterExceptionWhileChoosing_AreRejected()
         {
             var kit = new BattleTestKit(BossFirst());
-            if (rule == "TryGetPattern") kit.Rules.Pattern = unit => throw new NotSupportedException();
-            else kit.Rules.OnFilterTargets = (battle, actor) => throw new NotSupportedException();
+            kit.Rules.OnFilterTargets = (battle, actor) => throw new NotSupportedException();
             Assert.Throws<NotSupportedException>(() => kit.Step());
             var before = kit.Snapshot();
 

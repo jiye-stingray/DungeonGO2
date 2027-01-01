@@ -1,0 +1,39 @@
+[
+    {
+        "id": "pattern_orc_warrior",
+        "phases": [
+            {
+                "hpBelowPercent": 100,
+                "actions": [
+                    "basic",
+                    "basic",
+                    "skill_orc_swing"
+                ]
+            }
+        ]
+    },
+    {
+        "id": "pattern_slime_king",
+        "phases": [
+            {
+                "hpBelowPercent": 100,
+                "actions": [
+                    "basic",
+                    "basic",
+                    "skill_king_slam"
+                ]
+            },
+            {
+                "hpBelowPercent": 50,
+                "actions": [
+                    "skill_king_roar",
+                    "basic",
+                    "basic",
+                    "skill_king_slam",
+                    "basic",
+                    "basic"
+                ]
+            }
+        ]
+    }
+]

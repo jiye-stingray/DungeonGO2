@@ -1,0 +1,80 @@
+{
+    "offerCount": 2,
+    "relics": [
+        {
+            "id": "relic_ember_jar",
+            "name": "불씨 항아리",
+            "description": "전투 시작 때 적 전체에 화상",
+            "passiveIds": [
+                "passive_relic_ember_jar"
+            ],
+            "modifiers": [],
+            "unlockedByDefault": true,
+            "iconKey": "icon_relic_ember_jar"
+        },
+        {
+            "id": "relic_warm_heart",
+            "name": "데워진 심장",
+            "description": "전투 시작 에너지 +1",
+            "passiveIds": [
+                "passive_relic_warm_heart"
+            ],
+            "modifiers": [],
+            "unlockedByDefault": true,
+            "iconKey": "icon_relic_warm_heart"
+        },
+        {
+            "id": "relic_hourglass",
+            "name": "모래시계",
+            "description": "4라운드마다 에너지 +2",
+            "passiveIds": [
+                "passive_relic_hourglass"
+            ],
+            "modifiers": [],
+            "unlockedByDefault": true,
+            "iconKey": "icon_relic_hourglass"
+        },
+        {
+            "id": "relic_thorn_armor",
+            "name": "가시 갑옷",
+            "description": "맞을 때마다 공격력의 25%로 되받아친다",
+            "passiveIds": [
+                "passive_relic_thorn_armor"
+            ],
+            "modifiers": [],
+            "unlockedByDefault": true,
+            "iconKey": "icon_relic_thorn_armor"
+        },
+        {
+            "id": "relic_red_fang",
+            "name": "붉은 송곳니",
+            "description": "적을 죽이면 최대 HP 의 6% 회복",
+            "passiveIds": [
+                "passive_relic_red_fang"
+            ],
+            "modifiers": [],
+            "unlockedByDefault": true,
+            "iconKey": "icon_relic_red_fang"
+        },
+        {
+            "id": "relic_glass_sword",
+            "name": "유리 검",
+            "description": "Atk +40%, 최대 HP -25%",
+            "passiveIds": [],
+            "modifiers": [
+                {
+                    "stat": "Atk",
+                    "kind": "Percent",
+                    "value": 40
+                },
+                {
+                    "stat": "Hp",
+                    "kind": "Percent",
+                    "value": -25
+                }
+            ],
+            "unlockedByDefault": true,
+            "iconKey": "icon_relic_glass_sword"
+        }
+    ]
+}

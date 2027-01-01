@@ -243,5 +243,61 @@
         ],
         "conditionalDamage": { "statusId": "status_poison", "minStacks": 3, "damageKind": "Skill", "bonusPercent": 60 },
         "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_venom_hunter"
+    },
+    {
+        "id": "skill_orc_swing", "name": "큰 휘두르기", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 160, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_orc_swing"
+    },
+    {
+        "id": "passive_trait_venomous", "name": "독을 품은", "kind": "Passive", "trigger": "OnAfterAction", "cost": 0, "targetType": "ActionTarget",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_poison", "stacks": 1 }
+        ],
+        "chance": 50, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_trait_venomous"
+    },
+    {
+        "id": "passive_trait_enraged", "name": "성난", "kind": "Passive", "trigger": "OnHpBelow", "triggerParam": 50, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "StatMod", "statModifier": { "stat": "Atk", "kind": "Percent", "value": 40 }, "maxStacks": 1, "durationTurns": null }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_trait_enraged"
+    },
+    {
+        "id": "passive_relic_ember_jar", "name": "불씨 항아리", "kind": "Passive", "trigger": "OnBattleStart", "cost": 0, "targetType": "AllEnemies",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_burn" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_relic_ember_jar"
+    },
+    {
+        "id": "passive_relic_warm_heart", "name": "데워진 심장", "kind": "Passive", "trigger": "OnBattleStart", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "EnergyMod", "energyAmount": 1 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_relic_warm_heart"
+    },
+    {
+        "id": "passive_relic_hourglass", "name": "모래시계", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 4, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "EnergyMod", "energyAmount": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_relic_hourglass"
+    },
+    {
+        "id": "passive_relic_thorn_armor", "name": "가시 갑옷", "kind": "Passive", "trigger": "OnHitTaken", "cost": 0, "targetType": "Attacker",
+        "effects": [
+            { "type": "Damage", "coefPercent": 25, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 5, "cooldownTurns": 0, "vfxKey": "vfx_relic_thorn_armor"
+    },
+    {
+        "id": "passive_relic_red_fang", "name": "붉은 송곳니", "kind": "Passive", "trigger": "OnKill", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Heal", "maxHpPercent": 6 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 5, "cooldownTurns": 0, "vfxKey": "vfx_relic_red_fang"
     }
 ]

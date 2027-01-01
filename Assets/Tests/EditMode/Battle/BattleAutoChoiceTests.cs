@@ -378,7 +378,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void MonsterWithoutEnergy_AttacksWithoutChoosing(UnitType unitType)
         {
             var kit = Monster(unitType, null);
-            kit.Rules.Pattern = unit => null;
             kit.Step(2);
 
             var choice = kit.Choices(1)[0];
@@ -386,7 +385,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsNull(choice.ChosenBy);
             Assert.IsNull(choice.EnergyBefore);
             Assert.IsNull(choice.EnergyAfter);
-            Assert.AreEqual(0, kit.Count("TryGetPattern 1"));
         }
 
         [TestCase(UnitType.Boss)]
@@ -402,19 +400,19 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         /// <summary>패턴이 언제나 코스트 3 스킬을 가리키는 보스의 첫 선택.</summary>
-        private static ActionChosenPayload PatternSkillChoice(BattleTestKit kit)
+        private static (BattleTestKit Kit, ActionChosenPayload Choice) PatternSkillChoice(EnergySetup energy)
         {
-            kit.Rules.Pattern = unit => unit.Skills[0];
+            var boss = Enemy(0, unitType: UnitType.Boss, energy: energy, skills: Skill(3));
+            boss.Pattern = new PatternDef("pattern", new[] { new PatternPhase(100, new[] { "skill" }) });
+            var kit = new BattleTestKit(Setup(Player(), boss));
             kit.Step(2);
-            return kit.Choices(1)[0];
+            return (kit, kit.Choices(1)[0]);
         }
 
         [Test]
         public void PatternSkill_IsUsedWhenAffordable()
         {
-            var kit = Monster(UnitType.Boss, new EnergySetup(3, 3, 0, 1), Skill(3));
-
-            var choice = PatternSkillChoice(kit);
+            var (kit, choice) = PatternSkillChoice(new EnergySetup(3, 3, 0, 1));
 
             Assert.AreEqual(ActionType.Skill, choice.Action);
             Assert.AreEqual(0, choice.SkillInstanceId);
@@ -425,9 +423,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void UnaffordablePatternSkill_BecomesBasicAttack()
         {
-            var kit = Monster(UnitType.Boss, new EnergySetup(3, 2, 0, 1), Skill(3));
-
-            var choice = PatternSkillChoice(kit);
+            var (kit, choice) = PatternSkillChoice(new EnergySetup(3, 2, 0, 1));
 
             Assert.AreEqual(ActionType.BasicAttack, choice.Action);
             Assert.IsNull(choice.SkillInstanceId);
@@ -438,67 +434,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void PatternBasicAttack_IgnoresUsableSkills()
         {
-            var kit = Monster(UnitType.Boss, new EnergySetup(3, 3, 0, 1), Skill(1));
-            kit.Rules.Pattern = unit => null;
+            var boss = Enemy(0, unitType: UnitType.Boss, energy: new EnergySetup(3, 3, 0, 1), skills: Skill(1));
+            boss.Pattern = new PatternDef("pattern", new[] { new PatternPhase(100, new[] { PatternPhase.BasicAttack }) });
+            var kit = new BattleTestKit(Setup(Player(), boss));
             kit.Step(2);
 
             var choice = kit.Choices(1)[0];
             Assert.AreEqual(ActionType.BasicAttack, choice.Action);
             Assert.AreEqual(Chooser.Pattern, choice.ChosenBy);
             Assert.AreEqual(3, kit.Unit(1).Energy);
-        }
-
-        [Test]
-        public void PatternSkillOfAnotherUnit_Throws()
-        {
-            var setup = Setup(Player(energy: new EnergySetup(3, 0, 0, 0), skills: Skill(1)),
-                Enemy(0, unitType: UnitType.Boss, energy: new EnergySetup(3, 3, 0, 1), skills: Skill(1)));
-            var kit = new BattleTestKit(setup);
-            kit.Rules.Pattern = unit => kit.Unit(0).Skills[0];
-            kit.Step();
-            var events = kit.Battle.State.Events.Count;
-
-            Assert.Throws<ArgumentException>(() => kit.Step());
-
-            // 턴 시작까지만 남는다.
-            CollectionAssert.AreEqual(new[] { EventType.TurnStarted }, kit.EventTypes().Skip(events));
-            Assert.AreEqual(3, kit.Unit(1).Energy);
-            Assert.AreEqual(1000, kit.Unit(0).CurrentHp);
-        }
-
-        [TestCase(true)]
-        [TestCase(false)]
-        public void Pattern_CannotChangeTheBattle(bool damage)
-        {
-            var kit = Monster(UnitType.Boss, new EnergySetup(3, 2, 0, 1), Skill(1));
-            kit.Rules.Pattern = unit =>
-            {
-                if (damage) kit.Kill(1);
-                else kit.Battle.ChangeEnergy(unit, 1, unit);
-                return null;
-            };
-            kit.Step();
-            var events = kit.Battle.State.Events.Count;
-            var hp = kit.Unit(1).CurrentHp;
-
-            Assert.Throws<InvalidOperationException>(() => kit.Step());
-
-            CollectionAssert.AreEqual(new[] { EventType.TurnStarted }, kit.EventTypes().Skip(events));
-            Assert.AreEqual(2, kit.Unit(1).Energy);
-            Assert.AreEqual(hp, kit.Unit(1).CurrentHp);
-        }
-
-        [Test]
-        public void PlayerAutoBattle_DoesNotAskThePattern()
-        {
-            var setup = Setup(Player(energy: new EnergySetup(3, 1, 0, 0), skills: Skill(1)), Enemy(0));
-            var kit = new BattleTestKit(setup);
-            kit.Rules.Pattern = unit => null;
-            kit.Step();
-
-            Assert.AreEqual(0, kit.PlayerChoices()[0].SkillInstanceId);
-            Assert.AreEqual(Chooser.AutoBattle, kit.PlayerChoices()[0].ChosenBy);
-            Assert.AreEqual(0, kit.Count("TryGetPattern 0"));
         }
 
         [TestCase((SkillPriority)99, 50, 3, "skillPriority")]
