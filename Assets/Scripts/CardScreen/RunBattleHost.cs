@@ -11,6 +11,9 @@ namespace DungeonGO2.CardScreen
     /// </summary>
     public abstract class RunBattleHost : MonoBehaviour
     {
+        /// <summary>판의 승패가 났다(결과 창이 뜨는 때). 결과(Win, Lose)와 끝났을 때 플레이어의 HP 다. 한 판에 한 번, <see cref="Finished"/> 보다 먼저 온다.</summary>
+        public event Action<Result, int> Decided;
+
         /// <summary>판이 끝나고 플레이어가 다음으로 넘어가기로 했다. 결과(Win, Lose)와 끝났을 때 플레이어의 HP 다.</summary>
         public event Action<Result, int> Finished;
 
@@ -33,6 +36,8 @@ namespace DungeonGO2.CardScreen
         public event Action<int, bool> SettingsChanged;
 
         protected void ChangeSettings(int speed, bool autoBattle) => SettingsChanged?.Invoke(speed, autoBattle);
+
+        protected void Decide(Result result, int hpLeft) => Decided?.Invoke(result, hpLeft);
 
         protected void Finish(Result result, int hpLeft) => Finished?.Invoke(result, hpLeft);
     }
@@ -60,6 +65,7 @@ namespace DungeonGO2.CardScreen
             var setup = _pending;
             _pending = null;
             var (result, hp) = RunAutoBattle(setup);
+            Decide(result, hp);
             Finish(result, hp);
         }
 
