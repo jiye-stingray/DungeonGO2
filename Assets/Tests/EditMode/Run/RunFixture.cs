@@ -79,6 +79,10 @@ namespace DungeonGO2.Tests.EditMode.Run
         /// <summary>시험 런과 같은 시작 구성(기사, 레벨 1, 화염구, 펫 없음).</summary>
         public const string TrialStart = "{\"characterId\":\"char_knight\",\"level\":1,\"weaponSkillId\":\"skill_fireball\",\"pets\":[]}";
 
+        /// <summary>시험 런 순서 파일에서 펫만 뺀 것. HP 를 기사의 1000 에서 손으로 세는 규칙 시험이 쓴다.</summary>
+        public static string TrialWithoutPets => System.Text.RegularExpressions.Regex.Replace(
+            File.ReadAllText(Find("Data", "Run", "trial-run.json")), "\"pets\":\\s*\\[[^\\]]*\\]", "\"pets\": []");
+
         /// <summary>시험 런의 판 파일 이름.</summary>
         public static string[] TrialBattles => Enumerable.Range(1, 5).Select(i => "trial-" + i + "-battle.json").ToArray();
 

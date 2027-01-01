@@ -380,8 +380,9 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void R4_9_OfferThatTheDrawCannotMake_IsRejected()
         {
             var data = RunFixture.Trial;
+            var max = new RunSession(data, 1).State.MaxHp;
             RunState State(RunPhase phase, int battleIndex, AugmentOffer offer, RunPick[] picks = null, params OwnedAugment[] owned) =>
-                new RunState(1, phase, battleIndex, 1000, 1000, owned.Length, owned, offer, null, picks ?? Skips(battleIndex));
+                new RunState(1, phase, battleIndex, max, max, owned.Length, owned, offer, null, picks ?? Skips(battleIndex));
             AugmentOffer Plain(int index, bool rare = false) => new AugmentOffer(index, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, rare);
             var healThrice = new[] { Took(0, "aug_heal"), Took(1, "aug_heal", 2), Took(2, "aug_heal", 3) };
             var evolved = new OwnedAugment("aug_heal", 3, 0, 2);
@@ -394,7 +395,7 @@ namespace DungeonGO2.Tests.EditMode.Run
             var two = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training" }, false);
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, two)), Throws.ArgumentException.With.Message.Contains("must have 3"));
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 2, Plain(2))), Throws.ArgumentException.With.Message.Contains("guaranteeRare must be true"));
-            var hp0 = new RunState(1, RunPhase.Battle, 1, 0, 1000, 0, Array.Empty<OwnedAugment>(), null, null, Skips(1));
+            var hp0 = new RunState(1, RunPhase.Battle, 1, 0, max, 0, Array.Empty<OwnedAugment>(), null, null, Skips(1));
             Assert.That(() => RunSession.Restore(data, hp0), Throws.ArgumentException.With.Message.Contains("at least 1 hp"));
             var wrongMax = new RunState(1, RunPhase.Battle, 1, 900, 1200, 0, Array.Empty<OwnedAugment>(), null, null, Skips(1));
             Assert.That(() => RunSession.Restore(data, wrongMax), Throws.ArgumentException.With.Message.Contains("maxHp"));
@@ -464,9 +465,10 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void R4_9_WrongState_IsRejected()
         {
             var data = RunFixture.Trial;
+            var max = new RunSession(data, 1).State.MaxHp;
             var heal = new[] { Took(0, "aug_heal") };
             RunState With(RunPick[] picks, int nextOrder, params OwnedAugment[] owned) =>
-                new RunState(1, RunPhase.Battle, picks.Length, 1000, 1000, nextOrder, owned, null, null, picks);
+                new RunState(1, RunPhase.Battle, picks.Length, max, max, nextOrder, owned, null, null, picks);
 
             Assert.That(RunSession.Restore(data, With(heal, 1, new OwnedAugment("aug_heal", 1, 0, 2))).Owned.Single().SlotIndex, Is.EqualTo(2));
             foreach (var owned in new[]
@@ -523,12 +525,13 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void R5_5_EvolvedPassive_KeepsItsOrder()
         {
             var data = RunFixture.Trial;
+            var max = new RunSession(data, 1).State.MaxHp;
             var owned = new[] { new OwnedAugment("aug_counter", 2, 0, null), new OwnedAugment("aug_toxic_touch", 1, 1, null) };
             var offer = new AugmentOffer(3, new[] { "aug_counter", "aug_heal", "aug_atk_training" }, false);
             var picks = new[] { Took(0, "aug_counter"), Took(1, "aug_toxic_touch"), Took(2, "aug_counter", 2) };
-            var run = RunSession.Restore(data, new RunState(1, RunPhase.Offer, 3, 1000, 1000, 2, owned, offer, null, picks));
+            var run = RunSession.Restore(data, new RunState(1, RunPhase.Offer, 3, max, max, 2, owned, offer, null, picks));
 
-            Assert.That(RunSkills(RunSession.Restore(data, new RunState(1, RunPhase.Battle, 3, 1000, 1000, 2, owned, null, null, picks)).PrepareBattle()),
+            Assert.That(RunSkills(RunSession.Restore(data, new RunState(1, RunPhase.Battle, 3, max, max, 2, owned, null, null, picks)).PrepareBattle()),
                 Is.EqualTo(new[] { "passive_counter", "passive_toxic_touch" }));
             Pick(run, "aug_counter");
 
@@ -686,7 +689,7 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(run.Picks.Count, Is.EqualTo(4));
             Assert.That(run.Picks.All(pick => pick.AugmentId != null));
             Assert.That(run.Owned, Is.Empty, "the augments of the run are gone (9-1), the picks stay (9-2)");
-            Assert.That(run.State.MaxHp, Is.EqualTo(1000));
+            Assert.That(run.State.MaxHp, Is.EqualTo(new RunSession(RunFixture.Trial, 1).State.MaxHp));
 
             var next = new RunSession(RunFixture.Trial, 12).PrepareBattle();
             Assert.That(RunSkills(next), Is.Empty);
@@ -760,7 +763,7 @@ namespace DungeonGO2.Tests.EditMode.Run
         [Test]
         public void Hp_CarriesOver_WinHeals_AndMaxHpCardRaisesIt()
         {
-            var data = new RunFixture { Augments = Stats3 + StatCards() + "]}" }.Read();
+            var data = new RunFixture { Augments = Stats3 + StatCards() + "]}", Run = RunFixture.TrialWithoutPets }.Read();
             var run = new RunSession(data, 1);
             Assert.That(run.State.Hp, Is.EqualTo(1000));
             Assert.That(run.State.MaxHp, Is.EqualTo(1000));
@@ -784,7 +787,7 @@ namespace DungeonGO2.Tests.EditMode.Run
         [Test]
         public void Hp_NextBattle_StartsWithTheRunHp()
         {
-            var data = new RunFixture { Augments = Stats3 + StatCards() + "]}" }.Read();
+            var data = new RunFixture { Augments = Stats3 + StatCards() + "]}", Run = RunFixture.TrialWithoutPets }.Read();
             var run = new RunSession(data, 1);
             Assert.That(run.PrepareBattle().Player.StartHp, Is.EqualTo(1000));
 

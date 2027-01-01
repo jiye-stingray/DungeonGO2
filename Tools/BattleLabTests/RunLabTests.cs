@@ -37,6 +37,9 @@ namespace DungeonGO2.BattleLabTests
 
         private static RunData Data() => RunData.Read(RunExperiment.ReadFiles(new RunOptions { Run = RunFile }));
 
+        /// <summary>시험 런을 시작하는 최대 HP. 기사에 펫 보정까지 든 것이다.</summary>
+        private static int Max => new RunSession(Data(), 1).State.MaxHp;
+
         /// <summary>지금 자동전투(auto)로 런 하나를 돌린다.</summary>
         private static RunResult Auto(CardPicker picker, int seed, int stepLimit) => RunRunner.Play(Data(), picker, policy => policy, seed, stepLimit);
 
@@ -101,7 +104,7 @@ namespace DungeonGO2.BattleLabTests
 
             Assert.That(Describe(a), Is.EqualTo(Describe(b)));
             Assert.That(a.Battles.Select(battle => battle.Seed), Is.EqualTo(a.Battles.Select(battle => RunSeeds.Battle(31, battle.BattleIndex))));
-            Assert.That(a.Battles[0].StartHp, Is.EqualTo(1000));
+            Assert.That(a.Battles[0].StartHp, Is.EqualTo(Max));
         }
 
         /// <summary>highest 는 판의 정책에서 에너지 쓰는 때만 SaveForHighestCost 로 바꾸고 나머지는 설정 파일 그대로다. 행동은 전투의 자동전투가 고른다.</summary>
@@ -110,7 +113,7 @@ namespace DungeonGO2.BattleLabTests
         {
             RunPlays.TryGet("highest", out var highest);
             RunPlays.TryGet("auto", out var auto);
-            var policy = RunSession.Restore(Data(), new RunState(1, RunPhase.Battle, 0, 1000, 1000, 0, new OwnedAugment[0], null, null, new RunPick[0])).PrepareBattle().AutoBattlePolicy;
+            var policy = RunSession.Restore(Data(), new RunState(1, RunPhase.Battle, 0, Max, Max, 0, new OwnedAugment[0], null, null, new RunPick[0])).PrepareBattle().AutoBattlePolicy;
             var saving = highest(policy);
 
             Assert.That(auto(policy), Is.SameAs(policy));
@@ -135,7 +138,7 @@ namespace DungeonGO2.BattleLabTests
             var bonuses = 0;
             for (var seed = 1; seed <= 20; seed++)
             {
-                var run = RunSession.Restore(data, new RunState(seed, RunPhase.Battle, 3, 1000, 1000, 1, owned, null, null, picks));
+                var run = RunSession.Restore(data, new RunState(seed, RunPhase.Battle, 3, Max, Max, 1, owned, null, null, picks));
                 var setup = run.PrepareBattle();
                 // 독이 한 대상에 쌓이도록 적을 잘 죽지 않는 하나로 줄인다.
                 setup.Enemies = setup.Enemies.Take(1).ToList();
@@ -246,12 +249,12 @@ namespace DungeonGO2.BattleLabTests
         public void Replace_DropsTheLowestLevel()
         {
             var data = Data();
-            var state = new RunState(1, RunPhase.Battle, 3, 1000, 1000, 2,
+            var state = new RunState(1, RunPhase.Battle, 3, Max, Max, 2,
                 new[] { new OwnedAugment("aug_heal", 2, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) }, null, null,
                 new[] { new RunPick(0, "aug_heal", 1, null), new RunPick(1, "aug_cleave", 1, null), new RunPick(2, "aug_heal", 2, null) });
             Assert.That(CardPicker.Replace(RunSession.Restore(data, state)), Is.EqualTo(3));
 
-            state = new RunState(1, RunPhase.Battle, 2, 1000, 1000, 2,
+            state = new RunState(1, RunPhase.Battle, 2, Max, Max, 2,
                 new[] { new OwnedAugment("aug_cleave", 1, 0, 2), new OwnedAugment("aug_heal", 1, 1, 3) }, null, null, Picks(2, "aug_cleave", "aug_heal"));
             Assert.That(CardPicker.Replace(RunSession.Restore(data, state)), Is.EqualTo(3), "same level, the common heal goes");
         }
