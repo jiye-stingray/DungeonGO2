@@ -51,6 +51,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.IsTrue(kit.Choices(1).All(choice => choice.ChosenBy == Chooser.Pattern));
         }
 
+        /// <summary>행동 id 는 같은 id 의 패시브가 있어도 능동 스킬을 가리킨다. 검사와 전투가 같은 판정을 쓴다.</summary>
+        [Test]
+        public void PatternAction_NamesTheActiveSkillOfThatId()
+        {
+            var boss = Boss(Pattern(Phase(100, "slam")), new EnergySetup(3, 3, 0, 1));
+            boss.Skills.Add(new SkillSetup(Passive("slam", SkillTrigger.OnBattleStart, TargetType.Self, new EnergyEffect(1)), boss.Skills[0].Source));
+            var kit = Kit(boss);
+
+            BossActs(kit, 1);
+
+            var chosen = kit.Choices(1).Single().SkillInstanceId;
+            Assert.AreEqual(SkillKind.Active, kit.Unit(1).Skills.Single(skill => skill.InstanceId == chosen).Def.Kind);
+        }
+
         [Test]
         public void ShortOfEnergy_AttacksAndKeepsThePlace()
         {

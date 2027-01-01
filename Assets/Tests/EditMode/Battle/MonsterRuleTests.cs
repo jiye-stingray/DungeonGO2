@@ -13,7 +13,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
     {
         private const string Table = "enc_chapter_1";
 
-        private static MonsterBook Book => MonsterDataFile.Book;
+        private static MonsterBook Book => MonsterRelicData.Book;
 
         private static readonly EnergySetup Charging = new EnergySetup(3, 0, 0, 1);
 
@@ -64,10 +64,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Energy_IsOnlyForMonstersWithActives()
         {
             Rejects(() => new MonsterDef("mon", "몬스터", UnitType.Normal, Stats(300, 40, 8, Charging), null, new SkillDef[0], null, new StatusCategory[0], "sprite"),
-                "energy stats must be 0 without active skills");
-            Rejects(() => Monster(UnitType.Normal, Charging, null), "initialEnergy is not allowed without active skills");
+                "monster mon: EnergyMax must be 0 for Normal without active skills");
+            Rejects(() => Monster(UnitType.Normal, Charging, null), "monster mon: initialEnergy is not allowed for Normal without active skills");
+            Rejects(() => Monster(UnitType.Boss, new EnergySetup(3, 4, 0, 1), PatternOf("slam"), Skill(2, id: "slam")), "initialEnergy is greater than EnergyMax");
             Rejects(() => new MonsterDef("mon", "몬스터", UnitType.Elite, Stats(300, 40, 8, Charging), null, new[] { Skill(2, id: "slam") }, null,
-                new StatusCategory[0], "sprite"), "initialEnergy is required");
+                new StatusCategory[0], "sprite"), "monster mon: initialEnergy is required for Elite");
         }
 
         [Test]
@@ -76,6 +77,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Rejects(() => Monster(UnitType.Boss, Charging, PatternOf("roar"), Skill(2, id: "slam")), "names roar, not one of its active skills");
             Rejects(() => Monster(UnitType.Boss, Charging, PatternOf("slam"), Skill(4, id: "slam")), "can never pay for slam");
             Rejects(() => Monster(UnitType.Boss, new EnergySetup(3, 1, 0, 0), PatternOf("slam"), Skill(2, id: "slam")), "can never pay for slam");
+            // 충전이 없으면 처음 한 번은 내도 그 뒤로는 못 낸다.
+            Rejects(() => Monster(UnitType.Boss, new EnergySetup(3, 2, 0, 0), PatternOf("slam"), Skill(2, id: "slam")), "can never pay for slam");
             Rejects(() => Monster(UnitType.Normal, null, PatternOf("basic"), Poke), "a pattern needs energy");
         }
 
@@ -185,12 +188,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Draw_FollowsTheWeights()
         {
-            var book = MonsterDataFile.ReadBook("encounters.json", text =>
-            {
-                const string from = "\"weight\": 10";
-                var at = text.IndexOf(from, StringComparison.Ordinal);
-                return text.Substring(0, at) + "\"weight\": 30" + text.Substring(at + from.Length);
-            });
+            var book = MonsterRelicData.ReadBook("encounters.json", text => MonsterRelicData.Once(text, "\"weight\": 10", "\"weight\": 30"));
             var random = new BattleRandom(7);
             const int draws = 5000;
             var slimes = Enumerable.Range(0, draws).Count(_ => EncounterDraw.Encounter(book, Table, EncounterNode.Battle, 0, null, null, random).Id == "enc_slime_pair");
@@ -322,12 +320,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Immunity_GoesIntoTheBattleUnit()
         {
-            var book = MonsterDataFile.ReadBook("monsters.json", text =>
-            {
-                const string from = "\"immuneCategories\": []";
-                var at = text.IndexOf(from, StringComparison.Ordinal);
-                return text.Substring(0, at) + "\"immuneCategories\": [\"Dot\"]" + text.Substring(at + from.Length);
-            });
+            var book = MonsterRelicData.ReadBook("monsters.json", text => MonsterRelicData.Once(text, "\"immuneCategories\": []", "\"immuneCategories\": [\"Dot\"]"));
             var party = EncounterAssembler.Assemble(book, book.Encounter("enc_slime_goblin"), 0, 1);
 
             CollectionAssert.AreEqual(new[] { StatusCategory.Dot }, party.Foes[0].Setup.ImmuneCategories);

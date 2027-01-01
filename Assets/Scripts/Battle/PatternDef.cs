@@ -54,6 +54,16 @@ namespace DungeonGO2.Battle
 
         /// <summary>basic 이 아닌 행동의 스킬 id. 겹치지 않는다.</summary>
         public IEnumerable<string> SkillIds => Phases.SelectMany(phase => phase.Actions).Where(action => action != PatternPhase.BasicAttack).Distinct();
+
+        /// <summary>행동 id 가 가리키는 스킬: id 가 같은 능동 스킬이다. 검사와 전투가 같은 판정을 쓴다.</summary>
+        internal static bool Names(string action, SkillDef skill) => skill.Id == action && skill.Kind == SkillKind.Active;
+
+        /// <summary>skills 에서 정확히 하나로 풀리지 않는 행동 id. 모두 풀리면 null 이다.</summary>
+        internal string Unresolved(IEnumerable<SkillDef> skills)
+        {
+            var owned = skills.ToArray();
+            return SkillIds.FirstOrDefault(action => owned.Count(skill => Names(action, skill)) != 1);
+        }
     }
 
     /// <summary>전투 안에서 유닛 하나가 패턴의 어디에 있는가.</summary>
@@ -67,7 +77,7 @@ namespace DungeonGO2.Battle
         {
             _def = def;
             _actions = def.Phases
-                .Select(phase => phase.Actions.Select(action => action == PatternPhase.BasicAttack ? null : skills.Single(skill => skill.Def.Id == action)).ToArray())
+                .Select(phase => phase.Actions.Select(action => action == PatternPhase.BasicAttack ? null : skills.Single(skill => PatternDef.Names(action, skill.Def))).ToArray())
                 .ToArray();
         }
 

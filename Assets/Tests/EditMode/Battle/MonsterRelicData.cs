@@ -8,7 +8,7 @@ using DungeonGO2.Battle.Relics;
 namespace DungeonGO2.Tests.EditMode.Battle
 {
     /// <summary>Assets/Data/Monster 와 Assets/Data/Relic 의 JSON 을 게임과 같은 읽기로. 글자를 바꿔 읽으면 잘못된 데이터를 만든다.</summary>
-    internal static class MonsterDataFile
+    internal static class MonsterRelicData
     {
         private static MonsterBook _book;
         private static RelicBook _relics;
@@ -33,6 +33,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         public static string Text(string folder, string name) => File.ReadAllText(BattleGoldenLogTests.FindAsset("Data", folder, name), Encoding.UTF8);
+
+        /// <summary>text 에서 처음 나오는 from 하나를 to 로 바꾼다. 없으면 실패다.</summary>
+        public static string Once(string text, string from, string to)
+        {
+            var at = text.IndexOf(from, StringComparison.Ordinal);
+            NUnit.Framework.Assert.GreaterOrEqual(at, 0, from);
+            return text.Substring(0, at) + to + text.Substring(at + from.Length);
+        }
 
         private static string Monster(string name) => BattleGoldenLogTests.FindAsset("Data", "Monster", name);
 

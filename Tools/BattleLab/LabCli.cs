@@ -100,7 +100,7 @@ namespace DungeonGO2.BattleLab
             var repeated = options.Battles.GroupBy(Experiment.DisplayName).FirstOrDefault(group => group.Count() > 1);
             if (repeated != null) throw new ArgumentException("--battle has two files named " + repeated.Key);
             if (options.Policies.Count == 0) AddPolicies(options, "auto");
-            if ((long)options.Seed + options.Games - 1 > int.MaxValue) throw new ArgumentException("--seed plus --games goes past the largest seed");
+            CheckLastSeed(options.Seed, options.Games);
             return request;
         }
 
@@ -118,6 +118,12 @@ namespace DungeonGO2.BattleLab
                 if (options.Policies.Any(chosen => chosen.Name == policy)) throw new ArgumentException("--policy has " + policy + " twice");
                 options.Policies.Add(choice);
             }
+        }
+
+        /// <summary>판의 시드는 seed 부터 games 개다. 마지막 시드가 int 를 넘으면 거절한다.</summary>
+        internal static void CheckLastSeed(int seed, int games)
+        {
+            if ((long)seed + games - 1 > int.MaxValue) throw new ArgumentException("--seed plus --games goes past the largest seed");
         }
 
         /// <summary>틀린 값은 FormatException 이고, Parse 가 인자 이름을 앞에 붙인다.</summary>

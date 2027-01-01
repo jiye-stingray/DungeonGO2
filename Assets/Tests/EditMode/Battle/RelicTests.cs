@@ -5,6 +5,7 @@ using DungeonGO2.Battle;
 using DungeonGO2.Battle.Monsters;
 using DungeonGO2.Battle.Relics;
 using NUnit.Framework;
+using static DungeonGO2.Tests.EditMode.Battle.MonsterRelicData;
 using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
 
 namespace DungeonGO2.Tests.EditMode.Battle
@@ -12,7 +13,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
     /// <summary>기획서 12-1 규칙 1(얻기)과 2(효과). 유물 6개의 데이터와 전투 효과.</summary>
     public sealed class RelicTests
     {
-        private static RelicBook Book => MonsterDataFile.Relics;
+        private static RelicBook Book => MonsterRelicData.Relics;
 
         private static readonly string[] All =
             { "relic_ember_jar", "relic_warm_heart", "relic_hourglass", "relic_thorn_armor", "relic_red_fang", "relic_glass_sword" };
@@ -33,17 +34,46 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "Atk Percent 40", "Hp Percent -25" }, glass.Modifiers.Select(change => change.Stat + " " + change.Kind + " " + change.Value));
         }
 
-        private static void Rejects(Func<string, string> change, string message)
+        /// <summary>
+        /// 설명에 적힌 숫자가 효과의 숫자와 같은 순서, 같은 부호다(발동 조건 값, 효과 값, 보정 값 순서).
+        /// "4라운드마다 에너지 +2" 를 "2라운드마다 에너지 +4" 로, "최대 HP -25%" 를 "+25%" 로 바꾸면 실패한다.
+        /// </summary>
+        [Test]
+        public void Descriptions_ShowTheNumbersOfTheEffects()
         {
-            var error = Assert.Throws<ArgumentException>(() => MonsterDataFile.ReadRelics(change));
-            StringAssert.Contains(message, error.Message);
+            foreach (var relic in Book.Relics)
+            {
+                var written = System.Text.RegularExpressions.Regex.Matches(relic.Description, "[+-]?[0-9]+").Select(match => int.Parse(match.Value));
+                CollectionAssert.AreEqual(EffectNumbers(relic), written, relic.Id + ": " + relic.Description);
+            }
         }
 
-        private static string Once(string text, string from, string to)
+        private static IEnumerable<int> EffectNumbers(RelicDef relic)
         {
-            var at = text.IndexOf(from, StringComparison.Ordinal);
-            Assert.GreaterOrEqual(at, 0, from);
-            return text.Substring(0, at) + to + text.Substring(at + from.Length);
+            foreach (var skill in relic.Passives)
+            {
+                if (skill.TriggerParam.HasValue) yield return skill.TriggerParam.Value;
+                foreach (var effect in skill.Effects)
+                {
+                    switch (effect)
+                    {
+                        case EnergyEffect energy: yield return energy.Amount; break;
+                        case DamageEffect damage: yield return damage.CoefPercent.Whole; break;
+                        case AmountEffect amount:
+                            if (amount.CoefPercent.HasValue) yield return amount.CoefPercent.Value.Whole;
+                            if (amount.MaxHpPercent.HasValue) yield return amount.MaxHpPercent.Value.Whole;
+                            break;
+                    }
+                }
+            }
+
+            foreach (var change in relic.Modifiers) yield return change.Value.Whole;
+        }
+
+        private static void Rejects(Func<string, string> change, string message)
+        {
+            var error = Assert.Throws<ArgumentException>(() => MonsterRelicData.ReadRelics(change));
+            StringAssert.Contains(message, error.Message);
         }
 
         [Test]
@@ -98,7 +128,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void LockedRelic_AppearsOnlyOnceUnlocked()
         {
-            var book = MonsterDataFile.ReadRelics(text => Once(text, "\"unlockedByDefault\": true", "\"unlockedByDefault\": false"));
+            var book = MonsterRelicData.ReadRelics(text => Once(text, "\"unlockedByDefault\": true", "\"unlockedByDefault\": false"));
             var others = All.Skip(1).ToArray();
 
             CollectionAssert.IsEmpty(Offer(others, 1, book));

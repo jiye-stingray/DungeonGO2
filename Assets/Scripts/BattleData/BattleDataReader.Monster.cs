@@ -25,7 +25,6 @@ namespace DungeonGO2.Battle.Data
         private static readonly string[] TraitKeys = { "id", "name", "statChanges", "passiveId" };
         private static readonly string[] RelicFileKeys = { "offerCount", "relics" };
         private static readonly string[] RelicKeys = { "id", "name", "description", "passiveIds", "modifiers", "unlockedByDefault", "iconKey" };
-        private static readonly string[] RelicModifierKeys = { "stat", "kind", "value" };
 
         /// <summary>monsters.json, patterns.json, encounters.json, elite-traits.json 을 한 묶음으로. 구성의 마릿수 상한은 설정의 maxEnemies 다.</summary>
         public MonsterBook Monsters(byte[] monstersJson, byte[] patternsJson, byte[] encountersJson, byte[] traitsJson)
@@ -46,7 +45,8 @@ namespace DungeonGO2.Battle.Data
                 List(encounters, "tables").Select(ToTable),
                 List(encounters, "encounters").Select(ToEncounter),
                 new EliteTraits(List(traits, "traits").Select(ToTrait), Whole(traits, "firstStageChallenge")),
-                Config().MaxEnemies);
+                Config().MaxEnemies,
+                Config().StatLimits);
         }
 
         /// <summary>relics.json.</summary>
@@ -118,11 +118,7 @@ namespace DungeonGO2.Battle.Data
             CheckObject(relic, "relics", RelicKeys);
             NotNull(relic, "passiveIds", "modifiers");
             var id = Text(relic, "id");
-            var modifiers = List(relic, "modifiers").Select(modifier =>
-            {
-                CheckObject(modifier, "modifiers", RelicModifierKeys);
-                return new StatChange(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"));
-            });
+            var modifiers = List(relic, "modifiers").Select(modifier => ToChange(modifier, "modifiers"));
             return new RelicDef(id, Text(relic, "name"), Text(relic, "description"), List(relic, "passiveIds").Select(skill => SkillOf(ItemText(skill, "passiveIds"), "relic " + id)),
                 modifiers, Flag(relic, "unlockedByDefault"), Text(relic, "iconKey"));
         }
