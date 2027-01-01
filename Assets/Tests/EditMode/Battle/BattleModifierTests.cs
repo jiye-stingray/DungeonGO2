@@ -465,11 +465,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kitUnderTest.Battle.Subscribe(TriggerType.BattleStart, (type, unit, source) =>
                 kitUnderTest.Battle.AddModifier(kitUnderTest.Unit(0), Flat(StatType.Atk, 1)));
             kitUnderTest.Rules.OnFilterTargets = (battle, actor) => { asked++; Check(kitUnderTest); };
-            kitUnderTest.Rules.Pattern = unit => { asked++; Check(kitUnderTest); return null; };
 
             kitUnderTest.Step();
 
-            Assert.AreEqual(2, asked);
+            Assert.AreEqual(1, asked);
         }
 
         [Test]

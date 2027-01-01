@@ -1,0 +1,365 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DungeonGO2.Battle;
+using DungeonGO2.Battle.Monsters;
+using NUnit.Framework;
+using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
+
+namespace DungeonGO2.Tests.EditMode.Battle
+{
+    /// <summary>기획서 12 의 규칙 1(등급), 2(구성 뽑기), 3(배율), 5(면역), 7(엘리트 특성)과, 실제 데이터로 낸 규칙 4(패턴).</summary>
+    public sealed class MonsterRuleTests
+    {
+        private const string Table = "enc_chapter_1";
+
+        private static MonsterBook Book => MonsterDataFile.Book;
+
+        private static readonly EnergySetup Charging = new EnergySetup(3, 0, 0, 1);
+
+        private static MonsterDef Monster(UnitType grade, EnergySetup energy, PatternDef pattern, params SkillDef[] skills)
+        {
+            return new MonsterDef("mon", "몬스터", grade, Stats(300, 40, 8, energy), energy?.Initial, skills, pattern, new StatusCategory[0], "sprite");
+        }
+
+        private static PatternDef PatternOf(params string[] actions) => new PatternDef("pattern", new[] { new PatternPhase(100, actions) });
+
+        private static void Rejects(Func<MonsterDef> make, string message)
+        {
+            var error = Assert.Throws<ArgumentException>(() => make());
+            StringAssert.Contains(message, error.Message);
+        }
+
+        private static SkillDef Poke => Passive("poke", SkillTrigger.OnAfterAction, TargetType.ActionTarget, new DamageEffect(10));
+
+        // 규칙 1 등급
+
+        [Test]
+        public void Normal_HasNoActiveAndAtMostOnePassive()
+        {
+            Assert.DoesNotThrow(() => Monster(UnitType.Normal, null, null, Poke));
+            Rejects(() => Monster(UnitType.Normal, Charging, null, Skill(2, id: "slam")), "a Normal monster has no active skill");
+            Rejects(() => Monster(UnitType.Normal, null, null, Poke, Passive("other", SkillTrigger.OnBattleStart, TargetType.Self, new EnergyEffect(1))),
+                "a Normal monster has at most one passive");
+        }
+
+        [Test]
+        public void Elite_HasAtMostOneActive()
+        {
+            Assert.DoesNotThrow(() => Monster(UnitType.Elite, Charging, PatternOf("basic", "slam"), Skill(2, id: "slam"), Poke));
+            Rejects(() => Monster(UnitType.Elite, Charging, null, Skill(2, id: "slam"), Skill(1, id: "roar")), "an Elite monster has at most one active skill");
+        }
+
+        [Test]
+        public void Boss_HasOneToThreeActivesAndAPattern()
+        {
+            var four = Enumerable.Range(0, 4).Select(i => Skill(1, id: "s" + i)).ToArray();
+            Assert.DoesNotThrow(() => Monster(UnitType.Boss, Charging, PatternOf("s0", "s1", "s2"), four.Take(3).ToArray()));
+            Rejects(() => Monster(UnitType.Boss, Charging, PatternOf("basic"), Poke), "a Boss monster has 1 to 3 active skills");
+            Rejects(() => Monster(UnitType.Boss, Charging, PatternOf("s0"), four), "a Boss monster has 1 to 3 active skills");
+            Rejects(() => Monster(UnitType.Boss, Charging, null, Skill(2, id: "slam")), "a Boss monster needs a pattern");
+        }
+
+        [Test]
+        public void Energy_IsOnlyForMonstersWithActives()
+        {
+            Rejects(() => new MonsterDef("mon", "몬스터", UnitType.Normal, Stats(300, 40, 8, Charging), null, new SkillDef[0], null, new StatusCategory[0], "sprite"),
+                "energy stats must be 0 without active skills");
+            Rejects(() => Monster(UnitType.Normal, Charging, null), "initialEnergy is not allowed without active skills");
+            Rejects(() => new MonsterDef("mon", "몬스터", UnitType.Elite, Stats(300, 40, 8, Charging), null, new[] { Skill(2, id: "slam") }, null,
+                new StatusCategory[0], "sprite"), "initialEnergy is required");
+        }
+
+        [Test]
+        public void PatternItCannotFollow_IsRejected()
+        {
+            Rejects(() => Monster(UnitType.Boss, Charging, PatternOf("roar"), Skill(2, id: "slam")), "names roar, not one of its active skills");
+            Rejects(() => Monster(UnitType.Boss, Charging, PatternOf("slam"), Skill(4, id: "slam")), "can never pay for slam");
+            Rejects(() => Monster(UnitType.Boss, new EnergySetup(3, 1, 0, 0), PatternOf("slam"), Skill(2, id: "slam")), "can never pay for slam");
+            Rejects(() => Monster(UnitType.Normal, null, PatternOf("basic"), Poke), "a pattern needs energy");
+        }
+
+        [Test]
+        public void Immunity_OnlyForStatusCategoriesOnce()
+        {
+            StatusCategory[] immune = null;
+            MonsterDef Make() => new MonsterDef("mon", "몬스터", UnitType.Normal, Stats(300, 40, 8), null, new SkillDef[0], null, immune, "sprite");
+            immune = new[] { StatusCategory.Shield };
+            Rejects(Make, "immuneCategories can only have Dot, Control and StatMod");
+            immune = new[] { StatusCategory.Dot, StatusCategory.Dot };
+            Rejects(Make, "immuneCategories has a duplicate");
+            immune = new[] { StatusCategory.Dot, StatusCategory.Control, StatusCategory.StatMod };
+            Assert.DoesNotThrow(() => Make());
+        }
+
+        // 규칙 3 배율
+
+        private static string HpAtk(StatBlock stats) => stats[StatType.Hp] + "/" + stats[StatType.Atk];
+
+        [Test]
+        public void Scaling_GrowsByDepthAndChapter()
+        {
+            var king = Book.Monster("mon_slime_king").BaseStats;
+            Assert.AreEqual("900/50", HpAtk(Book.Scaling.Apply(king, 0, 1)));
+            Assert.AreEqual("1656/78", HpAtk(Book.Scaling.Apply(king, 14, 1)));
+            Assert.AreEqual("2649.6/124.8", HpAtk(Book.Scaling.Apply(king, 14, 2)));
+        }
+
+        [Test]
+        public void Scaling_RoundsDownInTenthsAndLeavesOtherStats()
+        {
+            var goblin = Book.Monster("mon_goblin").BaseStats;
+            var scaled = Book.Scaling.Apply(goblin, 1, 3);
+
+            // 220 × 1.06 × 1.6² = 596.992
+            Assert.AreEqual(StatNumber.FromTenths(5969), scaled[StatType.Hp]);
+            foreach (var stat in new[] { StatType.Def, StatType.Spd, StatType.CritDmg, StatType.Accuracy }) Assert.AreEqual(goblin[stat], scaled[stat], stat.ToString());
+        }
+
+        [Test]
+        public void Scaling_RejectsWrongInput()
+        {
+            Assert.Throws<ArgumentException>(() => Book.Scaling.Apply(Book.Monsters[0].BaseStats, -1, 1));
+            Assert.Throws<ArgumentException>(() => Book.Scaling.Apply(Book.Monsters[0].BaseStats, 0, 0));
+        }
+
+        [Test]
+        public void AssembledUnits_AreScaledAndInSlotOrder()
+        {
+            var party = EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 14, 1);
+
+            CollectionAssert.AreEqual(new[] { "mon_slime_king", "mon_slime_01", "mon_slime_01" }, party.Foes.Select(foe => foe.Setup.SourceId));
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, party.Foes.Select(foe => foe.Setup.SlotIndex));
+            Assert.AreEqual("1656/78", HpAtk(party.Foes[0].Setup.BaseStats));
+            Assert.AreEqual(UnitType.Boss, party.Foes[0].Setup.UnitType);
+            Assert.AreSame(Book.Monster("mon_slime_king").Pattern, party.Foes[0].Setup.Pattern);
+            Assert.IsTrue(party.Foes.SelectMany(foe => foe.Setup.Skills).All(skill => skill.Source == SkillSource.Monster));
+        }
+
+        [Test]
+        public void Assemble_RejectsADepthOutsideTheEncounter()
+        {
+            Assert.Throws<ArgumentException>(() => EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 13, 1));
+        }
+
+        // 규칙 2 구성 뽑기
+
+        private static EncounterDef Draw(EncounterNode node, int depth, string previous, IReadOnlyCollection<string> taken, int seed) =>
+            EncounterDraw.Encounter(Book, Table, node, depth, previous, taken, new BattleRandom(seed));
+
+        [Test]
+        public void Draw_GivesOnlyEncountersOfTheNodeAndDepth()
+        {
+            for (var seed = 0; seed < 200; seed++)
+            {
+                var drawn = Draw(EncounterNode.Battle, 0, null, null, seed);
+                CollectionAssert.Contains(new[] { "enc_slime_pair", "enc_goblin_pair", "enc_slime_goblin" }, drawn.Id);
+            }
+        }
+
+        [Test]
+        public void Draw_DoesNotRepeatThePreviousEncounter()
+        {
+            var seen = Enumerable.Range(0, 300).Select(seed => Draw(EncounterNode.Battle, 0, "enc_slime_pair", null, seed).Id).Distinct().OrderBy(id => id);
+
+            CollectionAssert.AreEqual(new[] { "enc_goblin_pair", "enc_slime_goblin" }, seen);
+        }
+
+        [Test]
+        public void Draw_RepeatsWhenThereIsNothingElse()
+        {
+            Assert.AreEqual("enc_slime_king", Draw(EncounterNode.Boss, 14, "enc_slime_king", new[] { "enc_slime_king" }, 1).Id);
+        }
+
+        [Test]
+        public void Draw_AvoidsOtherDoorsOnlyAfterThePrevious()
+        {
+            var taken = new[] { "enc_orc_warrior_goblin" };
+            for (var seed = 0; seed < 100; seed++)
+            {
+                Assert.AreEqual("enc_orc_warrior_goblin", Draw(EncounterNode.Elite, 8, "enc_orc_warrior", taken, seed).Id);
+                Assert.AreEqual("enc_orc_warrior", Draw(EncounterNode.Elite, 8, null, taken, seed).Id);
+            }
+        }
+
+        [Test]
+        public void Draw_FollowsTheWeights()
+        {
+            var book = MonsterDataFile.ReadBook("encounters.json", text =>
+            {
+                const string from = "\"weight\": 10";
+                var at = text.IndexOf(from, StringComparison.Ordinal);
+                return text.Substring(0, at) + "\"weight\": 30" + text.Substring(at + from.Length);
+            });
+            var random = new BattleRandom(7);
+            const int draws = 5000;
+            var slimes = Enumerable.Range(0, draws).Count(_ => EncounterDraw.Encounter(book, Table, EncounterNode.Battle, 0, null, null, random).Id == "enc_slime_pair");
+
+            // 30 / (30 + 10 + 10)
+            Assert.That(slimes / (double)draws, Is.InRange(0.56, 0.64));
+        }
+
+        [Test]
+        public void Draw_IsFixedByTheRandom()
+        {
+            string[] Run(int seed)
+            {
+                var random = new BattleRandom(seed);
+                return Enumerable.Range(0, 30).Select(i => EncounterDraw.Encounter(Book, Table, EncounterNode.Battle, i % 14, null, null, random).Id).ToArray();
+            }
+
+            CollectionAssert.AreEqual(Run(42), Run(42));
+            CollectionAssert.AreNotEqual(Run(42), Run(43));
+        }
+
+        [Test]
+        public void Draw_RejectsADepthWithoutEncounters()
+        {
+            var error = Assert.Throws<ArgumentException>(() => Draw(EncounterNode.Elite, 3, null, null, 1));
+            StringAssert.Contains("has no Elite encounter at depth 3", error.Message);
+        }
+
+        // 규칙 7 엘리트 특성
+
+        [Test]
+        public void Traits_StartFromTheThirdChallengeOnTheFirstStage()
+        {
+            var traits = Book.Traits;
+            Assert.IsFalse(traits.AppliesAt(0, 0));
+            Assert.IsFalse(traits.AppliesAt(0, 2));
+            Assert.IsTrue(traits.AppliesAt(0, 3));
+            Assert.IsTrue(traits.AppliesAt(1, 0));
+        }
+
+        [Test]
+        public void TraitDraw_SkipsThePreviousTraitAndCoversTheRest()
+        {
+            var random = new BattleRandom(3);
+            var seen = Enumerable.Range(0, 300).Select(_ => EncounterDraw.Trait(Book.Traits, "trait_tough", random).Id).Distinct().OrderBy(id => id);
+
+            CollectionAssert.AreEqual(new[] { "trait_enraged", "trait_swift", "trait_venomous" }, seen);
+        }
+
+        [Test]
+        public void Trait_GoesOnlyOnTheEliteAndNamesIt()
+        {
+            var party = EncounterAssembler.Assemble(Book, Book.Encounter("enc_orc_warrior_goblin"), 8, 1, Book.Traits["trait_swift"]);
+
+            Assert.AreEqual("재빠른 오크 전사", party.Foes[0].Name);
+            Assert.AreEqual("고블린", party.Foes[1].Name);
+            Assert.IsNull(party.Foes[1].Trait);
+            var scaled = Book.Scaling.Apply(Book.Monster("mon_orc_warrior").BaseStats, 8, 1);
+            Assert.AreEqual(scaled[StatType.Spd].Whole + 5, party.Foes[0].Setup.BaseStats[StatType.Spd].Whole);
+            Assert.AreEqual(scaled[StatType.Dodge].Whole + 10, party.Foes[0].Setup.BaseStats[StatType.Dodge].Whole);
+            Assert.AreEqual(Book.Monster("mon_goblin").BaseStats[StatType.Spd], party.Foes[1].Setup.BaseStats[StatType.Spd]);
+        }
+
+        [Test]
+        public void Trait_IsRejectedWithoutAnElite()
+        {
+            Assert.Throws<ArgumentException>(() => EncounterAssembler.Assemble(Book, Book.Encounter("enc_goblin_pair"), 1, 1, Book.Traits["trait_tough"]));
+        }
+
+        private static BattleTestKit Fight(string encounter, int depth, EliteTraitDef trait = null, int playerHp = 100000, int playerAtk = 1)
+        {
+            var party = EncounterAssembler.Assemble(Book, Book.Encounter(encounter), depth, 1, trait);
+            return new BattleTestKit(party.ApplyTo(Setup(Player(hp: playerHp, atk: playerAtk))));
+        }
+
+        [Test]
+        public void ToughTrait_RaisesDefInBattle()
+        {
+            var kit = Fight("enc_orc_warrior", 4, Book.Traits["trait_tough"]);
+
+            Assert.AreEqual(70, kit.Unit(1).Stats[StatType.Def].Whole);
+        }
+
+        [Test]
+        public void EnragedTrait_RaisesAtkOnceBelowHalf()
+        {
+            var kit = Fight("enc_orc_warrior", 4, Book.Traits["trait_enraged"]);
+            var orc = kit.Unit(1);
+            var before = orc.Stats[StatType.Atk];
+            var atk = new List<StatNumber>();
+            // 플레이어 턴이 끝날 때마다 절반 바로 위, 절반, 그 아래로 깎고 공격력을 적는다.
+            kit.On(TriggerType.TurnEnd, 0, () =>
+            {
+                if (atk.Count >= 3) return;
+                kit.DealPiercing(1, atk.Count == 0 ? orc.CurrentHp - orc.MaxHp / 2 - 1 : atk.Count == 1 ? 1 : 10, 0);
+                atk.Add(orc.Stats[StatType.Atk]);
+            });
+            while (atk.Count < 3) kit.Step();
+
+            // 최종 공격력은 정수로 버린다. 55 × 1.16 = 63.8 → 63, 63.8 × 1.4 = 89.32 → 89.
+            Assert.AreEqual(63, before.Whole);
+            CollectionAssert.AreEqual(new[] { 63, 89, 89 }, atk.Select(value => value.Whole));
+            CollectionAssert.AreEqual(new[] { "1 passive_trait_enraged" }, kit.Fired());
+        }
+
+        [Test]
+        public void VenomousTrait_PoisonsTheTargetSometimes()
+        {
+            var kit = Fight("enc_orc_warrior", 4, Book.Traits["trait_venomous"]);
+            kit.Step(60);
+
+            var fired = kit.Fired().Count(line => line == "1 passive_trait_venomous");
+            var acted = kit.Choices(1).Length;
+            Assert.Greater(fired, 0);
+            Assert.Less(fired, acted);
+        }
+
+        [Test]
+        public void MaskedOrc_PoisonsWithItsPassive()
+        {
+            var kit = Fight("enc_masked_orc_pair", 3);
+            kit.Step(80);
+
+            Assert.IsTrue(kit.Fired().Any(line => line.EndsWith(" passive_toxic_touch", StringComparison.Ordinal)));
+        }
+
+        // 규칙 5 면역
+
+        [Test]
+        public void Immunity_GoesIntoTheBattleUnit()
+        {
+            var book = MonsterDataFile.ReadBook("monsters.json", text =>
+            {
+                const string from = "\"immuneCategories\": []";
+                var at = text.IndexOf(from, StringComparison.Ordinal);
+                return text.Substring(0, at) + "\"immuneCategories\": [\"Dot\"]" + text.Substring(at + from.Length);
+            });
+            var party = EncounterAssembler.Assemble(book, book.Encounter("enc_slime_goblin"), 0, 1);
+
+            CollectionAssert.AreEqual(new[] { StatusCategory.Dot }, party.Foes[0].Setup.ImmuneCategories);
+            var burn = Passive("burn_all", SkillTrigger.OnBattleStart, TargetType.AllEnemies, new ApplyStatusEffect(Burn));
+            var kit = new BattleTestKit(party.ApplyTo(Setup(Player(hp: 100000, skills: burn))));
+            kit.Step(3);
+
+            Assert.AreEqual(0, kit.Unit(1).Statuses.Count);
+            Assert.AreEqual(1, kit.Unit(2).Statuses.Count);
+        }
+
+        // 규칙 4 실제 보스 패턴
+
+        [Test]
+        public void SlimeKing_FollowsItsPatternAndTurnsAtHalf()
+        {
+            var kit = Fight("enc_slime_king", 14);
+            var king = kit.Unit(1);
+            // 세 번째 행동(slam) 뒤, 에너지가 0 일 때 HP 를 절반으로 만든다.
+            kit.On(TriggerType.TurnEnd, 1, () =>
+            {
+                if (kit.Choices(1).Length == 3) kit.DealPiercing(1, king.CurrentHp - king.MaxHp / 2, 0);
+            });
+            while (kit.Choices(1).Length < 11) kit.Step();
+
+            var actions = kit.Choices(1).Select(choice => choice.SkillInstanceId == null
+                ? "basic"
+                : king.Skills.Single(skill => skill.InstanceId == choice.SkillInstanceId).Def.Id.Replace("skill_king_", "")).ToArray();
+
+            // 50% 단계는 roar 부터 시작하고, 에너지가 모자란 동안은 일반 공격하며 자리를 지킨다.
+            CollectionAssert.AreEqual(new[] { "basic", "basic", "slam", "basic", "basic", "roar", "basic", "basic", "slam", "basic", "basic" }, actions);
+            Assert.AreEqual(1, king.PatternPhase);
+        }
+    }
+}

@@ -1,0 +1,117 @@
+using System.IO;
+using System.Linq;
+using DungeonGO2.Battle.Monsters;
+using DungeonGO2.BattleLab;
+using NUnit.Framework;
+
+namespace DungeonGO2.BattleLabTests
+{
+    /// <summary>BattleLab 의 구성 방식(--encounters). 데이터는 BattleLab 출력 폴더에 복사된 것을 읽는다.</summary>
+    public class EncounterLabTests
+    {
+        private static (int Code, string Out, string Err) Cli(params string[] args)
+        {
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var code = LabCli.Run(args, output, error);
+            return (code, output.ToString(), error.ToString());
+        }
+
+        private static EncounterReport Small(int threads = 4, bool relics = false, int startHp = 100) =>
+            EncounterLab.Run(new EncounterOptions { Games = 3, Threads = threads, Relics = relics, StartHpPercent = startHp });
+
+        [Test]
+        public void EveryDepthOfTheTable_HasRows()
+        {
+            var report = Small();
+
+            CollectionAssert.AreEqual(Enumerable.Range(0, 15), report.Rows.Select(row => row.Depth).Distinct());
+            Assert.IsTrue(report.Rows.All(row => row.Games == 3 && row.Errors == 0), report.Rows.FirstOrDefault(row => row.Errors > 0)?.FirstError);
+            Assert.AreEqual("enc_slime_king", report.Rows.Single(row => row.Node == EncounterNode.Boss).Encounter);
+            // 엘리트 구성은 특성 없음과 특성 넷으로 다섯 줄이다.
+            Assert.AreEqual(5, report.Rows.Count(row => row.Depth == 4 && row.Node == EncounterNode.Elite));
+            CollectionAssert.IsEmpty(report.RelicRows);
+        }
+
+        [Test]
+        public void Report_DoesNotDependOnThreads()
+        {
+            Assert.AreEqual(EncounterLab.WriteCsv(Small(1, true)), EncounterLab.WriteCsv(Small(8, true)));
+        }
+
+        [Test]
+        public void Relics_RunEveryRelicOnRowsWithoutATrait()
+        {
+            var report = Small(relics: true);
+            var plain = report.Rows.Count(row => row.Trait == "-");
+
+            Assert.AreEqual(6 * plain, report.RelicRows.Count);
+            Assert.AreEqual(6, report.RelicRows.Select(row => row.Relic).Distinct().Count());
+            StringAssert.Contains("relic_glass_sword", EncounterLab.WriteTable(report));
+        }
+
+        [Test]
+        public void LowStartHp_CountsLossFromTheStart()
+        {
+            var report = Small(startHp: 30);
+
+            Assert.IsTrue(report.Rows.All(row => row.HpLostPercent <= 30.0 + 1e-9));
+            Assert.AreEqual(300, EncounterLab.StartHp(1000, 30));
+            Assert.AreEqual(1, EncounterLab.StartHp(2, 1));
+        }
+
+        private static EncounterRow Row(int depth, EncounterNode node, int wins, double hpLost) =>
+            new EncounterRow { Depth = depth, Node = node, Games = 100, Wins = wins, HpLostPercent = hpLost };
+
+        [Test]
+        public void Gaps_AreMarkedWithinTheSameDepthAndNode()
+        {
+            var rows = new[]
+            {
+                Row(1, EncounterNode.Battle, 100, 5), Row(1, EncounterNode.Battle, 75, 5),
+                Row(1, EncounterNode.Elite, 50, 5),
+                Row(2, EncounterNode.Battle, 100, 5), Row(2, EncounterNode.Battle, 100, 30),
+                Row(3, EncounterNode.Battle, 100, 5), Row(3, EncounterNode.Battle, 85, 20)
+            };
+
+            EncounterLab.MarkGaps(rows, 20);
+
+            CollectionAssert.AreEqual(new[] { true, true, false, true, true, false, false }, rows.Select(row => row.Gap));
+        }
+
+        [TestCase("--start-hp", "0")]
+        [TestCase("--start-hp", "101")]
+        [TestCase("--relics", "some")]
+        [TestCase("--gap", "-1")]
+        [TestCase("--chapter", "0")]
+        [TestCase("--format", "json")]
+        [TestCase("--battle", "x.json")]
+        public void WrongArguments_AreRejected(string name, string value)
+        {
+            var (code, output, error) = Cli("--encounters", "enc_chapter_1", name, value);
+
+            Assert.AreEqual(1, code);
+            Assert.IsEmpty(output);
+            Assert.AreEqual(1, error.Trim().Split('\n').Length, error);
+        }
+
+        [Test]
+        public void UnknownTable_IsRejected()
+        {
+            var (code, _, error) = Cli("--encounters", "enc_nothing", "--games", "1");
+
+            Assert.AreEqual(1, code);
+            StringAssert.Contains("unknown encounter table: enc_nothing", error);
+        }
+
+        [Test]
+        public void Cli_WritesTheTable()
+        {
+            var (code, output, _) = Cli("--encounters", "enc_chapter_1", "--games", "2", "--threads", "2");
+
+            Assert.AreEqual(0, code);
+            StringAssert.StartsWith("encounters table=enc_chapter_1 chapter=1 games=2", output);
+            StringAssert.Contains("enc_slime_king", output);
+        }
+    }
+}
