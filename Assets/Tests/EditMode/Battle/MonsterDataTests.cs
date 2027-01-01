@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.Monsters;
 using NUnit.Framework;
+using static DungeonGO2.Tests.EditMode.Battle.MonsterDataFile;
 
 namespace DungeonGO2.Tests.EditMode.Battle
 {
@@ -152,13 +153,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
             StringAssert.Contains(message, error.Message);
         }
 
-        private static string Once(string text, string from, string to)
-        {
-            var at = text.IndexOf(from, StringComparison.Ordinal);
-            Assert.GreaterOrEqual(at, 0, from);
-            return text.Substring(0, at) + to + text.Substring(at + from.Length);
-        }
-
         [Test]
         public void UnknownFields_AreRejected()
         {
@@ -215,6 +209,35 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 "has no Boss encounter at depth 14");
             Rejects("encounters.json", text => Regex.Replace(text, "\"minDepth\": 4,\n            \"maxDepth\": 13", "\"minDepth\": 5,\n            \"maxDepth\": 13"),
                 "has no Elite encounter at depth 4");
+        }
+
+        /// <summary>전투의 스탯 한도 밖이면 전투를 만들 때가 아니라 읽을 때 거절한다. 엘리트는 특성을 더한 값까지 본다.</summary>
+        [Test]
+        public void StatsOutsideTheLimits_AreRejected()
+        {
+            Rejects("monsters.json", text => Once(text, "\"critRate\": 0", "\"critRate\": 101"), "monster mon_slime_01: ");
+            Rejects("monsters.json", text => Once(text, "\"atk\": 40", "\"atk\": 0"), "monster mon_slime_01: ");
+            Rejects("elite-traits.json", text => Once(text, "\"dodge\": 10", "\"dodge\": 70"), "monster mon_orc_warrior with trait_swift: ");
+        }
+
+        /// <summary>에너지는 정수로 충전되므로 0.5 는 충전이 아니다. 그 패턴은 스킬 자리에서 영영 멈춘다.</summary>
+        [Test]
+        public void HalfAnEnergyGain_CannotPayThePattern()
+        {
+            Rejects("monsters.json", text => Once(text, "\"energyGainPerBasic\": 1", "\"energyGainPerBasic\": 0.5"), "can never pay for skill_orc_swing");
+        }
+
+        [Test]
+        public void EmptyTablesOrEncounters_AreRejected()
+        {
+            Rejects("encounters.json", text => Regex.Replace(text, "\"encounters\": \\[.*\\]\\s*\\}\\s*$", "\"encounters\": []\n}", RegexOptions.Singleline),
+                "monsters, tables and encounters must not be empty");
+        }
+
+        [Test]
+        public void WeightsPastTheLargestInt_AreRejected()
+        {
+            Rejects("encounters.json", text => Regex.Replace(text, "\"weight\": 10", "\"weight\": 1000000000"), "the weights add up past");
         }
 
         [Test]

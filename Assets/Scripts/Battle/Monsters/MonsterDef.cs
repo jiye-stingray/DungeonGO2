@@ -59,10 +59,11 @@ namespace DungeonGO2.Battle.Monsters
             if (pattern != null)
             {
                 if (!hasEnergy) throw new ArgumentException(Fail("a pattern needs energy"));
-                var missing = pattern.SkillIds.FirstOrDefault(action => owned.Count(skill => skill.Id == action && skill.Kind == SkillKind.Active) != 1);
+                var missing = pattern.Unresolved(owned);
                 if (missing != null) throw new ArgumentException(Fail("pattern " + pattern.Id + " names " + missing + ", not one of its active skills"));
                 // 모자라면 일반 공격하고 같은 자리에 머무르므로(12 규칙 4-5), 언젠가 낼 수 없는 스킬은 패턴을 거기서 멈춰 세운다.
-                var charges = baseStats[StatType.EnergyGainPerBasic].Tenths > 0 || baseStats[StatType.EnergyGainPerTurn].Tenths > 0;
+                // 에너지는 정수로 충전된다. 0.5 같은 값은 충전하지 않는다.
+                var charges = baseStats[StatType.EnergyGainPerBasic].Whole > 0 || baseStats[StatType.EnergyGainPerTurn].Whole > 0;
                 var stuck = owned.Where(skill => pattern.SkillIds.Contains(skill.Id))
                     .FirstOrDefault(skill => skill.Cost > baseStats[StatType.EnergyMax].Whole || (!charges && skill.Cost > initialEnergy));
                 if (stuck != null) throw new ArgumentException(Fail("pattern " + pattern.Id + " can never pay for " + stuck.Id));

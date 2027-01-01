@@ -185,12 +185,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Draw_FollowsTheWeights()
         {
-            var book = MonsterDataFile.ReadBook("encounters.json", text =>
-            {
-                const string from = "\"weight\": 10";
-                var at = text.IndexOf(from, StringComparison.Ordinal);
-                return text.Substring(0, at) + "\"weight\": 30" + text.Substring(at + from.Length);
-            });
+            var book = MonsterDataFile.ReadBook("encounters.json", text => MonsterDataFile.Once(text, "\"weight\": 10", "\"weight\": 30"));
             var random = new BattleRandom(7);
             const int draws = 5000;
             var slimes = Enumerable.Range(0, draws).Count(_ => EncounterDraw.Encounter(book, Table, EncounterNode.Battle, 0, null, null, random).Id == "enc_slime_pair");
@@ -322,12 +317,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Immunity_GoesIntoTheBattleUnit()
         {
-            var book = MonsterDataFile.ReadBook("monsters.json", text =>
-            {
-                const string from = "\"immuneCategories\": []";
-                var at = text.IndexOf(from, StringComparison.Ordinal);
-                return text.Substring(0, at) + "\"immuneCategories\": [\"Dot\"]" + text.Substring(at + from.Length);
-            });
+            var book = MonsterDataFile.ReadBook("monsters.json", text => MonsterDataFile.Once(text, "\"immuneCategories\": []", "\"immuneCategories\": [\"Dot\"]"));
             var party = EncounterAssembler.Assemble(book, book.Encounter("enc_slime_goblin"), 0, 1);
 
             CollectionAssert.AreEqual(new[] { StatusCategory.Dot }, party.Foes[0].Setup.ImmuneCategories);

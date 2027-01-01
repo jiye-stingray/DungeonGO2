@@ -5,6 +5,7 @@ using DungeonGO2.Battle;
 using DungeonGO2.Battle.Monsters;
 using DungeonGO2.Battle.Relics;
 using NUnit.Framework;
+using static DungeonGO2.Tests.EditMode.Battle.MonsterDataFile;
 using static DungeonGO2.Tests.EditMode.Battle.BattleTestKit;
 
 namespace DungeonGO2.Tests.EditMode.Battle
@@ -33,17 +34,43 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "Atk Percent 40", "Hp Percent -25" }, glass.Modifiers.Select(change => change.Stat + " " + change.Kind + " " + change.Value));
         }
 
+        /// <summary>설명에 적힌 숫자와 효과의 숫자가 같다. 설명이나 효과 한쪽만 바꾸면 실패한다.</summary>
+        [Test]
+        public void Descriptions_ShowTheNumbersOfTheEffects()
+        {
+            foreach (var relic in Book.Relics)
+            {
+                var written = System.Text.RegularExpressions.Regex.Matches(relic.Description, "[0-9]+").Select(match => int.Parse(match.Value)).OrderBy(n => n);
+                CollectionAssert.AreEqual(EffectNumbers(relic).OrderBy(n => n), written, relic.Id + ": " + relic.Description);
+            }
+        }
+
+        private static IEnumerable<int> EffectNumbers(RelicDef relic)
+        {
+            foreach (var skill in relic.Passives)
+            {
+                if (skill.TriggerParam.HasValue) yield return skill.TriggerParam.Value;
+                foreach (var effect in skill.Effects)
+                {
+                    switch (effect)
+                    {
+                        case EnergyEffect energy: yield return Math.Abs(energy.Amount); break;
+                        case DamageEffect damage: yield return damage.CoefPercent.Whole; break;
+                        case AmountEffect amount:
+                            if (amount.CoefPercent.HasValue) yield return amount.CoefPercent.Value.Whole;
+                            if (amount.MaxHpPercent.HasValue) yield return amount.MaxHpPercent.Value.Whole;
+                            break;
+                    }
+                }
+            }
+
+            foreach (var change in relic.Modifiers) yield return Math.Abs(change.Value.Whole);
+        }
+
         private static void Rejects(Func<string, string> change, string message)
         {
             var error = Assert.Throws<ArgumentException>(() => MonsterDataFile.ReadRelics(change));
             StringAssert.Contains(message, error.Message);
-        }
-
-        private static string Once(string text, string from, string to)
-        {
-            var at = text.IndexOf(from, StringComparison.Ordinal);
-            Assert.GreaterOrEqual(at, 0, from);
-            return text.Substring(0, at) + to + text.Substring(at + from.Length);
         }
 
         [Test]

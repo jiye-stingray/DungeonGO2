@@ -18,7 +18,7 @@ namespace DungeonGO2.BattleLabTests
         }
 
         private static EncounterReport Small(int threads = 4, bool relics = false, int startHp = 100) =>
-            EncounterLab.Run(new EncounterOptions { Games = 3, Threads = threads, Relics = relics, StartHpPercent = startHp });
+            EncounterLab.Run(new EncounterOptions { Games = 3, Threads = threads, Relics = relics, StartHpPercent = startHp }, () => new AutoStyle());
 
         [Test]
         public void EveryDepthOfTheTable_HasRows()
@@ -26,7 +26,7 @@ namespace DungeonGO2.BattleLabTests
             var report = Small();
 
             CollectionAssert.AreEqual(Enumerable.Range(0, 15), report.Rows.Select(row => row.Depth).Distinct());
-            Assert.IsTrue(report.Rows.All(row => row.Games == 3 && row.Errors == 0), report.Rows.FirstOrDefault(row => row.Errors > 0)?.FirstError);
+            Assert.IsTrue(report.Rows.All(row => row.Games == 3 && row.Finished == 3), report.Rows.FirstOrDefault(row => row.Errors > 0)?.FirstError);
             Assert.AreEqual("enc_slime_king", report.Rows.Single(row => row.Node == EncounterNode.Boss).Encounter);
             // 엘리트 구성은 특성 없음과 특성 넷으로 다섯 줄이다.
             Assert.AreEqual(5, report.Rows.Count(row => row.Depth == 4 && row.Node == EncounterNode.Elite));
@@ -36,18 +36,18 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void Report_DoesNotDependOnThreads()
         {
-            Assert.AreEqual(EncounterLab.WriteCsv(Small(1, true)), EncounterLab.WriteCsv(Small(8, true)));
+            Assert.AreEqual(EncounterCli.WriteCsv(Small(1, true)), EncounterCli.WriteCsv(Small(8, true)));
         }
 
         [Test]
         public void Relics_RunEveryRelicOnRowsWithoutATrait()
         {
             var report = Small(relics: true);
-            var plain = report.Rows.Count(row => row.Trait == "-");
+            var plain = report.Rows.Count(row => row.Trait == null);
 
             Assert.AreEqual(6 * plain, report.RelicRows.Count);
             Assert.AreEqual(6, report.RelicRows.Select(row => row.Relic).Distinct().Count());
-            StringAssert.Contains("relic_glass_sword", EncounterLab.WriteTable(report));
+            StringAssert.Contains("relic_glass_sword", EncounterCli.WriteTable(report));
         }
 
         [Test]
@@ -60,8 +60,8 @@ namespace DungeonGO2.BattleLabTests
             Assert.AreEqual(1, EncounterLab.StartHp(2, 1));
         }
 
-        private static EncounterRow Row(int depth, EncounterNode node, int wins, double hpLost) =>
-            new EncounterRow { Depth = depth, Node = node, Games = 100, Wins = wins, HpLostPercent = hpLost };
+        private static EncounterRow Row(int depth, EncounterNode node, int wins, double hpLost, string relic = null) =>
+            new EncounterRow { Depth = depth, Node = node, Games = 100, Finished = 100, Wins = wins, HpLostPercent = hpLost, Relic = relic };
 
         [Test]
         public void Gaps_AreMarkedWithinTheSameDepthAndNode()
@@ -79,10 +79,40 @@ namespace DungeonGO2.BattleLabTests
             CollectionAssert.AreEqual(new[] { true, true, false, true, true, false, false }, rows.Select(row => row.Gap));
         }
 
+        /// <summary>유물 줄도 같은 유물끼리 차이를 본다. 유물 없는 줄과는 섞지 않는다.</summary>
+        [Test]
+        public void RelicRows_AreComparedWithinTheSameRelic()
+        {
+            var rows = new[]
+            {
+                Row(8, EncounterNode.Battle, 100, 5, "relic_ember_jar"), Row(8, EncounterNode.Battle, 100, 40, "relic_ember_jar"),
+                Row(8, EncounterNode.Battle, 100, 5), Row(8, EncounterNode.Battle, 100, 20, "relic_red_fang"), Row(8, EncounterNode.Battle, 100, 21)
+            };
+
+            EncounterLab.MarkGaps(rows, 20);
+
+            CollectionAssert.AreEqual(new[] { true, true, false, false, false }, rows.Select(row => row.Gap));
+        }
+
+        /// <summary>끝나지 않은 판은 승률의 분모에 넣지 않고 따로 센다.</summary>
+        [Test]
+        public void UnfinishedGames_AreLeftOutOfTheWinRate()
+        {
+            var report = EncounterLab.Run(new EncounterOptions { Games = 10, StepLimit = 9, Threads = 2 }, () => new AutoStyle());
+            var row = report.Rows.First();
+
+            Assert.Greater(row.Unfinished, 0);
+            Assert.AreEqual(row.Games, row.Finished + row.Unfinished + row.Errors);
+            Assert.AreEqual(row.Finished == 0 ? 0 : 100.0 * row.Wins / row.Finished, row.WinPercent);
+            StringAssert.Contains("unfinished=", EncounterCli.WriteTable(report));
+        }
+
         [TestCase("--start-hp", "0")]
         [TestCase("--start-hp", "101")]
         [TestCase("--relics", "some")]
         [TestCase("--gap", "-1")]
+        [TestCase("--gap", "NaN")]
+        [TestCase("--seed", "2147483647")]
         [TestCase("--chapter", "0")]
         [TestCase("--format", "json")]
         [TestCase("--battle", "x.json")]

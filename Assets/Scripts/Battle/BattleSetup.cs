@@ -107,11 +107,8 @@ namespace DungeonGO2.Battle
         private static void ValidatePattern(UnitSetup unit)
         {
             if (unit.Pattern == null) return;
-            foreach (var id in unit.Pattern.SkillIds)
-            {
-                var count = unit.Skills.Count(skill => skill.Def.Id == id && skill.Def.Kind == SkillKind.Active);
-                if (count != 1) throw new ArgumentException("pattern " + unit.Pattern.Id + ": " + id + " must be one active skill of " + unit.SourceId);
-            }
+            var id = unit.Pattern.Unresolved(unit.Skills.Select(skill => skill.Def));
+            if (id != null) throw new ArgumentException("pattern " + unit.Pattern.Id + ": " + id + " must be one active skill of " + unit.SourceId);
         }
 
         private static void ValidateUnit(UnitSetup unit, UnitType unitType)

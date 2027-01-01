@@ -15,7 +15,7 @@
 
 ## 확인한 것과 증거
 
-테스트: `BattlePatternTests`(20), `MonsterDataTests`(16), `MonsterRuleTests`(28), `RelicTests`(19), `EncounterLabTests`(14).
+테스트: `BattlePatternTests`(21), `MonsterDataTests`(20), `MonsterRuleTests`(28), `RelicTests`(20), `EncounterLabTests`(18).
 
 실제 데이터의 슬라임 킹(진행도 14)은 일반·일반·내려찍기를 되풀이하다, HP 50% 아래에서 다음 자기 턴부터 포효로 시작하는 둘째 단계로 간다. 에너지가 모자란 동안은 일반 공격하며 자리를 지킨다.
 

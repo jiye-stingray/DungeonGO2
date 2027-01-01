@@ -13,14 +13,17 @@ namespace DungeonGO2.Battle.Monsters
         private readonly Dictionary<string, MonsterDef> _monsters;
 
         public MonsterBook(MonsterScaling scaling, IEnumerable<MonsterDef> monsters, IEnumerable<EncounterTable> tables, IEnumerable<EncounterDef> encounters,
-            EliteTraits traits, int maxEnemies)
+            EliteTraits traits, int maxEnemies, StatLimits limits)
         {
             Scaling = scaling ?? throw new ArgumentException("scaling is null");
             Traits = traits ?? throw new ArgumentException("traits is null");
             if (maxEnemies < 1) throw new ArgumentException("maxEnemies must be 1 or more");
+            if (limits == null) throw new ArgumentException("limits is null");
             var monsterList = Unique(monsters, monster => monster.Id, "monster");
             var tableList = Unique(tables, table => table.Id, "encounter table");
             var encounterList = Unique(encounters, encounter => encounter.Id, "encounter");
+            if (monsterList.Length == 0 || tableList.Length == 0 || encounterList.Length == 0) throw new ArgumentException("monsters, tables and encounters must not be empty");
+            foreach (var monster in monsterList) CheckStats(monster, traits, limits);
 
             var sprite = monsterList.GroupBy(monster => monster.SpriteKey).FirstOrDefault(group => group.Count() > 1);
             if (sprite != null) throw new ArgumentException("monsters " + string.Join(", ", sprite.Select(monster => monster.Id)) + " share the sprite " + sprite.Key);
@@ -31,6 +34,29 @@ namespace DungeonGO2.Battle.Monsters
             Encounters = Array.AsReadOnly(encounterList);
             foreach (var encounter in encounterList) Check(encounter, maxEnemies);
             foreach (var table in tableList) CheckCovered(table);
+            var heavy = tableList.FirstOrDefault(table => encounterList.Where(encounter => encounter.TableId == table.Id).Sum(encounter => (long)encounter.Weight) > int.MaxValue);
+            if (heavy != null) throw new ArgumentException("encounter table " + heavy.Id + ": the weights add up past " + int.MaxValue);
+        }
+
+        /// <summary>
+        /// 기본 스탯(엘리트는 특성마다 더한 것까지)이 전투의 스탯 한도 안이어야 한다. 배율은 한도가 없는 Hp·Atk 만 키우므로 따로 보지 않는다.
+        /// </summary>
+        private static void CheckStats(MonsterDef monster, EliteTraits traits, StatLimits limits)
+        {
+            var variants = monster.UnitType == UnitType.Elite
+                ? traits.Traits.Select(trait => (Name: " with " + trait.Id, Stats: trait.ApplyTo(monster.BaseStats))).Prepend(("", monster.BaseStats))
+                : new[] { (Name: "", Stats: monster.BaseStats) };
+            foreach (var (name, stats) in variants)
+            {
+                try
+                {
+                    _ = new StatSheet(stats, new StatModifier[0], limits);
+                }
+                catch (ArgumentException e)
+                {
+                    throw new ArgumentException("monster " + monster.Id + name + ": " + e.Message);
+                }
+            }
         }
 
         public MonsterScaling Scaling { get; }

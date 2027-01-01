@@ -71,8 +71,7 @@ namespace DungeonGO2.Battle.Monsters
         private static UnitSetup Unit(MonsterScaling scaling, MonsterDef monster, EliteTraitDef trait, int slot, int depth, int chapter)
         {
             var scaled = scaling.Apply(monster.BaseStats, depth, chapter);
-            var stats = trait == null ? scaled : new StatBlock(stat =>
-                trait.StatChanges.TryGetValue(stat, out var change) ? StatNumber.FromTenths(scaled[stat].Tenths + change.Tenths) : scaled[stat]);
+            var stats = trait == null ? scaled : trait.ApplyTo(scaled);
             var skills = monster.Skills.Select(def => new SkillSetup(def, SkillSource.Monster)).ToList();
             if (trait?.Passive != null) skills.Add(new SkillSetup(trait.Passive, SkillSource.Monster));
             return new UnitSetup

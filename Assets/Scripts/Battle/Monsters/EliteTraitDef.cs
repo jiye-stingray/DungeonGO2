@@ -30,6 +30,13 @@ namespace DungeonGO2.Battle.Monsters
         /// <summary>진행도 배율을 곱한 기본값에 더한다. 퍼센트형 스탯은 퍼센트 포인트다.</summary>
         public IReadOnlyDictionary<StatType, StatNumber> StatChanges { get; }
         public SkillDef Passive { get; }
+
+        /// <summary>stats 에 스탯 변경을 더한 것. 바꾸지 않는 스탯은 그대로다.</summary>
+        public StatBlock ApplyTo(StatBlock stats)
+        {
+            if (stats == null) throw new ArgumentException("stats is null");
+            return new StatBlock(stat => StatChanges.TryGetValue(stat, out var change) ? StatNumber.FromTenths(stats[stat].Tenths + change.Tenths) : stats[stat]);
+        }
     }
 
     /// <summary>특성 목록과 붙는 때(12 규칙 7-2).</summary>
