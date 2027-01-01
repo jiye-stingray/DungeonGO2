@@ -5,7 +5,7 @@ using UnityEngine;
 namespace DungeonGO2.Battle.View.Screen
 {
     /// <summary>화면에서 누를 수 있는 것.</summary>
-    public enum HudButton { None, Attack, Skill0, Skill1, Skill2, Skill3, Speed, Auto, Continue, Retry, Exit, Pick }
+    public enum HudButton { None, Attack, Skill0, Skill1, Skill2, Skill3, Speed, Auto, Continue, Retry, Exit, Pick, Relic }
 
     /// <summary>스킬 칸 하나.</summary>
     public sealed class SkillSlotView
@@ -93,6 +93,12 @@ namespace DungeonGO2.Battle.View.Screen
         public ResultView Result;
         /// <summary>판 고르기 목록. null 이면 보이지 않는다.</summary>
         public IReadOnlyList<PickView> Picks;
+        /// <summary>위 막대 아래 벽 위에 얻은 순서로 놓는 유물 칸. 모험 밖의 판이면 비어 있다.</summary>
+        public IReadOnlyList<RelicBadge> Relics = new RelicBadge[0];
+        /// <summary>발동해 반짝이는 유물 칸(Relics 의 순서).</summary>
+        public ISet<int> RelicLit = new HashSet<int>();
+        /// <summary>설명 창을 연 유물 칸. 없으면 -1.</summary>
+        public int OpenRelic = -1;
         public int PickPressed = -1;
     }
 }

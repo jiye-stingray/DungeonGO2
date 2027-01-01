@@ -20,6 +20,14 @@ namespace DungeonGO2.Battle.View.Screen
             p.SpritePart(sprite, part, cell.x + 1 + (16 - width) / 2, cell.y + 1 + (16 - height) / 2, order);
         }
 
+        /// <summary>귀퉁이를 2단 계단으로 깎은 네모(시안의 rounded).</summary>
+        public static void Rounded(PixelPainter p, int x, int y, int w, int h, Color32 color, int order)
+        {
+            p.Rect(x + 2, y, w - 4, h, color, order);
+            p.Rect(x + 1, y + 1, w - 2, h - 2, color, order);
+            p.Rect(x, y + 2, w, h - 4, color, order);
+        }
+
         /// <summary>9분할 패널: 바깥 1px #222222, 안쪽 윗변 1px 밝은 돌, 면, 귀퉁이 1px 깎음.</summary>
         public static void Panel(PixelPainter p, int x, int y, int w, int h, int order, Color32? face = null, Color32? top = null)
         {

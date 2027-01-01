@@ -93,6 +93,7 @@ namespace DungeonGO2.Battle.View.Screen
             DrawField(fit.VisibleCanvas);
             if (s.Units != null && s.Hud != null) DrawBattle(s);
             DrawTopBar(s);
+            DrawRelics(s);
             DrawBottom(s);
             if (s.Toast != null) DrawToast(s.Toast);
             if (s.Result != null || s.Picks != null)
@@ -254,6 +255,45 @@ namespace DungeonGO2.Battle.View.Screen
         }
 
         // ---------------------------------------------------------------- 위 막대
+
+        // ---------------------------------------------------------------- 유물 줄
+
+        /// <summary>유물 칸 하나의 자리: x = 2 + 19·i, y 26, 18×18.</summary>
+        public static RectInt RelicCell(int index) => new RectInt(2 + 19 * index, 26, 18, 18);
+
+        /// <summary>유물 칸의 누르는 자리. 칸 사이 1px 은 왼쪽 칸이 맡는다.</summary>
+        public static RectInt RelicTap(int index, int count) => new RectInt(2 + 19 * index, 26, index < count - 1 ? 19 : 18, 18);
+
+        /// <summary>유물 설명 창의 윗변.</summary>
+        public const int RelicTooltipY = 48;
+
+        /// <summary>위 막대 바로 아래 벽 위의 유물 줄과, 연 칸의 설명 창. 시안 mock_adv.py 의 relic_strip 과 같다.</summary>
+        private void DrawRelics(HudScene s)
+        {
+            var relics = s.Relics;
+            if (relics == null) return;
+            for (var i = 0; i < relics.Count; i++)
+            {
+                var cell = RelicCell(i);
+                var lit = s.RelicLit.Contains(i);
+                _p.Rect(cell.x, cell.y, 18, 18, Palette.Outline, PanelOrder);
+                _p.Rect(cell.x + 1, cell.y + 1, 16, 16, lit || i == s.OpenRelic ? Palette.White : Palette.Stone2, PanelOrder);
+                _p.Rect(cell.x + 2, cell.y + 2, 14, 14, Palette.Stone1, PanelOrder);
+                if (relics[i].Icon != null) _p.Sprite(relics[i].Icon, cell.x + 1, cell.y + 1, PanelOrder);
+                if (lit && _art.relicSpark != null)
+                {
+                    _p.Sprite(_art.relicSpark, cell.x + 14, cell.y - 2, PanelOrder);
+                    _p.Sprite(_art.relicSpark, cell.x - 2, cell.y + 14, PanelOrder);
+                }
+
+                _targets.Add(new HudTarget(RelicTap(i, relics.Count), HudButton.Relic, i, null));
+            }
+
+            if (s.OpenRelic < 0 || s.OpenRelic >= relics.Count) return;
+            var open = relics[s.OpenRelic];
+            var anchor = RelicCell(s.OpenRelic);
+            RelicTooltip.Draw(_p, G9, G7, anchor.x + 9, RelicTooltipY, open.Name, open.Description, open.Origin, ToastOrder);
+        }
 
         private void DrawTopBar(HudScene s)
         {

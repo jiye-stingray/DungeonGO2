@@ -65,6 +65,8 @@ namespace DungeonGO2.Battle.View.Screen
         public Sprite targetRing;
         public Sprite critFlash;
         public Sprite shieldBreak;
+        [Tooltip("유물이 발동할 때 칸 귀퉁이에 찍는 반짝임(카드 화면의 진화 반짝임 f0)")]
+        public Sprite relicSpark;
 
         [Header("결과 창")]
         public Sprite chest;

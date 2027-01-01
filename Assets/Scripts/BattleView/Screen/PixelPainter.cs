@@ -35,6 +35,12 @@ namespace DungeonGO2.Battle.View.Screen
         /// </summary>
         private float Depth => -_used * 0.0001f;
 
+        /// <summary>
+        /// 재질을 따로 주지 않은 사각형·그림·글자를 모두 이 재질로 그린다. 팝업 뒤를 팩 색표 안에서 한 단계 어둡게 그릴 때 잠깐 켠다.
+        /// null 이면 기본 재질이다.
+        /// </summary>
+        public Material Tint { get; set; }
+
         /// <summary>이번 프레임에 그린 렌더러 수.</summary>
         public int Used => _used;
 
@@ -57,7 +63,7 @@ namespace DungeonGO2.Battle.View.Screen
         public void Rect(int x, int y, int w, int h, Color32 color, int order)
         {
             if (w <= 0 || h <= 0) return;
-            var r = Next(order, Solid(color), null);
+            var r = Next(order, Solid(color), Tint);
             r.flipX = false;
             r.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(x, -(y + h)), Depth);
             r.transform.localScale = new Vector3(w, h, 1);
@@ -67,7 +73,7 @@ namespace DungeonGO2.Battle.View.Screen
         public void Sprite(Sprite sprite, int x, int y, int order, bool flipX = false, Material material = null)
         {
             if (sprite == null) return;
-            var r = Next(order, sprite, material);
+            var r = Next(order, sprite, material ? material : Tint);
             var w = PixelSnap.Width(sprite);
             var h = PixelSnap.Height(sprite);
             var pivot = new Vector2Int(Mathf.RoundToInt(sprite.pivot.x), Mathf.RoundToInt(sprite.pivot.y));

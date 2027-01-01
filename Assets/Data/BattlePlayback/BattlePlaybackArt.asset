@@ -101,6 +101,54 @@ MonoBehaviour:
     - {fileID: 21300000, guid: a7e05b445f82141d5b666966a0e59bc2, type: 3}
     run: []
     hit: {fileID: 0}
+  - sourceId: mon_goblin
+    idle:
+    - {fileID: 21300000, guid: f72dc1f10d5a94447bc8a10801e1d775, type: 3}
+    - {fileID: 21300000, guid: be3e611be07a94ddd81501906dad2340, type: 3}
+    - {fileID: 21300000, guid: 80e0c118974944d48bb55eab756ce2b0, type: 3}
+    - {fileID: 21300000, guid: 179c2818965704678b4c583268b8fa76, type: 3}
+    run:
+    - {fileID: 21300000, guid: 11c50cdc705aa4fd9b0f5df5faf87de4, type: 3}
+    - {fileID: 21300000, guid: 2328c5919a2eb48828695c149076d010, type: 3}
+    - {fileID: 21300000, guid: 9f18eea501e1e4db2b01e319829ec800, type: 3}
+    - {fileID: 21300000, guid: 1553592a8619d49f1891f4185f47fa24, type: 3}
+    hit: {fileID: 0}
+  - sourceId: mon_skeleton
+    idle:
+    - {fileID: 21300000, guid: bf05573c290ea46a5b22185e12648679, type: 3}
+    - {fileID: 21300000, guid: 8c697084f70a94c17b7f595ab88c1ea3, type: 3}
+    - {fileID: 21300000, guid: 253e41dbf11ee4f2abe9f80d6afcc06f, type: 3}
+    - {fileID: 21300000, guid: ef17788a68217411baa2cfe90b7bdce0, type: 3}
+    run:
+    - {fileID: 21300000, guid: bbacda64e60ae4aeeac7c0cb953477db, type: 3}
+    - {fileID: 21300000, guid: 6f09333dab34543d098fd3c3db571fc7, type: 3}
+    - {fileID: 21300000, guid: ecdac3e3de5dc45e3906beb0de69d33b, type: 3}
+    - {fileID: 21300000, guid: e5cca58d8357447f782e5e712193bc10, type: 3}
+    hit: {fileID: 0}
+  - sourceId: mon_masked_orc
+    idle:
+    - {fileID: 21300000, guid: 45487384151794218a2f819e1ced03f4, type: 3}
+    - {fileID: 21300000, guid: 919e78dbbb2934da0ae7079d58670a5c, type: 3}
+    - {fileID: 21300000, guid: cc66a7def626242d493aade7476ee532, type: 3}
+    - {fileID: 21300000, guid: ee0f961cd64ef475f8a9c4ca052db812, type: 3}
+    run:
+    - {fileID: 21300000, guid: feed60314bd1b4c70a217b7b383c72e9, type: 3}
+    - {fileID: 21300000, guid: 2a42fdccb0eb242c28701011b31258a2, type: 3}
+    - {fileID: 21300000, guid: ae2180514f61044cea4dd520843e0dbb, type: 3}
+    - {fileID: 21300000, guid: ac7478d40ec6540369b8fc3d28054057, type: 3}
+    hit: {fileID: 0}
+  - sourceId: mon_orc_warrior
+    idle:
+    - {fileID: 21300000, guid: 7d907f7ff24f9455f8aa57712de27048, type: 3}
+    - {fileID: 21300000, guid: 0ec100dd58af74f50b8d61bb35318c07, type: 3}
+    - {fileID: 21300000, guid: b761896d9ca73456c91f864fee246cb0, type: 3}
+    - {fileID: 21300000, guid: 5a91dc71bc4d44e87a32bb3318e262a5, type: 3}
+    run:
+    - {fileID: 21300000, guid: 2964922eeb49544d5906ccd9466783a2, type: 3}
+    - {fileID: 21300000, guid: 6ce49631e3b424f14920b316f2b9ad28, type: 3}
+    - {fileID: 21300000, guid: 420fb8c7cdfa14ecf9a5315f90e689b8, type: 3}
+    - {fileID: 21300000, guid: 8b2b229a6124e4492998dd4af1647fda, type: 3}
+    hit: {fileID: 0}
   defaultAlly:
     sourceId: 
     idle:
