@@ -61,17 +61,6 @@ namespace DungeonGO2.Adventure
         /// <summary>지금까지 뜬 3택의 수(건너뛰기 포함). 다음 3택의 번호다.</summary>
         public int OfferCount { get; }
 
-        /// <summary>
-        /// 기록을 처음부터 얹는다. strict 면 카드가 그때의 후보에서 왔는지, 유물이 겹치지 않는지 본다(저장한 상태를 이을 때).
-        /// 맞지 않으면 ArgumentException 이다.
-        /// </summary>
-        public static AdventureHand Build(AdventureData data, AugmentRules rules, IEnumerable<AdventureGain> gains, bool strict)
-        {
-            var hand = Empty;
-            foreach (var gain in gains) hand = hand.Add(data, rules, gain, strict);
-            return hand;
-        }
-
         /// <summary>기록 하나를 얹은 새 결과.</summary>
         public AdventureHand Add(AdventureData data, AugmentRules rules, AdventureGain gain, bool strict)
         {

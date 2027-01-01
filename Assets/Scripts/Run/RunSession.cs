@@ -202,7 +202,7 @@ namespace DungeonGO2.Run
         {
             var s = _state;
             var maxHp = MaxHpOf(owned);
-            var hp = Math.Max(1, Math.Min(maxHp, s.Hp + Math.Max(0, maxHp - s.MaxHp)));
+            var hp = (int)Math.Max(1, RunHp.AfterMaxChange(s.Hp, s.MaxHp, maxHp));
             _state = new RunState(s.RunSeed, RunPhase.Battle, s.BattleIndex + 1, hp, maxHp, nextOrder, owned, null, null, s.Picks.Append(pick));
         }
 

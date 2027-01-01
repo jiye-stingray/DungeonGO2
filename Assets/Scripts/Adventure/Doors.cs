@@ -16,12 +16,14 @@ namespace DungeonGO2.Adventure
         /// <summary>한 갈림길에 전투 문은 둘까지다. 둘째는 첫째와 다른 구성일 때만 나온다(규칙 2-3).</summary>
         public const int MaxBattleDoors = 2;
 
-        /// <summary>depth 의 갈림길 문 묶음을 뽑는다. rooms 는 지금까지 들어간 방이다.</summary>
-        public static IReadOnlyList<Door> Draw(AdventureData data, int runSeed, int challenge, IReadOnlyList<Room> rooms, int depth)
+        /// <summary>그 자리의 갈림길 문 묶음을 뽑는다. 챕터 데이터로 최소 문 수를 채울 수 없으면 ArgumentException 이다.</summary>
+        public static IReadOnlyList<Door> Draw(AdventureData data, AdventureSpot spot)
         {
             var chapter = data.Chapter;
+            var rooms = spot.Before;
+            var depth = spot.Depth;
             if (chapter.SlotAt(depth) != RoomSlot.Crossroad) throw new ArgumentException("depth " + depth + " is not a crossroad");
-            var random = RunSeeds.Map(runSeed, depth);
+            var random = RunSeeds.Map(spot.RunSeed, depth);
             var count = random.Range(chapter.MinDoors, chapter.MaxDoors);
 
             var kinds = new List<RoomKind> { RoomKind.Battle };
@@ -33,6 +35,8 @@ namespace DungeonGO2.Adventure
                 var roll = random.Range(1, pool.Sum(pair => pair.Value));
                 kinds.Add(pool.First(pair => (roll -= pair.Value) <= 0).Key);
             }
+
+            if (kinds.Count < chapter.MinDoors) throw new ArgumentException("chapter " + chapter.Id + " cannot fill " + chapter.MinDoors + " doors at depth " + depth);
 
             var doors = new List<Door>();
             foreach (var kind in kinds)
@@ -46,7 +50,7 @@ namespace DungeonGO2.Adventure
 
                 var taken = doors.Where(door => door.EncounterId != null).Select(door => door.EncounterId).ToList();
                 var encounter = EncounterDraw.Encounter(data.Monsters, chapter.EncounterTableId, node.Value, depth, PreviousEncounter(rooms), taken, random);
-                doors.Add(new Door(kind, encounter.Id, TraitFor(data, challenge, rooms, depth, encounter, random)));
+                doors.Add(new Door(kind, encounter.Id, TraitFor(data, spot, encounter, random)));
             }
 
             for (var i = doors.Count - 1; i > 0; i--)
@@ -59,24 +63,27 @@ namespace DungeonGO2.Adventure
         }
 
         /// <summary>고정 방(스테이지 첫 방, 스테이지 마지막 엘리트, 보스)에 들어갈 때 그 방을 만든다. 구성은 그 depth 의 갈림길 줄기로 뽑는다(12 규칙 2-4).</summary>
-        public static Room FixedRoom(AdventureData data, int runSeed, int challenge, IReadOnlyList<Room> rooms, int depth)
+        public static Room FixedRoom(AdventureData data, AdventureSpot spot)
         {
             var chapter = data.Chapter;
+            var depth = spot.Depth;
             var kind = chapter.FixedKind(depth);
-            var random = RunSeeds.Map(runSeed, depth);
-            var encounter = EncounterDraw.Encounter(data.Monsters, chapter.EncounterTableId, ChapterDef.NodeOf(kind).Value, depth, PreviousEncounter(rooms), null, random);
-            return new Room(depth, kind, encounter.Id, TraitFor(data, challenge, rooms, depth, encounter, random));
+            var random = RunSeeds.Map(spot.RunSeed, depth);
+            var encounter = EncounterDraw.Encounter(data.Monsters, chapter.EncounterTableId, ChapterDef.NodeOf(kind).Value, depth, PreviousEncounter(spot.Before), null, random);
+            return new Room(depth, kind, encounter.Id, TraitFor(data, spot, encounter, random));
         }
 
         /// <summary>
         /// 문 묶음이 규칙 2 를 지키는지 본다. 맞지 않으면 ArgumentException 이다. 저장한 문을 이을 때와 뽑기의 시험이 쓴다.
         /// 문 수, 전투 문, 종류 중복, 첫 스테이지 엘리트, 앞 방과 같은 종류, 상점, 보스 앞 쉼터, 남은 이벤트, 구성과 특성.
         /// </summary>
-        public static void Check(AdventureData data, int challenge, IReadOnlyList<Room> rooms, int depth, IReadOnlyList<Door> doors)
+        public static void Check(AdventureData data, AdventureSpot spot, IReadOnlyList<Door> doors)
         {
             var chapter = data.Chapter;
+            var rooms = spot.Before;
+            var depth = spot.Depth;
             if (chapter.SlotAt(depth) != RoomSlot.Crossroad) throw new ArgumentException("depth " + depth + " is not a crossroad");
-            if (doors == null || doors.Count == 0 || doors.Count > chapter.MaxDoors) throw new ArgumentException("a crossroad has 1 to " + chapter.MaxDoors + " doors");
+            if (doors == null || doors.Count < chapter.MinDoors || doors.Count > chapter.MaxDoors) throw new ArgumentException("a crossroad has " + chapter.MinDoors + " to " + chapter.MaxDoors + " doors");
             var battles = doors.Where(door => door.Kind == RoomKind.Battle).ToList();
             if (battles.Count == 0) throw new ArgumentException("a crossroad has a battle door");
             if (battles.Count > MaxBattleDoors || battles.Select(door => door.EncounterId).Distinct().Count() != battles.Count)
@@ -96,7 +103,7 @@ namespace DungeonGO2.Adventure
             if (doors.Any(door => chapter.RoomWeights[door.Kind] == 0)) throw new ArgumentException("a door kind has weight 0");
 
             var previousTrait = PreviousTrait(rooms);
-            var traits = data.Monsters.Traits.AppliesAt(chapter.StageOf(depth), challenge);
+            var traits = data.Monsters.Traits.AppliesAt(chapter.StageOf(depth), spot.Challenge);
             foreach (var door in doors)
             {
                 var node = ChapterDef.NodeOf(door.Kind);
@@ -177,10 +184,10 @@ namespace DungeonGO2.Adventure
         internal static string PreviousTrait(IReadOnlyList<Room> rooms) => rooms.LastOrDefault(room => room.TraitId != null)?.TraitId;
 
         /// <summary>엘리트 구성에 특성이 붙는 단계면 바로 앞 엘리트와 다른 특성을 뽑는다(12 규칙 7).</summary>
-        private static string TraitFor(AdventureData data, int challenge, IReadOnlyList<Room> rooms, int depth, EncounterDef encounter, BattleRandom random)
+        private static string TraitFor(AdventureData data, AdventureSpot spot, EncounterDef encounter, BattleRandom random)
         {
-            if (encounter.Node != EncounterNode.Elite || !HasElite(data, encounter.Id) || !data.Monsters.Traits.AppliesAt(data.Chapter.StageOf(depth), challenge)) return null;
-            return EncounterDraw.Trait(data.Monsters.Traits, PreviousTrait(rooms), random).Id;
+            if (encounter.Node != EncounterNode.Elite || !HasElite(data, encounter.Id) || !data.Monsters.Traits.AppliesAt(data.Chapter.StageOf(spot.Depth), spot.Challenge)) return null;
+            return EncounterDraw.Trait(data.Monsters.Traits, PreviousTrait(spot.Before), random).Id;
         }
     }
 }

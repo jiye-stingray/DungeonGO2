@@ -89,7 +89,7 @@ namespace DungeonGO2.AdventureTests
                     crossroads++;
                     var broken = RuleTwo(a.Rooms, a.Depth, a.Doors);
                     Assert.IsEmpty(broken, "seed " + seed + " depth " + a.Depth + ": " + string.Join(", ", a.Doors));
-                    Assert.DoesNotThrow(() => Doors.Check(Data, 0, a.Rooms, a.Depth, a.Doors), "seed " + seed);
+                    Assert.DoesNotThrow(() => Doors.Check(Data, new AdventureSpot(seed, 0, a.Rooms), a.Doors), "seed " + seed);
                 });
                 Assert.IsTrue(adventure.IsOver, "seed " + seed);
             }
@@ -186,6 +186,9 @@ namespace DungeonGO2.AdventureTests
                     Assert.AreEqual(steps[i].Seen, AdventurePilot.Describe(load.Adventure), "seed " + seed + " step " + i);
                     CollectionAssert.AreEqual(Bytes(steps[i].Run), Bytes(SavedRun.Of(load.Adventure)));
                     resumedAt[load.Adventure.Phase]++;
+                    // 어느 차례에서 포기해도 그 모험을 잇는다.
+                    var quit = AdventureSession.Restore(Data, steps[i].Run.Adventure);
+                    if (quit.Abandon()) Assert.DoesNotThrow(() => AdventureSession.Restore(Data, quit.State), "abandoned at seed " + seed + " step " + i);
                     var finished = AdventurePilot.Play(load.Adventure, choose, fight);
                     Assert.AreEqual(end, AdventurePilot.Describe(finished), "seed " + seed + " step " + i);
                     CollectionAssert.AreEqual(endBytes, Bytes(SavedRun.Of(finished)));

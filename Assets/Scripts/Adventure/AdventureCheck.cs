@@ -39,24 +39,90 @@ namespace DungeonGO2.Adventure
             var maxHp = player.MaxHp(hand);
             if (s.Hp < 0 || s.Hp > maxHp) throw new ArgumentException("hp is out of range");
             if ((s.Phase == AdventurePhase.Lost) != (s.Hp == 0)) throw new ArgumentException("only a lost adventure has hp 0");
-            if (s.Coins < 0 || s.Coins > MaxCoins(data, rooms.Count)) throw new ArgumentException("coins is out of range");
+            if (s.Phase == AdventurePhase.Battle && rooms.Count == 1 && s.Hp != maxHp) throw new ArgumentException("the first battle starts with full hp");
+            if (!PossibleCoins(data, s, open).Contains(s.Coins)) throw new ArgumentException("coins " + s.Coins + " do not match the rooms");
 
             CheckPhase(data, rules, s, hand);
             return (player, hand, maxHp);
         }
 
         /// <summary>
-        /// 방 n 개로 모을 수 있는 코인의 상한. 방마다 전투·엘리트·보스·유물 대신·보물 코인과 이벤트가 주는 가장 큰 코인을 모두 받는다고 친다.
-        /// 실제로는 이보다 적다. 손상된 큰 값이 보상을 더하다 넘치지 않게 막는다.
+        /// 들어간 방과 기록으로 지금 있을 수 있는 코인. 이긴 전투·유물 대신·이벤트 결과의 코인은 방에서 정해진다.
+        /// 보물에서 코인과 회복 중 무엇을 골랐는지는 적지 않으므로 보물 방마다 두 갈래다. 포기한 모험의 마지막 방은 어디까지 했는지 몰라 모두 받는다.
+        /// HP 는 전투 결과를 적지 않아 이렇게 셀 수 없다.
         /// </summary>
-        private static long MaxCoins(AdventureData data, int rooms)
+        private static HashSet<long> PossibleCoins(AdventureData data, AdventureState s, int open)
+        {
+            var totals = new HashSet<long> { 0 };
+            var last = s.Rooms.Count - 1;
+            for (var i = 0; i < s.Rooms.Count; i++)
+            {
+                var room = s.Rooms[i];
+                var here = i != open ? RoomCoins(data, s, room)
+                    : s.Phase == AdventurePhase.Lost && i == last ? RoomCoins(data, s, room).Concat(PartialCoins(data, s, room)).Append(0L)
+                    : OpenCoins(data, s, room);
+                totals = new HashSet<long>(totals.SelectMany(total => here.Select(add => total + add)));
+            }
+
+            return totals;
+        }
+
+        /// <summary>끝난 방의 코인. 보물은 코인 또는 회복이다.</summary>
+        private static IEnumerable<long> RoomCoins(AdventureData data, AdventureState s, Room room)
+        {
+            switch (room.Kind)
+            {
+                case RoomKind.Treasure:
+                    return new long[] { 0, data.Chapter.Coins.Treasure };
+                case RoomKind.Event:
+                    return new[] { EventCoins(data, room) + (room.EncounterId != null ? BattleCoins(data, s, room) : 0) };
+                case RoomKind.Rest:
+                    return new long[] { 0 };
+                default:
+                    return new[] { BattleCoins(data, s, room) };
+            }
+        }
+
+        /// <summary>끝나지 않은 지금 방의 코인. 이긴 뒤의 유물·3택 차례면 전투 코인이, 이벤트 전투 앞이면 이벤트 결과가 든다.</summary>
+        private static IEnumerable<long> OpenCoins(AdventureData data, AdventureState s, Room room)
+        {
+            switch (s.Phase)
+            {
+                case AdventurePhase.Battle:
+                    return new[] { room.Kind == RoomKind.Event ? EventCoins(data, room) : 0 };
+                case AdventurePhase.Relic:
+                    return new long[] { BattleReward(data, room) };
+                case AdventurePhase.Offer:
+                case AdventurePhase.Replace:
+                case AdventurePhase.Won:
+                    return RoomCoins(data, s, room);
+                default:
+                    return new long[] { 0 };
+            }
+        }
+
+        /// <summary>포기한 방에서 가능한 중간 값: 이벤트 결과만 얹고 그 전투 전, 유물 차례(유물 대신 코인 전).</summary>
+        private static IEnumerable<long> PartialCoins(AdventureData data, AdventureState s, Room room) =>
+            room.Kind == RoomKind.Event ? new[] { EventCoins(data, room) } : room.Node != null ? new long[] { BattleReward(data, room) } : Array.Empty<long>();
+
+        private static long EventCoins(AdventureData data, Room room) =>
+            room.Option == null ? 0 : data.Event(room.EventId).Options[room.Option.Value].Branches[room.Branch.Value].Effects
+                .Where(effect => effect.Kind == EventEffectKind.Coins).Sum(effect => (long)effect.Value);
+
+        /// <summary>그 방의 전투를 이긴 코인(전투, 엘리트, 보스).</summary>
+        private static long BattleReward(AdventureData data, Room room)
         {
             var coins = data.Chapter.Coins;
-            var eventCoins = data.Chapter.EventIds.Select(data.Event)
-                .SelectMany(def => def.Options).SelectMany(option => option.Branches)
-                .Select(branch => branch.Effects.Where(effect => effect.Kind == EventEffectKind.Coins).Sum(effect => (long)Math.Max(0, effect.Value)))
-                .DefaultIfEmpty(0).Max();
-            return rooms * ((long)coins.Battle + coins.Elite + coins.Boss + coins.RelicFallback + coins.Treasure + eventCoins);
+            return room.Node == EncounterNode.Boss ? coins.Boss : room.Node == EncounterNode.Elite ? coins.Elite : coins.Battle;
+        }
+
+        /// <summary>이긴 코인에, 엘리트면서 고를 유물이 없었으면 유물 대신 코인을 더한다. 그때 가진 유물은 그 방 앞에서 얻은 것이다.</summary>
+        private static long BattleCoins(AdventureData data, AdventureState s, Room room)
+        {
+            if (room.Node != EncounterNode.Elite) return BattleReward(data, room);
+            var owned = s.Gains.Where(gain => gain.Kind == AdventureGainKind.Relic && gain.Depth < room.Depth).Select(gain => gain.RelicId).ToList();
+            var empty = RelicDraw.Offer(data.Relics, owned, Array.Empty<string>(), RunSeeds.Relic(s.RunSeed, room.Depth)).Count == 0;
+            return BattleReward(data, room) + (empty ? data.Chapter.Coins.RelicFallback : 0);
         }
 
         /// <summary>
@@ -92,14 +158,14 @@ namespace DungeonGO2.Adventure
             var chapter = data.Chapter;
             var room = s.Rooms[i];
             if (room.Depth != i) throw new ArgumentException("room " + i + " has depth " + room.Depth);
-            var before = s.Rooms.Take(i).ToList();
+            var spot = AdventureSpot.At(s, i);
             if (chapter.SlotAt(i) != RoomSlot.Crossroad)
             {
-                if (!room.Equals(Doors.FixedRoom(data, s.RunSeed, s.Challenge, before, i))) throw new ArgumentException("room " + i + " does not match the seed");
+                if (!room.Equals(Doors.FixedRoom(data, spot))) throw new ArgumentException("room " + i + " does not match the seed");
                 return;
             }
 
-            var doors = Doors.Draw(data, s.RunSeed, s.Challenge, before, i);
+            var doors = Doors.Draw(data, spot);
             if (room.Kind != RoomKind.Event)
             {
                 if (room.EventId != null || room.Option != null || room.Branch != null) throw new ArgumentException("room " + i + " is not an event");
@@ -108,7 +174,7 @@ namespace DungeonGO2.Adventure
             }
 
             if (doors.All(door => door.Kind != RoomKind.Event)) throw new ArgumentException("room " + i + " was not a door");
-            var eventId = EventDraw.Pick(data, s.RunSeed, before, i);
+            var eventId = EventDraw.Pick(data, spot);
             if (room.EventId != eventId || room.TraitId != null) throw new ArgumentException("event room " + i + " does not match the seed");
             if (room.Option == null)
             {
@@ -118,7 +184,7 @@ namespace DungeonGO2.Adventure
 
             var def = data.Event(eventId);
             if (room.Option < 0 || room.Option >= def.Options.Count) throw new ArgumentException("event room " + i + " option is out of range");
-            var (branch, encounter) = EventDraw.Roll(data, s.RunSeed, before, i, def.Options[room.Option.Value]);
+            var (branch, encounter) = EventDraw.Roll(data, spot, def.Options[room.Option.Value]);
             if (room.Branch != branch || room.EncounterId != encounter) throw new ArgumentException("event room " + i + " result does not match the seed");
         }
 
@@ -149,7 +215,7 @@ namespace DungeonGO2.Adventure
 
                 var cards = Count(AdventureGainKind.Card);
                 var wantsCard = node != null && node != EncounterNode.Boss && !isOpen;
-                if (either ? cards > 1 || (cards == 1 && node == null) : cards != (wantsCard ? 1 : 0)) throw new ArgumentException("room " + i + " has " + cards + " card gains");
+                if (either ? cards > 1 || (cards == 1 && (node == null || node == EncounterNode.Boss)) : cards != (wantsCard ? 1 : 0)) throw new ArgumentException("room " + i + " has " + cards + " card gains");
                 if (here.Any(gain => gain.Kind == AdventureGainKind.Card) && here.Last(gain => gain.Kind == AdventureGainKind.Card) != here.Last())
                 {
                     throw new ArgumentException("room " + i + " gains something after its card");
@@ -197,8 +263,9 @@ namespace DungeonGO2.Adventure
                 {
                     var depth = s.Rooms.Count;
                     if (depth > chapter.LastDepth || chapter.SlotAt(depth) != RoomSlot.Crossroad) throw new ArgumentException("depth " + depth + " is not a crossroad");
-                    Doors.Check(data, s.Challenge, s.Rooms, depth, s.Doors);
-                    if (!s.Doors.SequenceEqual(Doors.Draw(data, s.RunSeed, s.Challenge, s.Rooms, depth))) throw new ArgumentException("doors do not match the seed");
+                    var spot = AdventureSpot.Next(s);
+                    Doors.Check(data, spot, s.Doors);
+                    if (!s.Doors.SequenceEqual(Doors.Draw(data, spot))) throw new ArgumentException("doors do not match the seed");
                     break;
                 }
                 case AdventurePhase.Battle:

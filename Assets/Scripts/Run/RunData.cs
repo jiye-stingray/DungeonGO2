@@ -51,7 +51,7 @@ namespace DungeonGO2.Run
         }
 
         /// <summary>런 순서 파일(trial-run.json 같은 것)을 읽는다. 잘못된 내용은 ArgumentException 이다.</summary>
-        public static RunPlan Read(byte[] json) => RunDataReader.Plan(json);
+        public static RunPlan Read(byte[] json) => RunDataReader.Guard(() => RunDataReader.Plan(json));
 
         public string RunId { get; }
         public RunStart Start { get; }
@@ -161,7 +161,7 @@ namespace DungeonGO2.Run
         public static RunData Read(RunFiles files)
         {
             if (files == null) throw new ArgumentException("files is null");
-            try
+            return RunDataReader.Guard(() =>
             {
                 if (files.Skills == null || files.Skills.Count == 0) throw new ArgumentException("skills is null or empty");
                 var battles = new BattleDataReader(files.Skills, new[] { Need(files.Statuses, "statuses") }, Need(files.Config, "config"));
@@ -193,13 +193,7 @@ namespace DungeonGO2.Run
                 }
 
                 return new RunData(battles, catalog, plan, battleFiles, character, weapon, startPets);
-            }
-            catch (Exception e) when (e is KeyNotFoundException || e is FormatException || e is OverflowException || e is InvalidCastException ||
-                                      e is NullReferenceException || e is XmlException)
-            {
-                // 전투 데이터 읽기(BattleDataReader)는 잘못된 내용을 이 예외들로 알린다. 부르는 쪽은 ArgumentException 하나만 받는다.
-                throw new ArgumentException(e.GetType().Name + ": " + e.Message);
-            }
+            });
         }
 
         private static byte[] Need(byte[] bytes, string name) => bytes ?? throw new ArgumentException(name + " is null");
@@ -211,6 +205,23 @@ namespace DungeonGO2.Run
     /// </summary>
     internal static class RunDataReader
     {
+        /// <summary>
+        /// 읽기를 돌리고, 잘못된 내용이 낸 다른 예외를 ArgumentException 으로 바꾼다.
+        /// JSON 읽기와 전투 데이터 읽기(BattleDataReader)는 잘못된 내용을 이 예외들로 알린다. 부르는 쪽은 ArgumentException 하나만 받는다.
+        /// </summary>
+        public static T Guard<T>(Func<T> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception e) when (e is KeyNotFoundException || e is FormatException || e is OverflowException || e is InvalidCastException ||
+                                      e is NullReferenceException || e is XmlException)
+            {
+                throw new ArgumentException(e.GetType().Name + ": " + e.Message);
+            }
+        }
+
         /// <summary>런의 판 파일에는 적만 둔다. 플레이어와 펫은 런의 시작 구성으로 조립한다.</summary>
         public static void CheckEnemiesOnly(string name, byte[] battle)
         {

@@ -28,7 +28,7 @@ namespace DungeonGO2.BattleLab
             ["--statuses"] = (request, value) => request.Options.Statuses = value,
             ["--characters"] = (request, value) => request.Options.Characters = value,
             ["--pets"] = (request, value) => request.Options.Pets = value,
-            ["--skills"] = (request, value) => request.Options.Skills = File.Exists(value) ? new[] { value } : value.Split(','),
+            ["--skills"] = (request, value) => request.Options.Skills = BattleFiles.Paths(value),
             ["--augments"] = (request, value) => request.Options.Augments = value,
             ["--monsters"] = (request, value) => request.Options.Monsters = value,
             ["--relics"] = (request, value) => request.Options.Relics = value,

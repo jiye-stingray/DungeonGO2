@@ -94,6 +94,31 @@ namespace DungeonGO2.Adventure
     }
 
     /// <summary>얻은 것 기록의 종류.</summary>
+    /// <summary>
+    /// 방 하나를 뽑는 자리: 런 시드, 도전 단계, 그 앞에 들어간 방. 뽑을 방의 depth 는 앞 방의 수다.
+    /// 갈림길 문, 고정 방, 이벤트 뽑기가 이것 하나를 받는다.
+    /// </summary>
+    public sealed class AdventureSpot
+    {
+        public AdventureSpot(int runSeed, int challenge, IReadOnlyList<Room> before)
+        {
+            RunSeed = runSeed;
+            Challenge = challenge;
+            Before = before ?? throw new ArgumentException("before is null");
+        }
+
+        public int RunSeed { get; }
+        public int Challenge { get; }
+        public IReadOnlyList<Room> Before { get; }
+        public int Depth => Before.Count;
+
+        /// <summary>상태의 다음 방을 뽑는 자리.</summary>
+        public static AdventureSpot Next(AdventureState state) => new AdventureSpot(state.RunSeed, state.Challenge, state.Rooms);
+
+        /// <summary>상태의 depth 번째 방을 뽑은 자리.</summary>
+        public static AdventureSpot At(AdventureState state, int depth) => new AdventureSpot(state.RunSeed, state.Challenge, state.Rooms.Take(depth).ToList());
+    }
+
     public enum AdventureGainKind
     {
         /// <summary>3택에서 고른 카드. 건너뛰기는 AugmentId 가 null 이다.</summary>

@@ -87,7 +87,7 @@ namespace DungeonGO2.Tests.EditMode.Adventure
                 AdventurePilot.Play(New(seed), AdventurePilot.RandomChoice(seed), AdventurePilot.FakeWin(5), adventure =>
                 {
                     if (adventure.Phase != AdventurePhase.Crossroad) return;
-                    Assert.DoesNotThrow(() => Doors.Check(Data, 0, adventure.Rooms, adventure.Depth, adventure.Doors), "seed " + seed);
+                    Assert.DoesNotThrow(() => Doors.Check(Data, new AdventureSpot(seed, 0, adventure.Rooms), adventure.Doors), "seed " + seed);
                     Assert.That(adventure.Doors.Count, Is.InRange(Data.Chapter.MinDoors, Data.Chapter.MaxDoors), "seed " + seed);
                 });
             }
@@ -103,7 +103,7 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             Data.Monsters.Candidates(Data.Chapter.EncounterTableId, EncounterNode.Battle, depth).First(encounter => encounter.Id != previous).Id;
 
         private static string CheckProblem(IReadOnlyList<Room> rooms, int depth, params Door[] doors) =>
-            Assert.Throws<ArgumentException>(() => Doors.Check(Data, 0, rooms, depth, doors)).Message;
+            Assert.Throws<ArgumentException>(() => Doors.Check(Data, new AdventureSpot(1, 0, rooms.Take(depth).ToList()), doors)).Message;
 
         [Test]
         public void Check_RejectsACrossroadWithoutABattle()
@@ -159,6 +159,24 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         }
 
         /// <summary>엘리트는 첫 스테이지 갈림길에 나오지 않는다. 시드 300 개의 모든 첫 스테이지 갈림길을 본다(규칙 2-5).</summary>
+        /// <summary>문 수가 최소보다 적은 묶음은 규칙 2 를 어긴다. 데이터로 최소 문 수를 채울 수 없으면 뽑기가 데이터 오류로 멈춘다.</summary>
+        [Test]
+        public void DoorsBelowTheMinimum_AreRejected()
+        {
+            StringAssert.Contains("2 to 3 doors", CheckProblem(RoomsBefore(1), 1, new Door(RoomKind.Battle, Battle(1))));
+
+            var chapter = AdventureFixture.Text("Adventure", "chapter-1.json");
+            chapter = AdventureFixture.Replace(chapter, "\"min\": 2", "\"min\": 3");
+            chapter = AdventureFixture.Replace(chapter, "\"Event\": 20", "\"Event\": 0");
+            chapter = AdventureFixture.Replace(chapter, "\"Treasure\": 10", "\"Treasure\": 0");
+            var data = new AdventureFixture { Chapter = chapter }.Read();
+            var error = Assert.Throws<ArgumentException>(() =>
+            {
+                for (var seed = 1; seed <= 50; seed++) AdventurePilot.Play(New(seed, data: data), AdventurePilot.RandomChoice(seed), AdventurePilot.FakeWin());
+            });
+            StringAssert.Contains("cannot fill 3 doors", error.Message);
+        }
+
         [Test]
         public void FirstStage_NeverDrawsAnEliteDoor()
         {
@@ -719,14 +737,38 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             StringAssert.Contains("was not offered", error.Message);
         }
 
-        /// <summary>그 방 수로 모을 수 없는 코인은 잇지 않는다. 보상을 더하다 넘치지 않는다.</summary>
+        /// <summary>코인은 들어간 방과 기록으로 정해진다(보물만 코인 또는 회복). 맞지 않는 코인은 잇지 않는다.</summary>
         [Test]
-        public void Restore_RejectsCoinsTheRoomsCouldNotGive()
+        public void Restore_RejectsCoinsTheRoomsDidNotGive()
         {
-            var s = New().State;
-            var error = Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(s, coins: int.MaxValue)));
-            StringAssert.Contains("coins", error.Message);
-            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, Copy(s, coins: 100)));
+            var start = New().State;
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, start));
+            StringAssert.Contains("coins", Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(start, coins: 100))).Message);
+            StringAssert.Contains("coins", Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(start, coins: int.MaxValue))).Message);
+
+            var won = Reach(a => a.Phase == AdventurePhase.Offer && a.Depth == 0).State;
+            Assert.AreEqual(Data.Chapter.Coins.Battle, won.Coins);
+            Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(won, coins: 0)));
+        }
+
+        /// <summary>첫 전투는 가득 찬 HP 로 시작한다. HP 는 전투 결과를 적지 않아 그 밖에는 범위만 본다.</summary>
+        [Test]
+        public void Restore_RejectsAFirstBattleWithoutFullHp()
+        {
+            var start = New().State;
+            StringAssert.Contains("full hp", Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(start, hp: 1))).Message);
+        }
+
+        /// <summary>보스 방은 카드를 주지 않는다. 보스에게 진 모험에 그 방의 카드 기록이 있으면 잇지 않는다.</summary>
+        [Test]
+        public void Restore_RejectsACardFromTheBossRoom()
+        {
+            var adventure = Reach(a => a.Phase == AdventurePhase.Battle && a.Room.Kind == RoomKind.Boss, AdventurePilot.Prefer(RoomKind.Battle));
+            adventure.FinishBattle(Result.Lose, 0);
+            var s = adventure.State;
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, s));
+            var card = AdventureGain.Card(s.Rooms.Count - 1, null, null);
+            Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(s, gains: s.Gains.Append(card))));
         }
 
         /// <summary>쉼터에서 단련할 수 있다고 보인 카드와 실제로 단련되는 카드가 같다.</summary>

@@ -407,7 +407,7 @@ namespace DungeonGO2.Save
                     .Add("change", gain.Change == null ? (JsonNode)JsonLiteral.Null : new JsonObject()
                         .Add("stat", JsonNode.Of(gain.Change.Stat.ToString()))
                         .Add("kind", JsonNode.Of(gain.Change.Kind.ToString()))
-                        .Add("valueTenths", JsonNode.Of(checked((int)gain.Change.Value.Tenths)))))))
+                        .Add("valueTenths", JsonNode.Of(gain.Change.Value.Tenths))))))
                 .Add("offer", Offer(s.Offer))
                 .Add("pendingPick", JsonNode.Of(s.PendingPick))
                 .Add("relicOffer", new JsonArray(s.RelicOffer.Select(JsonNode.Of)));
@@ -465,7 +465,7 @@ namespace DungeonGO2.Save
             {
                 Object(changeField, what + ".change", "stat", "kind", "valueTenths");
                 change = new StatChange(Named<StatType>(Field(changeField, "stat"), what + ".change.stat"), Named<ModifierKind>(Field(changeField, "kind"), what + ".change.kind"),
-                    StatNumber.FromTenths(Whole(Field(changeField, "valueTenths"), what + ".change.valueTenths")));
+                    StatNumber.FromTenths(Long(Field(changeField, "valueTenths"), what + ".change.valueTenths")));
             }
 
             AdventureGain gain;

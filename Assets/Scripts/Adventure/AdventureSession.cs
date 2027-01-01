@@ -30,7 +30,7 @@ namespace DungeonGO2.Adventure
             _hand = AdventureHand.Empty;
             _state = new AdventureState(runSeed, data.Chapter.Id, 0, start, AdventurePhase.Battle, 1, 0, null, null, null, null, null, null);
             _maxHp = MaxHpOf(_hand);
-            _state = Enter(_state.With(hp: _maxHp), 0);
+            _state = Enter(_state.With(hp: _maxHp));
         }
 
         private AdventureSession(AdventureData data, AdventurePlayer player, AdventureState state, AdventureHand hand, int maxHp)
@@ -177,19 +177,19 @@ namespace DungeonGO2.Adventure
                     ApplyEvent();
                     return true;
                 case AdventureChoiceKind.TakeCoins:
-                    _state = Enter(s.With(coins: s.Coins + Chapter.Coins.Treasure), depth + 1);
+                    _state = Enter(s.With(coins: s.Coins + Chapter.Coins.Treasure));
                     return true;
                 case AdventureChoiceKind.TakeHeal:
-                    _state = Enter(s.With(hp: Heal(s.Hp, Chapter.Heal.TreasurePercent)), depth + 1);
+                    _state = Enter(s.With(hp: Heal(s.Hp, Chapter.Heal.TreasurePercent)));
                     return true;
                 case AdventureChoiceKind.RestHeal:
-                    _state = Enter(s.With(hp: Heal(s.Hp, Chapter.Heal.RestPercent)), depth + 1);
+                    _state = Enter(s.With(hp: Heal(s.Hp, Chapter.Heal.RestPercent)));
                     return true;
                 default:
                 {
                     var gain = AdventureGain.Train(depth, choice.Index);
                     var (hand, hp) = Gain(gain);
-                    Commit(hand, Enter(s.With(hp: hp, gains: s.Gains.Append(gain)), depth + 1));
+                    Commit(hand, Enter(s.With(hp: hp, gains: s.Gains.Append(gain))));
                     return true;
                 }
             }
@@ -356,16 +356,17 @@ namespace DungeonGO2.Adventure
 
         private AdventureState End(AdventurePhase phase, int hp) => _state.With(phase, hp: hp);
 
-        /// <summary>depth 의 방에 들어간다. 갈림길이면 문을 뽑고, 고정 방이면 구성을 뽑아 전투 차례가 된다.</summary>
-        private AdventureState Enter(AdventureState s, int depth)
+        /// <summary>다음 방에 들어간다. 갈림길이면 문을 뽑고, 고정 방이면 구성을 뽑아 전투 차례가 된다.</summary>
+        private AdventureState Enter(AdventureState s)
         {
-            if (depth > Chapter.LastDepth) throw new InvalidOperationException("the chapter has no room after the boss");
-            if (Chapter.SlotAt(depth) == RoomSlot.Crossroad)
+            var spot = AdventureSpot.Next(s);
+            if (spot.Depth > Chapter.LastDepth) throw new InvalidOperationException("the chapter has no room after the boss");
+            if (Chapter.SlotAt(spot.Depth) == RoomSlot.Crossroad)
             {
-                return s.With(AdventurePhase.Crossroad, doors: Adventure.Doors.Draw(_data, s.RunSeed, s.Challenge, s.Rooms, depth));
+                return s.With(AdventurePhase.Crossroad, doors: Adventure.Doors.Draw(_data, spot));
             }
 
-            var room = Adventure.Doors.FixedRoom(_data, s.RunSeed, s.Challenge, s.Rooms, depth);
+            var room = Adventure.Doors.FixedRoom(_data, spot);
             return s.With(AdventurePhase.Battle, rooms: s.Rooms.Append(room));
         }
 
@@ -377,7 +378,7 @@ namespace DungeonGO2.Adventure
             {
                 case RoomKind.Event:
                 {
-                    var id = EventDraw.Pick(_data, s.RunSeed, s.Rooms, depth);
+                    var id = EventDraw.Pick(_data, AdventureSpot.Next(s));
                     return s.With(AdventurePhase.Event, rooms: s.Rooms.Append(new Room(depth, RoomKind.Event, eventId: id)));
                 }
                 case RoomKind.Treasure:
@@ -401,16 +402,16 @@ namespace DungeonGO2.Adventure
         {
             var s = _state;
             var (hand, hp) = Gain(gain);
-            Commit(hand, Enter(s.With(hp: hp, gains: s.Gains.Append(gain)), Depth + 1));
+            Commit(hand, Enter(s.With(hp: hp, gains: s.Gains.Append(gain))));
         }
 
         /// <summary>이벤트 선택지를 고르고 갈래를 굴린다. 결과는 <see cref="ApplyEvent"/> 가 얹는다.</summary>
         private AdventureState RollEvent(AdventureState s, int optionIndex)
         {
             var room = Room;
-            var before = s.Rooms.Take(s.Rooms.Count - 1).ToList();
-            var (branch, encounterId) = EventDraw.Roll(_data, s.RunSeed, before, room.Depth, CurrentEvent.Options[optionIndex]);
-            return s.With(AdventurePhase.EventResult, rooms: before.Append(room.With(encounterId, optionIndex, branch)));
+            var spot = AdventureSpot.At(s, room.Depth);
+            var (branch, encounterId) = EventDraw.Roll(_data, spot, CurrentEvent.Options[optionIndex]);
+            return s.With(AdventurePhase.EventResult, rooms: spot.Before.Append(room.With(encounterId, optionIndex, branch)));
         }
 
         /// <summary>결과 차례의 고른 선택지가 지금 HP·코인으로 고를 수 있는 것인지 본다. 아니면 ArgumentException 이다(규칙 5-3).</summary>
@@ -429,7 +430,7 @@ namespace DungeonGO2.Adventure
             var branch = CurrentEvent.Options[room.Option.Value].Branches[room.Branch.Value];
             var applied = Apply(branch, room.Depth);
             var next = s.With(hp: applied.View.HpAfter, coins: applied.View.CoinsAfter, gains: s.Gains.Concat(applied.Gains), rooms: s.Rooms);
-            var state = branch.Fights ? next.With(AdventurePhase.Battle) : Enter(next, room.Depth + 1);
+            var state = branch.Fights ? next.With(AdventurePhase.Battle) : Enter(next);
             Commit(applied.Hand, state);
         }
 
@@ -460,7 +461,7 @@ namespace DungeonGO2.Adventure
                         gains.Add(gain);
                         hand = hand.Add(_data, Rules, gain, false);
                         var newMax = MaxHpOf(hand);
-                        hp = Math.Min(newMax, hp + Math.Max(0, newMax - max));
+                        hp = RunHp.AfterMaxChange(hp, max, newMax);
                         max = newMax;
                         break;
                 }
@@ -475,7 +476,7 @@ namespace DungeonGO2.Adventure
         {
             var hand = _hand.Add(_data, Rules, gain, false);
             var max = MaxHpOf(hand);
-            return (hand, Math.Max(1, Math.Min(max, Hp + Math.Max(0, max - _maxHp))));
+            return (hand, (int)Math.Max(1, RunHp.AfterMaxChange(Hp, _maxHp, max)));
         }
 
         private void Commit(AdventureHand hand, AdventureState state)
