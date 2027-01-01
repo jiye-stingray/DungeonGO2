@@ -8,14 +8,40 @@ using System.Xml;
 using System.Xml.Linq;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.Data;
+using DungeonGO2.Hero;
 
 namespace DungeonGO2.Run
 {
-    /// <summary>런 하나의 순서. 어떤 판을 어떤 순서로 싸우는지와 이긴 뒤의 회복량을 데이터로 둔다.</summary>
+    /// <summary>런을 시작하는 플레이어의 구성(08, 09). 캐릭터, 레벨, 무기 스킬, 장착 칸 0 부터 차례로 채우는 펫.</summary>
+    public sealed class RunStart
+    {
+        public RunStart(string characterId, int level, string weaponSkillId, IEnumerable<string> petIds)
+        {
+            if (string.IsNullOrEmpty(characterId)) throw new ArgumentException("characterId is empty");
+            if (level < 1) throw new ArgumentException("level must be 1 or more");
+            if (weaponSkillId != null && weaponSkillId.Length == 0) throw new ArgumentException("weaponSkillId is empty");
+            CharacterId = characterId;
+            Level = level;
+            WeaponSkillId = weaponSkillId;
+            PetIds = Array.AsReadOnly((petIds ?? throw new ArgumentException("pets is null")).ToArray());
+            if (PetIds.Any(string.IsNullOrEmpty)) throw new ArgumentException("pets has an empty id");
+            if (PetIds.Count > BattleSetup.MaxCompanions) throw new ArgumentException("pets has more than " + BattleSetup.MaxCompanions);
+        }
+
+        public string CharacterId { get; }
+        public int Level { get; }
+        /// <summary>없으면 null 이고, 런에서 채우는 칸이 하나 는다.</summary>
+        public string WeaponSkillId { get; }
+        /// <summary>장착 칸 0 부터의 펫.</summary>
+        public IReadOnlyList<string> PetIds { get; }
+    }
+
+    /// <summary>런 하나의 순서. 시작 플레이어, 어떤 판을 어떤 순서로 싸우는지와 이긴 뒤의 회복량을 데이터로 둔다.</summary>
     public sealed class RunPlan
     {
-        public RunPlan(string runId, IEnumerable<string> battles, int winHealPercent)
+        public RunPlan(string runId, RunStart start, IEnumerable<string> battles, int winHealPercent)
         {
+            Start = start ?? throw new ArgumentException("start is null");
             if (string.IsNullOrEmpty(runId)) throw new ArgumentException("runId is empty");
             RunId = runId;
             Battles = Array.AsReadOnly((battles ?? throw new ArgumentException("battles is null")).ToArray());
@@ -25,7 +51,8 @@ namespace DungeonGO2.Run
         }
 
         public string RunId { get; }
-        /// <summary>판 파일의 이름. 이 순서로 싸운다.</summary>
+        public RunStart Start { get; }
+        /// <summary>판 파일의 이름. 이 순서로 싸운다. 판 파일에는 적만 있고 플레이어는 <see cref="Start"/> 로 조립한다.</summary>
         public IReadOnlyList<string> Battles { get; }
         /// <summary>전투에서 이기면 최대 HP 의 몇 % 를 회복하는가(11 규칙 3-3).</summary>
         public int WinHealPercent { get; }
@@ -38,6 +65,10 @@ namespace DungeonGO2.Run
         public byte[] Config { get; set; }
         /// <summary>statuses.json</summary>
         public byte[] Statuses { get; set; }
+        /// <summary>characters.json</summary>
+        public byte[] Characters { get; set; }
+        /// <summary>pets.json</summary>
+        public byte[] Pets { get; set; }
         /// <summary>skills.json 과 더 읽을 스킬 파일. 판 파일의 스킬, 카드의 스킬과 진화한 스킬을 모두 여기서 찾는다.</summary>
         public IReadOnlyList<byte[]> Skills { get; set; }
         /// <summary>augments.json</summary>
@@ -59,30 +90,35 @@ namespace DungeonGO2.Run
         private readonly (string Name, byte[] Bytes)[] _battleFiles;
         private readonly bool[] _rareAfter;
 
-        private RunData(BattleDataReader battles, AugmentCatalog catalog, RunPlan plan, (string Name, byte[] Bytes)[] battleFiles)
+        private readonly CharacterDef _character;
+        private readonly SkillDef _weapon;
+        private readonly PetDef[] _pets;
+
+        private RunData(BattleDataReader battles, AugmentCatalog catalog, RunPlan plan, (string Name, byte[] Bytes)[] battleFiles,
+            CharacterDef character, SkillDef weapon, PetDef[] pets)
         {
             _battles = battles;
             Catalog = catalog;
             Plan = plan;
             _battleFiles = battleFiles;
-            CheckSamePlayer(battleFiles);
+            _character = character;
+            _weapon = weapon;
+            _pets = pets;
 
             var first = Battle(0, 0);
             StartPlayer = first.Player;
             StatLimits = first.Config.StatLimits;
-            CheckStartPlayer(StartPlayer);
-            var own = StartPlayer.Skills.Where(skill => skill.Source == SkillSource.Character || skill.Source == SkillSource.Weapon).Select(skill => skill.Def.Id).ToList();
-            OwnSkillIds = new ReadOnlyCollection<string>(own);
-            RunSlotCount = SkillSlots.Count - StartPlayer.Skills.Count(skill => skill.Def.Kind == SkillKind.Active);
+            OwnSkillIds = new ReadOnlyCollection<string>(character.Skills.Select(skill => skill.Id).Concat(weapon == null ? new string[0] : new[] { weapon.Id }).ToList());
+            RunSlotCount = PartyAssembler.RunSkillSlots(character, weapon != null);
             _rareAfter = Enumerable.Range(0, plan.Battles.Count)
-                .Select(i => Battle(i, 0).Enemies.Any(enemy => enemy.UnitType == UnitType.Elite || enemy.UnitType == UnitType.Boss))
+                .Select(i => Enemies(i, 0).Enemies.Any(enemy => enemy.UnitType == UnitType.Elite || enemy.UnitType == UnitType.Boss))
                 .ToArray();
         }
 
         public AugmentCatalog Catalog { get; }
         public RunPlan Plan { get; }
         public int BattleCount => Plan.Battles.Count;
-        /// <summary>런을 시작하는 플레이어. 런 카드가 붙기 전이다. 바꾸지 않는다.</summary>
+        /// <summary>런을 시작하는 플레이어(<see cref="StartLoadout"/> 를 조립한 것). 런 카드가 붙기 전이다. 바꾸지 않는다.</summary>
         internal UnitSetup StartPlayer { get; }
         /// <summary>전투 밖에서 최대 HP 를 구할 때 쓰는 스탯 범위. 전투와 같은 설정 파일의 것이다.</summary>
         internal StatLimits StatLimits { get; }
@@ -91,11 +127,25 @@ namespace DungeonGO2.Run
         /// <summary>런에서 채우는 능동 스킬 칸 수. 4칸에서 잠긴 칸을 뺀 것이다(08 규칙 2).</summary>
         public int RunSlotCount { get; }
 
-        /// <summary>판 번호(0 부터)의 판을 그 시드로 새로 만든다. 플레이어는 런 카드가 붙기 전이다.</summary>
-        public BattleSetup Battle(int battleIndex, int seed)
+        /// <summary>판 번호(0 부터)의 판을 그 시드로 새로 만든다. 플레이어와 펫은 시작 구성이고 런 카드가 붙기 전이다.</summary>
+        public BattleSetup Battle(int battleIndex, int seed) => PartyAssembler.Assemble(StartLoadout()).ApplyTo(Enemies(battleIndex, seed));
+
+        /// <summary>판 번호의 판. 적과 설정만 있고 플레이어와 펫 자리는 비어 있다. 런이 조립한 파티를 넣는다.</summary>
+        internal BattleSetup Enemies(int battleIndex, int seed)
         {
             if (battleIndex < 0 || battleIndex >= BattleCount) throw new ArgumentException("battleIndex is out of range");
             return _battles.Battle(_battleFiles[battleIndex].Bytes, seed);
+        }
+
+        /// <summary>시작 구성(<see cref="RunPlan.Start"/>)의 새 로드아웃. 런 스킬·런 보정·시작 HP 는 비어 있어 부르는 쪽이 채운다.</summary>
+        public PlayerLoadout StartLoadout() => Loadout(_character, Plan.Start.Level, _weapon, _pets);
+
+        /// <summary>캐릭터, 레벨, 무기와 앞 칸부터 채운 펫(레벨 1, 진화 0)의 로드아웃. 읽을 때의 확인과 런이 같은 것을 쓴다.</summary>
+        private static PlayerLoadout Loadout(CharacterDef character, int level, SkillDef weapon, IReadOnlyList<PetDef> pets)
+        {
+            var loadout = new PlayerLoadout { Character = character, Level = level, WeaponSkill = weapon };
+            for (var slot = 0; slot < pets.Count; slot++) loadout.Pets[slot] = new PetInstance(pets[slot]);
+            return loadout;
         }
 
         /// <summary>그 판에 엘리트나 보스가 있어, 이기면 희귀 이상을 보장하는가(규칙 1-2).</summary>
@@ -112,14 +162,33 @@ namespace DungeonGO2.Run
                 if (files.Skills == null || files.Skills.Count == 0) throw new ArgumentException("skills is null or empty");
                 var battles = new BattleDataReader(files.Skills, new[] { Need(files.Statuses, "statuses") }, Need(files.Config, "config"));
                 var skills = battles.Skills.ToDictionary(skill => skill.Id);
+                var characters = battles.Characters(Need(files.Characters, "characters")).ToDictionary(character => character.Id);
+                var pets = battles.Pets(Need(files.Pets, "pets")).ToDictionary(pet => pet.Id);
 
                 var catalog = RunDataReader.Catalog(Need(files.Augments, "augments"), skills);
                 var plan = RunDataReader.Plan(Need(files.Run, "run"));
                 if (files.Battle == null) throw new ArgumentException("battle is null");
                 var battleFiles = plan.Battles
-                    .Select(name => (name, (byte[])(files.Battle(name) ?? throw new ArgumentException("battle " + name + " is missing")).Clone()))
+                    .Select(name => (Name: name, Bytes: (byte[])(files.Battle(name) ?? throw new ArgumentException("battle " + name + " is missing")).Clone()))
                     .ToArray();
-                return new RunData(battles, catalog, plan, battleFiles);
+                foreach (var battle in battleFiles) RunDataReader.CheckEnemiesOnly(battle.Name, battle.Bytes);
+
+                var start = plan.Start;
+                if (!characters.TryGetValue(start.CharacterId, out var character)) throw new ArgumentException("start: unknown character " + start.CharacterId);
+                SkillDef weapon = null;
+                if (start.WeaponSkillId != null && !skills.TryGetValue(start.WeaponSkillId, out weapon)) throw new ArgumentException("start: unknown weapon skill " + start.WeaponSkillId);
+                var startPets = start.PetIds.Select(id => pets.TryGetValue(id, out var pet) ? pet : throw new ArgumentException("start: unknown pet " + id)).ToArray();
+                // 조립이 한 번 되는지(무기가 능동인지, 같은 펫이 두 칸인지) 읽을 때 본다.
+                try
+                {
+                    PartyAssembler.Assemble(Loadout(character, start.Level, weapon, startPets));
+                }
+                catch (ArgumentException e)
+                {
+                    throw new ArgumentException("start: " + e.Message);
+                }
+
+                return new RunData(battles, catalog, plan, battleFiles, character, weapon, startPets);
             }
             catch (Exception e) when (e is KeyNotFoundException || e is FormatException || e is OverflowException || e is InvalidCastException ||
                                       e is NullReferenceException || e is XmlException)
@@ -130,45 +199,20 @@ namespace DungeonGO2.Run
         }
 
         private static byte[] Need(byte[] bytes, string name) => bytes ?? throw new ArgumentException(name + " is null");
-
-        /// <summary>플레이어 조립(08)이 들어오기 전까지 판 파일의 player 가 시작 플레이어다. 판마다 다르면 런이 어느 것을 쓸지 모른다.</summary>
-        private static void CheckSamePlayer((string Name, byte[] Bytes)[] battleFiles)
-        {
-            var first = RunDataReader.Player(battleFiles[0].Bytes);
-            foreach (var other in battleFiles.Skip(1))
-            {
-                if (!XNode.DeepEquals(first, RunDataReader.Player(other.Bytes))) throw new ArgumentException("battle " + other.Name + " has another player than " + battleFiles[0].Name);
-            }
-        }
-
-        /// <summary>런 카드가 주는 것은 카드에서만 온다.</summary>
-        private static void CheckStartPlayer(UnitSetup player)
-        {
-            var run = player.Skills.FirstOrDefault(skill => skill.Source == SkillSource.Run);
-            if (run != null) throw new ArgumentException("the start player cannot have the Run skill " + run.Def.Id);
-            if (player.Modifiers.Any(modifier => modifier.Source.Kind == StatSourceKind.Run)) throw new ArgumentException("the start player cannot have a Run modifier");
-        }
     }
 
     /// <summary>
     /// 런 데이터의 JSON 형식을 읽는다. 카드 파일과 런 순서 파일은 모르는 키와 빠진 키를 거절한다.
-    /// 판 파일에서 플레이어 부분을 꺼낸다. 런 규칙은 모른다.
+    /// 판 파일에 적만 있는지 본다. 런 규칙은 모른다.
     /// </summary>
     internal static class RunDataReader
     {
-        /// <summary>판 파일의 player 를 키 순서와 상관없이 견줄 수 있게 객체의 키를 이름순으로 늘어놓은 것. 없으면 null 이다.</summary>
-        public static XElement Player(byte[] battle)
+        /// <summary>런의 판 파일에는 적만 둔다. 플레이어와 펫은 런의 시작 구성으로 조립한다.</summary>
+        public static void CheckEnemiesOnly(string name, byte[] battle)
         {
-            var player = Parse(battle).Element("player");
-            return player == null ? null : Sorted(player);
-        }
-
-        /// <summary>JSON 객체는 키 순서가 뜻이 없으므로 이름순으로, 배열은 그대로 둔다.</summary>
-        private static XElement Sorted(XElement element)
-        {
-            var children = element.Elements().Select(Sorted);
-            if ((string)element.Attribute("type") == "object") children = children.OrderBy(Name, StringComparer.Ordinal);
-            return new XElement(element.Name, element.Attributes(), children, element.HasElements ? null : element.Value);
+            var root = Parse(battle);
+            if (root.Element("player") != null) throw new ArgumentException("battle " + name + " has a player; a run builds the player from its start");
+            if (root.Element("companions") != null) throw new ArgumentException("battle " + name + " has companions; a run builds the pets from its start");
         }
 
         public static AugmentCatalog Catalog(byte[] json, IReadOnlyDictionary<string, SkillDef> skills)
@@ -221,8 +265,16 @@ namespace DungeonGO2.Run
         public static RunPlan Plan(byte[] json)
         {
             var root = Parse(json);
-            Keys(root, "run file", "runId", "battles", "winHealPercent");
-            return new RunPlan(Text(root, "runId"), Items(root, "battles").Select(name =>
+            Keys(root, "run file", "runId", "start", "battles", "winHealPercent");
+            var start = Need(root, "start");
+            Keys(start, "start", "characterId", "level", "weaponSkillId", "pets");
+            var runStart = new RunStart(Text(start, "characterId"), Whole(start, "level"), start.Element("weaponSkillId") == null ? null : Text(start, "weaponSkillId"),
+                Items(start, "pets").Select(pet =>
+                {
+                    if ((string)pet.Attribute("type") != "string") throw new ArgumentException("pets must hold strings");
+                    return pet.Value;
+                }));
+            return new RunPlan(Text(root, "runId"), runStart, Items(root, "battles").Select(name =>
             {
                 if ((string)name.Attribute("type") != "string") throw new ArgumentException("battles must hold strings");
                 return name.Value;

@@ -3,7 +3,8 @@
     "rootNamespace": "DungeonGO2.Run",
     "references": [
         "DungeonGO2.Battle",
-        "DungeonGO2.Battle.Data"
+        "DungeonGO2.Battle.Data",
+        "DungeonGO2.Hero"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

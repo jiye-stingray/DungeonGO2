@@ -30,6 +30,8 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
         private const int MaxFrames = 20000;
 
         private Screen _screen;
+        private Scene _previousScene;
+        private Scene _scene;
         private float _captureDeltaTime;
         /// <summary>영상용으로 기록할 때만 채운다: 몇 번째 프레임에 캔버스 어디를 눌렀나.</summary>
         private List<(int Frame, Vector2Int At)> _taps;
@@ -45,19 +47,31 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             public override string ToString() => $"{Step}:{Kind}:{Value}";
         }
 
+        /// <summary>BattleScreen 씬을 덧붙여 읽고 활성 씬으로 둔다. 전투 화면은 이 씬 안에서만 찾는다.</summary>
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            yield return SceneManager.LoadSceneAsync(Scene);
+            _previousScene = SceneManager.GetActiveScene();
+            var before = SceneManager.sceneCount;
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Additive);
+            _scene = SceneManager.GetSceneAt(before);
+            Assert.AreEqual(Scene, _scene.name);
+            SceneManager.SetActiveScene(_scene);
             yield return null;
-            _screen = Object.FindAnyObjectByType<Screen>();
+            _screen = _scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<Screen>(true)).FirstOrDefault(found => found != null);
             Assert.IsNotNull(_screen, "씬에 전투 화면이 있다");
             _captureDeltaTime = Time.captureDeltaTime;
             Time.captureDeltaTime = 0.05f;
         }
 
-        [TearDown]
-        public void TearDown() => Time.captureDeltaTime = _captureDeltaTime;
+        /// <summary>원래 활성 씬으로 돌리고 BattleScreen 씬을 내린다. 남겨 두면 뒤에 도는 테스트의 카메라에 전투 화면이 찍힌다.</summary>
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            Time.captureDeltaTime = _captureDeltaTime;
+            if (_previousScene.IsValid() && _previousScene.isLoaded) SceneManager.SetActiveScene(_previousScene);
+            if (_scene.IsValid() && _scene.isLoaded) yield return SceneManager.UnloadSceneAsync(_scene);
+        }
 
         // ---------------------------------------------------------------- 누르기
 

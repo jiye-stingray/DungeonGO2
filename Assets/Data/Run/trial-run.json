@@ -1,5 +1,11 @@
 {
     "runId": "trial",
+    "start": {
+        "characterId": "char_knight",
+        "level": 1,
+        "weaponSkillId": "skill_fireball",
+        "pets": ["pet_freya", "pet_moss", "pet_pebble"]
+    },
     "battles": [
         "trial-1-battle.json",
         "trial-2-battle.json",

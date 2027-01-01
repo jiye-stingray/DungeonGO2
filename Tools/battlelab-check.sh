@@ -51,11 +51,19 @@ for format in table csv json trace; do
   diff "$tmp/one" "$tmp/many"
 done
 
-# 시험 런의 판 파일은 BattleCli 의 엄격한 읽기로도 읽힌다.
+# 시험 런의 판 파일은 적만 있다. 예시 판의 플레이어를 붙이면 BattleCli 의 엄격한 읽기로도 읽힌다.
 cli="$PWD/Tools/BattleCli/bin/Debug/net10.0/BattleCli.dll"
 "$dotnet" build Tools/BattleCli -v q >/dev/null
 for battle in Assets/Data/Run/trial-*-battle.json; do
-  "$dotnet" "$cli" --battle "$battle" --seed 918273 | tail -n 1 | grep -F " BattleEnded "
+  python3 - "$battle" Assets/Data/Battle/sample-battle.json "$tmp/with-player.json" <<'PY'
+import json, sys
+# 판 파일은 글자 그대로 두고 맨 앞 { 뒤에 플레이어만 끼운다. 겹친 키 같은 것도 BattleCli 가 그대로 본다.
+text = open(sys.argv[1], encoding="utf-8").read()
+player = json.dumps(json.load(open(sys.argv[2], encoding="utf-8"))["player"])
+at = text.index("{") + 1
+open(sys.argv[3], "w", encoding="utf-8").write(text[:at] + '"player": ' + player + "," + text[at:])
+PY
+  "$dotnet" "$cli" --battle "$tmp/with-player.json" --seed 918273 | tail -n 1 | grep -F " BattleEnded "
 done
 
 echo "battlelab-check: ok"

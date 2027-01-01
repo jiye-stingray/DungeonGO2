@@ -1,39 +1,6 @@
 {
     "battleId": "b_trial_004",
     "speed": 1,
-    "player": {
-        "sourceId": "char_knight",
-        "stats": {
-            "hp": 1000,
-            "atk": 100,
-            "def": 50,
-            "spd": 10,
-            "critRate": 5,
-            "critDmg": 150,
-            "dodge": 5,
-            "accuracy": 100,
-            "energyMax": 3,
-            "energyGainPerTurn": 0,
-            "energyGainPerBasic": 1,
-            "dmgDealt": 0,
-            "dmgTaken": 0,
-            "skillDmg": 0,
-            "basicDmg": 0,
-            "healPower": 0,
-            "shieldPower": 0
-        },
-        "initialEnergy": 2,
-        "skills": [
-            {
-                "id": "skill_smash",
-                "source": "Character"
-            },
-            {
-                "id": "skill_fireball",
-                "source": "Weapon"
-            }
-        ]
-    },
     "enemies": [
         {
             "sourceId": "mon_slime_01",

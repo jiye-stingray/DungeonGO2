@@ -300,16 +300,6 @@ namespace DungeonGO2.Battle.View.Screen
             _p.Rect(at.x + 2, at.y + 13, 12, 1, enemy ? Palette.Red : Palette.Blue, PanelOrder);
         }
 
-        /// <summary>펫 그림의 불투명 상자를 칸 안쪽 16×16 가운데에 놓는다. 16 보다 크면 위를 자른다.</summary>
-        private void PetIcon(Sprite sprite, RectInt at)
-        {
-            var box = _boxes.Of(sprite);
-            var width = Mathf.Min(16, box.Right - box.Left);
-            var height = Mathf.Min(16, box.Bottom - box.Top);
-            var part = new RectInt(box.Left, box.Bottom - height, width, height);
-            _p.SpritePart(sprite, part, at.x + 1 + (16 - width) / 2, at.y + 1 + (16 - height) / 2, PanelOrder);
-        }
-
         // ---------------------------------------------------------------- 아래 판
 
         private void DrawBottom(HudScene s)
@@ -324,7 +314,7 @@ namespace DungeonGO2.Battle.View.Screen
                 _p.Rect(at.x, at.y, 18, 18, Palette.Outline, PanelOrder);
                 _p.Rect(at.x + 1, at.y + 1, 16, 16, passive.Lit ? Palette.White : Palette.Stone2, PanelOrder);
                 _p.Rect(at.x + 2, at.y + 2, 14, 14, Palette.Stone1, PanelOrder);
-                if (passive.FromPet && passive.PetSprite != null) PetIcon(passive.PetSprite, at);
+                if (passive.FromPet && passive.PetSprite != null) PixelShapes.PetIcon(_p, _boxes, passive.PetSprite, at, PanelOrder);
                 else _p.Sprite(_art.PassiveIcon(passive.SkillId), at.x + 1, at.y + 1, PanelOrder);
                 if (passive.RoundsLeft.HasValue)
                 {

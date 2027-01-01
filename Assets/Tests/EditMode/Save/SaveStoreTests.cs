@@ -20,11 +20,11 @@ namespace DungeonGO2.Tests.EditMode.Save
 
         private static SaveData First => Meta();
         private static SaveData Second => Meta().WithSettings(new GameSettings(1, false));
-        private static SaveData Third => Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 3, untilBattle: 2)));
+        private static SaveData Third => Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.TrialWithoutPetsData, 3, untilBattle: 2)));
 
         private static string Key(SaveLoad load) => (load.Data == null ? "null" : Json(load.Data)) + "|" + (load.Run == null ? "none" : Snapshot(load.Run));
 
-        private static SaveLoad LoadTrial(ISaveStorage storage) => new SaveStore(storage).Load(RunFixture.Trial);
+        private static SaveLoad LoadTrial(ISaveStorage storage) => new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData);
 
         [Test]
         public void NothingSaved_LoadsNothingWithoutNotice()
@@ -78,7 +78,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         private static string SaveJson(int seq)
         {
             if (ByOrder.TryGetValue(seq, out var json)) return json;
-            var run = new RunSession(RunFixture.Trial, 7);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, 7);
             for (var i = 1; i < seq; i++) Step(run);
             var data = Meta().WithSettings(new GameSettings(seq, false)).WithRun(SavedRun.Of(run));
             json = Encoding.UTF8.GetString(SaveFormat.Current.Write(data, seq));
@@ -134,7 +134,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         /// <summary>순번 k 의 다른 런(시드 8)을 k-1 차례 나아간 저장. 배속은 20 + k 다.</summary>
         private static string OtherRunJson(int seq)
         {
-            var run = new RunSession(RunFixture.Trial, 8);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, 8);
             for (var i = 1; i < seq; i++) Step(run);
             var data = Meta().WithSettings(new GameSettings(20 + seq, false)).WithRun(SavedRun.Of(run));
             return Encoding.UTF8.GetString(SaveFormat.Current.Write(data, seq));
@@ -190,7 +190,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var text = Json(SaveData.Empty.WithRun(run));
             if (Resumed.TryGetValue(text, out var snapshot)) return snapshot;
-            var resume = run.Resume(RunFixture.Trial);
+            var resume = run.Resume(RunFixture.TrialWithoutPetsData);
             snapshot = resume.Succeeded ? Snapshot(resume.Session) : null;
             Resumed[text] = snapshot;
             return snapshot;
@@ -492,7 +492,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var storage = new MemoryStorage();
             Put(storage, Slots[0], Third, 1);
-            Put(storage, Slots[1], Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1))), 2);
+            Put(storage, Slots[1], Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.TrialWithoutPetsData, 11, untilBattle: 1))), 2);
             storage.Files[Slots[2]] = Encoding.UTF8.GetBytes(WithHpMinusOne(Encoding.UTF8.GetString(SaveFormat.Current.Write(Third, 3))));
             var load = LoadTrial(storage);
             Assert.IsNull(load.Run);
@@ -606,8 +606,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             var storage = new MemoryStorage();
             Put(storage, Slots[0], First, 1);
             var store = new SaveStore(storage);
-            var older = store.Load(RunFixture.Trial);
-            var newer = store.Load(RunFixture.Trial);
+            var older = store.Load(RunFixture.TrialWithoutPetsData);
+            var newer = store.Load(RunFixture.TrialWithoutPetsData);
             var before = storage.Dump();
             var result = older.Save(Second);
             Assert.IsFalse(result.Succeeded, "the older load cannot save");
@@ -947,7 +947,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                 })
             });
 
-            var load = new SaveStore(storage, format).Load(RunFixture.Trial);
+            var load = new SaveStore(storage, format).Load(RunFixture.TrialWithoutPetsData);
             Assert.AreEqual(2, load.Data.Settings.Speed);
             CollectionAssert.IsEmpty(load.Notices);
             var result = load.Save(load.Data);
@@ -1013,7 +1013,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void RemovedCardInTheLatestRun_KeepsTheLatestMeta()
         {
-            var run = new RunSession(RunFixture.Trial, 7);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, 7);
             var before = SavedRun.Of(run);
             Step(run);
             Step(run);
@@ -1022,7 +1022,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             SaveOnce(storage, SaveData.Empty.WithRun(before));
             SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
 
-            var fewer = new RunFixture { Augments = new RunFixture().Augments.Replace("\"id\": \"" + picked + "\"", "\"id\": \"" + picked + "_gone\"") }.Read();
+            var fewer = new RunFixture { Run = RunFixture.TrialWithoutPets, Augments = new RunFixture().Augments.Replace("\"id\": \"" + picked + "\"", "\"id\": \"" + picked + "_gone\"") }.Read();
             var load = new SaveStore(storage).Load(fewer);
             Assert.IsNotNull(load.Run);
             Assert.AreEqual(RunPhase.Battle, load.Run.Phase);
@@ -1036,7 +1036,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         public void OlderSaveOfAnotherRun_IsNotRevived()
         {
             var storage = new MemoryStorage();
-            Put(storage, Slots[0], Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1))), 1);
+            Put(storage, Slots[0], Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.TrialWithoutPetsData, 11, untilBattle: 1))), 1);
             Put(storage, Slots[1], Third.WithRun(new SavedRun("old_run", Third.Run.State)), 2);
 
             var load = LoadTrial(storage);
@@ -1065,17 +1065,17 @@ namespace DungeonGO2.Tests.EditMode.Save
             var folder = NewFolder();
             try
             {
-                var load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
+                var load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.TrialWithoutPetsData);
                 Assert.IsTrue(load.Save(First).Succeeded);
                 Assert.IsTrue(load.Save(Second).Succeeded);
                 Assert.IsTrue(load.Save(Third).Succeeded);
                 CollectionAssert.AreEquivalent(Slots, Directory.GetFiles(folder).Select(Path.GetFileName));
-                var again = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
+                var again = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.TrialWithoutPetsData);
                 Assert.AreEqual(Json(Third), Json(again.Data));
                 Assert.IsNotNull(again.Run);
 
                 File.WriteAllText(Path.Combine(folder, Slots[2]), "{\"format\"");
-                again = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
+                again = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.TrialWithoutPetsData);
                 Assert.AreEqual(Json(Second), Json(again.Data));
                 var result = again.Save(First);
                 Assert.AreEqual(Slots[2], result.Slot);
@@ -1101,7 +1101,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                 Chmod("555", folder);
                 if (CanWrite(folder)) Assert.Ignore("this user can write to a read-only folder (root)");
 
-                var load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
+                var load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.TrialWithoutPetsData);
                 Assert.AreEqual(Json(First), Json(load.Data));
                 var result = load.Save(Second);
                 Assert.IsFalse(result.Succeeded);
@@ -1123,7 +1123,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             File.WriteAllText(path, "not a folder");
             try
             {
-                var load = new SaveStore(new FileSaveStorage(path)).Load(RunFixture.Trial);
+                var load = new SaveStore(new FileSaveStorage(path)).Load(RunFixture.TrialWithoutPetsData);
                 Assert.IsNull(load.Data);
                 Assert.IsFalse(load.Save(First).Succeeded);
                 Assert.AreEqual("not a folder", File.ReadAllText(path));

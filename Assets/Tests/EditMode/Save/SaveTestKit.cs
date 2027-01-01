@@ -128,7 +128,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         /// <summary>그 저장소를 시험 런 데이터로 읽고 한 번 저장한다. 성공해야 한다.</summary>
         public static SaveResult SaveOnce(ISaveStorage storage, SaveData data)
         {
-            var result = new SaveStore(storage).Load(RunFixture.Trial).Save(data);
+            var result = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData).Save(data);
             NUnit.Framework.Assert.IsTrue(result.Succeeded, result.Problem);
             return result;
         }

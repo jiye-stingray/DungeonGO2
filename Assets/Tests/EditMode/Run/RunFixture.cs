@@ -18,6 +18,7 @@ namespace DungeonGO2.Tests.EditMode.Run
 
         public string Augments { get; set; } = File.ReadAllText(Find("Data", "Run", "augments.json"));
         public string Run { get; set; } = File.ReadAllText(Find("Data", "Run", "trial-run.json"));
+        public string Characters { get; set; } = File.ReadAllText(Find("Data", "Battle", "characters.json"));
         /// <summary>skills.json 뒤에 함께 읽을 스킬 파일의 글.</summary>
         public string[] MoreSkills { get; set; } = Array.Empty<string>();
 
@@ -37,6 +38,8 @@ namespace DungeonGO2.Tests.EditMode.Run
             {
                 Config = Bytes("Battle", "battle-config.json"),
                 Statuses = Bytes("Battle", "statuses.json"),
+                Characters = Encoding.UTF8.GetBytes(Characters),
+                Pets = Bytes("Battle", "pets.json"),
                 Skills = new[] { Bytes("Battle", "skills.json") }.Concat(MoreSkills.Select(Encoding.UTF8.GetBytes)).ToList(),
                 Augments = Encoding.UTF8.GetBytes(Augments),
                 Run = Encoding.UTF8.GetBytes(Run),
@@ -48,6 +51,11 @@ namespace DungeonGO2.Tests.EditMode.Run
 
         /// <summary>저장소의 시험 런 그대로. 바뀌지 않으므로 한 번만 읽는다.</summary>
         public static RunData Trial => _trial ?? (_trial = new RunFixture().Read());
+
+        private static RunData _trialWithoutPets;
+
+        /// <summary>펫을 뺀 시험 런. 저장 시험은 얼려 둔 저장 파일(최대 HP 1000)과 짐 차례를 보려고 이 데이터로 읽는다.</summary>
+        public static RunData TrialWithoutPetsData => _trialWithoutPets ?? (_trialWithoutPets = new RunFixture { Run = TrialWithoutPets }.Read());
 
         private static AugmentTexts _texts;
 
@@ -73,8 +81,20 @@ namespace DungeonGO2.Tests.EditMode.Run
             "\",\"kind\":\"" + kind + "\",\"value\":" + value + "}]}";
 
         /// <summary>판 이름들로 된 런 순서 파일.</summary>
-        public static string Plan(int winHealPercent, params string[] battles) =>
-            "{\"runId\":\"test\",\"battles\":[" + string.Join(",", battles.Select(name => "\"" + name + "\"")) + "],\"winHealPercent\":" + winHealPercent + "}";
+        /// <summary>시험 런과 같은 시작 구성(기사, 레벨 1, 화염구, 펫 없음).</summary>
+        public const string TrialStart = "{\"characterId\":\"char_knight\",\"level\":1,\"weaponSkillId\":\"skill_fireball\",\"pets\":[]}";
+
+        /// <summary>시험 런 순서 파일에서 펫만 뺀 것. HP 를 기사의 1000 에서 손으로 세는 규칙 시험이 쓴다.</summary>
+        public static string TrialWithoutPets => System.Text.RegularExpressions.Regex.Replace(
+            File.ReadAllText(Find("Data", "Run", "trial-run.json")), "\"pets\":\\s*\\[[^\\]]*\\]", "\"pets\": []");
+
+        /// <summary>시험 런의 판 파일 이름.</summary>
+        public static string[] TrialBattles => Enumerable.Range(1, 5).Select(i => "trial-" + i + "-battle.json").ToArray();
+
+        public static string Plan(int winHealPercent, params string[] battles) => Plan(TrialStart, winHealPercent, battles);
+
+        public static string Plan(string start, int winHealPercent, params string[] battles) =>
+            "{\"runId\":\"test\",\"start\":" + start + ",\"battles\":[" + string.Join(",", battles.Select(name => "\"" + name + "\"")) + "],\"winHealPercent\":" + winHealPercent + "}";
 
         /// <summary>시험 런의 판 파일 글.</summary>
         public static string TrialBattle(int number) => File.ReadAllText(RunPath("trial-" + number + "-battle.json"));

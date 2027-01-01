@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle;
+using DungeonGO2.Hero;
 using DungeonGO2.Run;
 
 namespace DungeonGO2.CardScreen
@@ -27,25 +28,27 @@ namespace DungeonGO2.CardScreen
         public bool Locked => Skill != null && Card == null;
     }
 
-    /// <summary>패시브 줄의 칸 하나. 펫이면 Skill 은 펫의 스킬이다.</summary>
+    /// <summary>패시브 줄의 칸 하나. 펫이면 Skill 은 펫의 전투 스킬이고 Pet 은 그 펫이다.</summary>
     public sealed class PassiveCell
     {
-        public PassiveCell(SkillDef skill, bool fromPet, OwnedAugment card)
+        public PassiveCell(SkillDef skill, PetDef pet, OwnedAugment card)
         {
             Skill = skill;
-            FromPet = fromPet;
+            Pet = pet;
             Card = card;
         }
 
         public SkillDef Skill { get; }
-        public bool FromPet { get; }
+        /// <summary>펫 칸이면 그 펫. 칸에는 펫의 그림을 그린다.</summary>
+        public PetDef Pet { get; }
+        public bool FromPet => Pet != null;
         /// <summary>런에서 얻은 패시브면 그 카드.</summary>
         public OwnedAugment Card { get; }
     }
 
     /// <summary>
     /// 다음 판에 들고 가는 스킬 칸 4개와 패시브 줄. 런의 다음 판(<see cref="RunSession.PreviewBattle"/>)과 보유 카드로 만든다.
-    /// 칸은 잠긴 캐릭터·무기 스킬이 앞이고 런 카드는 그 카드의 칸이다. 패시브는 전투와 같은 출처 순서다.
+    /// 칸은 잠긴 캐릭터·무기 스킬이 앞이고 런 카드는 그 카드의 칸이다. 패시브는 그 판의 전투가 놓은 순서다.
     /// </summary>
     public sealed class Loadout
     {
@@ -62,10 +65,11 @@ namespace DungeonGO2.CardScreen
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
             var setup = run.PreviewBattle();
+            // 칸 번호, 패시브의 순서, 어느 펫의 것인지는 전투가 정한다. 그 판의 전투를 만들어(돌리지 않는다) 플레이어의 스킬을 그대로 읽는다.
+            var battle = new BattleSimulation(setup, new TemporaryBattleRules()).State;
+            var player = battle.Units[0];
             var slots = new SlotView[SkillSlots.Count];
-            // 전투는 출처 순서(같은 출처 안에서는 넣은 순서)로 능동 스킬에 칸을 준다. 런 출처가 마지막이라 잠긴 칸이 앞이다.
-            var locked = setup.Player.Skills.OrderBy(skill => skill.Source).Where(skill => skill.Def.Kind == SkillKind.Active && skill.Source != SkillSource.Run).ToList();
-            for (var i = 0; i < locked.Count && i < slots.Length; i++) slots[i] = new SlotView(locked[i].Def, locked[i].Source, null, false);
+            foreach (var skill in player.Skills.Where(skill => skill.SlotIndex.HasValue && skill.Locked)) slots[skill.SlotIndex.Value] = new SlotView(skill.Def, skill.Source, null, false);
             foreach (var card in run.Owned.Where(card => card.SlotIndex.HasValue))
             {
                 slots[card.SlotIndex.Value] = new SlotView(run.SkillOf(card), SkillSource.Run, card, run.IsEvolved(card));
@@ -73,14 +77,14 @@ namespace DungeonGO2.CardScreen
 
             for (var i = 0; i < slots.Length; i++) slots[i] = slots[i] ?? new SlotView(null, SkillSource.Run, null, false);
 
-            // 전투처럼 출처 순서(캐릭터, 무기, 펫, 재능, 런)로 놓는다. 같은 출처 안에서는 넣은 순서, 펫은 자리 순서다.
-            var passives = setup.Player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive && skill.Source != SkillSource.Run)
-                .Select(skill => (skill.Source, Cell: new PassiveCell(skill.Def, false, null)))
-                .Concat(setup.Companions.OrderBy(pet => pet.Slot).SelectMany(pet => pet.Skills).Select(skill => (Source: SkillSource.Pet, Cell: new PassiveCell(skill, true, null))))
-                .Concat(run.Owned.Where(card => run.Data.Catalog[card.AugmentId].Kind == AugmentKind.Passive).OrderBy(card => card.Order).Select(card => (Source: SkillSource.Run, Cell: new PassiveCell(run.SkillOf(card), false, card))))
-                .OrderBy(entry => entry.Source)
-                .Select(entry => entry.Cell)
-                .ToList();
+            var pets = run.Data.StartLoadout().Pets.Where(pet => pet != null).ToDictionary(pet => pet.Def.Id, pet => pet.Def);
+            var passiveCards = run.Owned.Where(card => run.Data.Catalog[card.AugmentId].Kind == AugmentKind.Passive).ToDictionary(card => run.SkillOf(card).Id);
+            var passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill =>
+            {
+                var pet = skill.SourceRef.Kind == SourceKind.Companion ? pets[battle.Companions.First(companion => companion.CompanionId == skill.SourceRef.Id).PetId] : null;
+                var card = skill.Source == SkillSource.Run ? passiveCards[skill.Def.Id] : null;
+                return new PassiveCell(skill.Def, pet, card);
+            }).ToList();
             return new Loadout(slots, passives);
         }
     }

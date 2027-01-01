@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: CardScreenArt
   m_EditorClassIdentifier: DungeonGO2.CardScreen::DungeonGO2.CardScreen.CardScreenArt
   battle: {fileID: 11400000, guid: 28759a0c01ff4403b8bce7b0836e1243, type: 2}
+  units: {fileID: 11400000, guid: 3e35406729a774a0eb5aa8a9869f34a9, type: 2}
   statIcons:
   - augmentId: aug_atk_training
     icon: {fileID: 21300000, guid: d990a672f6b04df3bf1094f21c4c5c1d, type: 3}

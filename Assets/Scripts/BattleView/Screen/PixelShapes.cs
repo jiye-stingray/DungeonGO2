@@ -10,6 +10,16 @@ namespace DungeonGO2.Battle.View.Screen
     /// </summary>
     public static class PixelShapes
     {
+        /// <summary>펫 그림의 불투명 상자를 18×18 칸 안쪽 16×16 가운데에 놓는다. 16 보다 크면 위를 자른다.</summary>
+        public static void PetIcon(PixelPainter p, SpriteBoxes boxes, Sprite sprite, RectInt cell, int order)
+        {
+            var box = boxes.Of(sprite);
+            var width = Mathf.Min(16, box.Right - box.Left);
+            var height = Mathf.Min(16, box.Bottom - box.Top);
+            var part = new RectInt(box.Left, box.Bottom - height, width, height);
+            p.SpritePart(sprite, part, cell.x + 1 + (16 - width) / 2, cell.y + 1 + (16 - height) / 2, order);
+        }
+
         /// <summary>9분할 패널: 바깥 1px #222222, 안쪽 윗변 1px 밝은 돌, 면, 귀퉁이 1px 깎음.</summary>
         public static void Panel(PixelPainter p, int x, int y, int w, int h, int order, Color32? face = null, Color32? top = null)
         {

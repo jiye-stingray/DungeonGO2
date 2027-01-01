@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle;
+using DungeonGO2.Hero;
 
 namespace DungeonGO2.Run
 {
@@ -91,11 +92,8 @@ namespace DungeonGO2.Run
         public BattleSetup PreviewBattle()
         {
             var next = Phase == RunPhase.Offer || Phase == RunPhase.Replace ? _state.BattleIndex + 1 : _state.BattleIndex;
-            var setup = _data.Battle(next, 0);
-            Equip(setup.Player, _state.Owned);
             // 진 런은 HP 가 0 이라 시작 플레이어의 HP 를 둔다.
-            if (_state.Hp > 0) setup.Player.StartHp = _state.Hp;
-            return setup;
+            return AssembleParty(_state.Owned, _state.Hp > 0 ? _state.Hp : (int?)null).ApplyTo(_data.Enemies(next, 0));
         }
 
         /// <summary>
@@ -105,11 +103,8 @@ namespace DungeonGO2.Run
         public BattleSetup PrepareBattle()
         {
             if (Phase != RunPhase.Battle) throw new InvalidOperationException("the run is not waiting for a battle");
-            var setup = _data.Battle(_state.BattleIndex, RunSeeds.Battle(_state.RunSeed, _state.BattleIndex));
-            Equip(setup.Player, _state.Owned);
             // 지난 판이 끝난 HP 로 시작한다(11 규칙 3). 최대 HP 는 런 카드까지 든 값이라 런이 센 HP 는 그 안에 있다.
-            setup.Player.StartHp = _state.Hp;
-            return setup;
+            return AssembleParty(_state.Owned, _state.Hp).ApplyTo(_data.Enemies(_state.BattleIndex, RunSeeds.Battle(_state.RunSeed, _state.BattleIndex)));
         }
 
         /// <summary>
@@ -295,15 +290,19 @@ namespace DungeonGO2.Run
         /// <summary>런 칸의 번호. 잠긴 칸 뒤에 이어진다.</summary>
         private static IEnumerable<int> RunSlots(RunData data) => Enumerable.Range(SkillSlots.Count - data.RunSlotCount, data.RunSlotCount);
 
-        private void Equip(UnitSetup player, IReadOnlyList<OwnedAugment> owned)
+        /// <summary>시작 구성에 런 카드의 스킬·보정과 시작 HP 를 넣어 조립한 파티(08 조립).</summary>
+        private Party AssembleParty(IReadOnlyList<OwnedAugment> owned, int? startHp)
         {
-            var skills = owned.Where(card => _data.Catalog[card.AugmentId].IsSkill)
+            var loadout = _data.StartLoadout();
+            loadout.RunSkills = owned.Where(card => _data.Catalog[card.AugmentId].IsSkill)
                 .OrderBy(card => card.SlotIndex.HasValue ? 0 : 1)
                 .ThenBy(card => card.SlotIndex ?? 0)
-                .ThenBy(card => card.Order);
-            foreach (var card in skills) player.Skills.Add(new SkillSetup(SkillOf(card), SkillSource.Run));
-
-            player.Modifiers.AddRange(RunModifiers(_data, owned));
+                .ThenBy(card => card.Order)
+                .Select(card => new SkillSetup(SkillOf(card), SkillSource.Run))
+                .ToList();
+            loadout.RunModifiers = RunModifiers(_data, owned).ToList();
+            loadout.StartHp = startHp;
+            return PartyAssembler.Assemble(loadout);
         }
 
         /// <summary>스탯 카드의 보정. 쌓인 수만큼 한 벌씩, 번호는 그 카드의 얻은 순서다.</summary>
