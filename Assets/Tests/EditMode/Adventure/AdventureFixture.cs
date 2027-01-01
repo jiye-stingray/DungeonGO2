@@ -128,6 +128,46 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             return session;
         }
 
+        /// <summary>stop 이 참이 될 때까지 진행한다. 모험이 끝나도 참이 되지 않으면 null 이다.</summary>
+        public static AdventureSession Until(AdventureSession session, Func<AdventureSession, bool> stop, Func<AdventureSession, AdventureChoice> choose,
+            Func<AdventureSession, (Result, int)> fight, int maxSteps = 500)
+        {
+            for (var step = 0; step < maxSteps; step++)
+            {
+                if (stop(session)) return session;
+                if (session.IsOver) return null;
+                if (session.Phase == AdventurePhase.Battle)
+                {
+                    var (result, hp) = fight(session);
+                    session.FinishBattle(result, result == Result.Win ? hp : 0);
+                }
+                else if (!session.Submit(choose(session))) throw new InvalidOperationException("the adventure refused a choice in " + session.Phase);
+            }
+
+            throw new InvalidOperationException("the adventure did not stop in " + maxSteps + " steps");
+        }
+
+        /// <summary>
+        /// 갈림길에서는 kinds 의 앞에 있는 종류의 문을 먼저 고르고, 없으면 첫 문이다. 3택은 첫 자리, 교체는 첫 칸, 이벤트는 고를 수 있는 첫 선택지,
+        /// 보물은 코인, 쉼터는 쉬기, 유물은 첫 유물이다.
+        /// </summary>
+        public static Func<AdventureSession, AdventureChoice> Prefer(params RoomKind[] kinds) => session =>
+        {
+            if (session.Phase == AdventurePhase.Crossroad)
+            {
+                foreach (var kind in kinds)
+                {
+                    for (var i = 0; i < session.Doors.Count; i++)
+                    {
+                        if (session.Doors[i].Kind == kind) return AdventureChoice.Door(i);
+                    }
+                }
+            }
+
+            if (session.Phase == AdventurePhase.Rest) return AdventureChoice.RestHeal;
+            return session.Choices()[0];
+        };
+
         /// <summary>모험의 지금 모습을 한 줄로. 두 모험이 같은지 견줄 때 쓴다.</summary>
         public static string Describe(AdventureSession s) =>
             s.Phase + " d=" + s.Depth + " hp=" + s.Hp + "/" + s.MaxHp + " c=" + s.Coins + " rooms=" +

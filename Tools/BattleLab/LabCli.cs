@@ -50,6 +50,7 @@ namespace DungeonGO2.BattleLab
 
         public static int Run(string[] args, TextWriter output, TextWriter error)
         {
+            if (args.Contains("--adventure")) return AdventureCli.Run(args, output, error);
             if (args.Contains("--run")) return RunCli.Run(args, output, error);
             if (args.Contains("--encounters")) return EncounterCli.Run(args, output, error);
             try

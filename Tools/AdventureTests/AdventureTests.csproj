@@ -24,6 +24,7 @@
     <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
     <ProjectReference Include="../Run/DungeonGO2.Run.csproj" />
     <ProjectReference Include="../Adventure/DungeonGO2.Adventure.csproj" />
+    <ProjectReference Include="../Save/DungeonGO2.Save.csproj" />
   </ItemGroup>
 
 </Project>
