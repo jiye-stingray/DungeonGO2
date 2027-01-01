@@ -4,6 +4,7 @@ using DungeonGO2.AdventureScreen;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.View;
 using DungeonGO2.Battle.View.Screen;
+using DungeonGO2.Tests.EditMode.Battle;
 using NUnit.Framework;
 using UnityEditor;
 
@@ -11,7 +12,7 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
 {
     /// <summary>
     /// 모험 화면에서 가장 긴 문구가 제 칸에 드는지 구운 글꼴로 잰다. 폭 한도는 시안 명세(spec.md)의 것이다.
-    /// 몬스터·특성·유물 이름은 지금 데이터(#54)의 것을 모두 넣는다.
+    /// 몬스터·특성 이름은 지금 데이터(#54)의 것을 모두 넣고, 유물은 relics.json 을 읽는다.
     /// </summary>
     public sealed class AdventureTextFitTests
     {
@@ -19,12 +20,6 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
 
         private static readonly string[] Monsters = { "슬라임", "고블린", "해골", "가면 오크", "오크 전사", "슬라임 킹" };
         private static readonly string[] Traits = { "단단한", "재빠른", "독을 품은", "성난" };
-
-        private static readonly (string Name, string Description)[] Relics =
-        {
-            ("불씨 항아리", "전투 시작 때 적 전체에 화상"), ("데워진 심장", "전투 시작 에너지 +1"), ("모래시계", "4라운드마다 에너지 +2"),
-            ("가시 갑옷", "맞을 때마다 공격력의 25%로 되받아친다"), ("붉은 송곳니", "적을 죽이면 최대 HP의 6% 회복"), ("유리 검", "Atk +40%\n최대 HP -25%")
-        };
 
         [OneTimeSetUp]
         public void Load()
@@ -101,8 +96,9 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
         [Test]
         public void Relics_FitTheirCardTheTitleAndTheTooltip()
         {
-            foreach (var (name, description) in Relics)
+            foreach (var relic in MonsterRelicData.Relics.Relics)
             {
+                var (name, description) = (relic.Name, relic.Description);
                 Fits(_g11, name, 80, "유물 카드 이름(획득! 띠 옆)");
                 Fits(_g9, name + " 획득!", 94, "유물 고르기 제목");
                 Lines(_g9, description, 118, 2, "유물 카드 효과");
@@ -195,8 +191,8 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
         public void AdventureArt_HasEveryRelicIcon()
         {
             var art = AssetDatabase.LoadAssetAtPath<AdventureScreenArt>("Assets/Data/AdventureScreen/AdventureScreenArt.asset");
-            foreach (var key in new[] { "icon_relic_ember_jar", "icon_relic_warm_heart", "icon_relic_hourglass", "icon_relic_thorn_armor", "icon_relic_red_fang", "icon_relic_glass_sword",
-                         "icon_node_event", "icon_node_rest", "pip_done", "pip_now", "pip_todo", "pip_elite", "pip_boss", "doors_leaf_open" })
+            var relicIcons = MonsterRelicData.Relics.Relics.Select(relic => relic.IconKey);
+            foreach (var key in relicIcons.Concat(new[] { "icon_node_event", "icon_node_rest", "pip_done", "pip_now", "pip_todo", "pip_elite", "pip_boss", "doors_leaf_open" }))
             {
                 Assert.IsNotNull(art.Get(key), key);
                 Assert.AreEqual(key, art.Get(key).name);
