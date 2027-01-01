@@ -1,0 +1,129 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d4e78fbf83742cd95a406c340a1847d, type: 3}
+  m_Name: BattleScreenArt
+  m_EditorClassIdentifier: DungeonGO2.Battle.View::DungeonGO2.Battle.View.Screen.BattleScreenArt
+  galmuri7:
+    metrics: {fileID: 4900000, guid: c41cc0195129485caf4eee7c70b707e4, type: 3}
+    atlas: {fileID: 2800000, guid: d8154906a9f743f69b92e1e9539e92c3, type: 3}
+  galmuri9:
+    metrics: {fileID: 4900000, guid: 1d1b5f858de64658bd0170bf0ae1c981, type: 3}
+    atlas: {fileID: 2800000, guid: a2c255bac1af4b3a9eeac990b02dd835, type: 3}
+  galmuri11:
+    metrics: {fileID: 4900000, guid: 2366ca32635945e6bc399ff4c75bf9a5, type: 3}
+    atlas: {fileID: 2800000, guid: a2ee312b682749ca8040866f2d6931ef, type: 3}
+  galmuri11Bold:
+    metrics: {fileID: 4900000, guid: b963d41917c14fb9b6201280c178f084, type: 3}
+    atlas: {fileID: 2800000, guid: 819108ff33a44ed581ce4b272bc54e5e, type: 3}
+  galmuri14:
+    metrics: {fileID: 4900000, guid: 75592b2bb18e4987955f8e3c2d81227a, type: 3}
+    atlas: {fileID: 2800000, guid: 486db1120cc94ca1aff833a32be68247, type: 3}
+  floors:
+  - {fileID: 21300000, guid: 04013ad0c2ff24e1e992038649594727, type: 3}
+  - {fileID: 21300000, guid: e46f051478e7b4340ad073852e9e7fdc, type: 3}
+  - {fileID: 21300000, guid: d47c6dcac98ee475dbae1858c2f703b8, type: 3}
+  - {fileID: 21300000, guid: cbdca64dc50f2469bb73ce893152f291, type: 3}
+  - {fileID: 21300000, guid: c9ca679d8fbc14cb7a1316243f5c9e94, type: 3}
+  - {fileID: 21300000, guid: c0a55b8080ed4400c94dea9d5e2710f1, type: 3}
+  - {fileID: 21300000, guid: 09b279a814dc54a7996037182c5f8df6, type: 3}
+  - {fileID: 21300000, guid: 5be3c73f187de49be910481fd666c7ff, type: 3}
+  wallMid: {fileID: 21300000, guid: cbfec1966737a4af8a296b43ebc1adcd, type: 3}
+  wallTopMid: {fileID: 21300000, guid: 9201abcd3e2984da5b608d6eacebc973, type: 3}
+  wallBanner: {fileID: 21300000, guid: 35897f9ee117f4703a073a04467f4f23, type: 3}
+  wallHole: {fileID: 21300000, guid: a7385564cf95346b486f82b898e61531, type: 3}
+  pet: {fileID: 21300000, guid: 052203cda8714e23af4f00b2b4af1e0f, type: 3}
+  attackIcon: {fileID: 21300000, guid: dd39530d923d4a42bcf6cf07e5397bf5, type: 3}
+  skills:
+  - key: skill_smash
+    sprite: {fileID: 21300000, guid: eb2af7743fd74d4da930a8abadd8e6ab, type: 3}
+    dark: {fileID: 21300000, guid: 8ca0ffdc7c114a2986ddf4ce76f54d0f, type: 3}
+  - key: skill_fireball
+    sprite: {fileID: 21300000, guid: 182d6c5a8a9e4c8dad876e7e3bddee8c, type: 3}
+    dark: {fileID: 21300000, guid: 0aa2f972f0b446228baf6abfcea221cd, type: 3}
+  - key: skill_cleave
+    sprite: {fileID: 21300000, guid: 0006414550e5411ab63b2c349e701cfb, type: 3}
+    dark: {fileID: 21300000, guid: b8bec465b8e84438abd6ce5e4360093c, type: 3}
+  - key: skill_heal
+    sprite: {fileID: 21300000, guid: f85d1bd72b43b42988cd089c902b8290, type: 3}
+    dark: {fileID: 21300000, guid: fd75d568bf014810baaa5ae31b56d009, type: 3}
+  fallbackSkill:
+    key: 
+    sprite: {fileID: 21300000, guid: eb2af7743fd74d4da930a8abadd8e6ab, type: 3}
+    dark: {fileID: 21300000, guid: 8ca0ffdc7c114a2986ddf4ce76f54d0f, type: 3}
+  passives:
+  - key: passive_counter
+    sprite: {fileID: 21300000, guid: 2ceded5b6794481cb3811130bd196d06, type: 3}
+    dark: {fileID: 0}
+  - key: passive_kill_energy
+    sprite: {fileID: 21300000, guid: f5db31f7bd764ed582275bddbf9650f8, type: 3}
+    dark: {fileID: 0}
+  - key: passive_last_stand
+    sprite: {fileID: 21300000, guid: 70c49f8eb2354c6aa43b6be57a642dcf, type: 3}
+    dark: {fileID: 0}
+  - key: passive_opening_shield
+    sprite: {fileID: 21300000, guid: 70c49f8eb2354c6aa43b6be57a642dcf, type: 3}
+    dark: {fileID: 0}
+  - key: passive_opening_shield_large
+    sprite: {fileID: 21300000, guid: 70c49f8eb2354c6aa43b6be57a642dcf, type: 3}
+    dark: {fileID: 0}
+  - key: pet_freya_battle
+    sprite: {fileID: 21300000, guid: 052203cda8714e23af4f00b2b4af1e0f, type: 3}
+    dark: {fileID: 0}
+  fallbackPassive: {fileID: 21300000, guid: 2ceded5b6794481cb3811130bd196d06, type: 3}
+  statuses:
+  - key: icon_burn
+    sprite: {fileID: 21300000, guid: aff482852b514f4fa4075513a26c98b4, type: 3}
+    dark: {fileID: 0}
+  - key: icon_poison
+    sprite: {fileID: 21300000, guid: f7b69faf5fe0464f943059890bc2f8b8, type: 3}
+    dark: {fileID: 0}
+  - key: icon_stun
+    sprite: {fileID: 21300000, guid: f72b1eaf8b314c949d095c3a3ab20382, type: 3}
+    dark: {fileID: 0}
+  - key: icon_atk_up
+    sprite: {fileID: 21300000, guid: da3cd06cf8854e80af88e4231fb9e802, type: 3}
+    dark: {fileID: 0}
+  - key: icon_atk_down
+    sprite: {fileID: 21300000, guid: 19821dff40694c68969d0d726bf90fcd, type: 3}
+    dark: {fileID: 0}
+  badgeLock: {fileID: 21300000, guid: 911ecdab06a0491c9dc92b6e8d919e70, type: 3}
+  badgeEnergy: {fileID: 21300000, guid: f2e225c22c4f466a8a3652ac6d7be76f, type: 3}
+  digits:
+  - {fileID: 21300000, guid: 899a6a1909be4bf18ff46934a6ce7a1e, type: 3}
+  - {fileID: 21300000, guid: 31a8cbb2e2064e6aaf3b597c858566f9, type: 3}
+  - {fileID: 21300000, guid: 7c2f3a185f3745b0bc09bf2e3f108c33, type: 3}
+  - {fileID: 21300000, guid: a3ae7104d1154e99a010394b40ced532, type: 3}
+  - {fileID: 21300000, guid: 801b5f1538ea4436baf4ccd5361d2e6d, type: 3}
+  - {fileID: 21300000, guid: 86c38742cc3546078b57ecd2c0958344, type: 3}
+  - {fileID: 21300000, guid: eec6701607f047569c872b2bb70b0021, type: 3}
+  - {fileID: 21300000, guid: ae8c95a04fb64906ab742397cab7f4ea, type: 3}
+  - {fileID: 21300000, guid: 19fc3a5576044746a429b8a6ae9a0973, type: 3}
+  - {fileID: 21300000, guid: 24fedb6ba4a349cca8cf618a25eb4983, type: 3}
+  digitsYellow:
+  - {fileID: 21300000, guid: de5b3ad3e3b1489b8f586d014daaebff, type: 3}
+  - {fileID: 21300000, guid: 473867710e2a446e963e19399fcd51e0, type: 3}
+  - {fileID: 21300000, guid: d2c3916c4aa241d8b3919200faee92b8, type: 3}
+  - {fileID: 21300000, guid: 78650db4ef3a472d8e535f5f564e7f23, type: 3}
+  - {fileID: 21300000, guid: 6b1e6279c9254a2098a9b20a7667634c, type: 3}
+  - {fileID: 21300000, guid: d82e4f0a8dcb44da826e4ec94236df52, type: 3}
+  - {fileID: 21300000, guid: 7abed49c9df14d36b136fec0adb13789, type: 3}
+  - {fileID: 21300000, guid: 82d11199b3b640629724fdec0d32ef68, type: 3}
+  - {fileID: 21300000, guid: 0e62b79fdf164e9abcd1fb4a55bbc9db, type: 3}
+  - {fileID: 21300000, guid: a6d895e42157405b8d9aedd7be022deb, type: 3}
+  targetRing: {fileID: 21300000, guid: e1f9f2cc340f4f51823aa97d72329ffb, type: 3}
+  critFlash: {fileID: 21300000, guid: a8050839afb54f1aa85d55f85ecf6f66, type: 3}
+  shieldBreak: {fileID: 21300000, guid: 9d374eceb10745b7978daa74812ec0aa, type: 3}
+  chest: {fileID: 21300000, guid: 067eca32a320a43e3846e719a291961f, type: 3}
+  coin: {fileID: 21300000, guid: 333269c3a8e704e60a32df19d453de5b, type: 3}
+  defeatedPlayer: {fileID: 21300000, guid: 53ca5053485b142de9fa59fd4042226f, type: 3}
+  spriteBoxes: {fileID: 4900000, guid: e27e2921bad348188d94a1183fd1e10b, type: 3}
+  stoneShader: {fileID: 4800000, guid: 4395abc322f84ef1a66a137e7759a267, type: 3}

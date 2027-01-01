@@ -153,6 +153,13 @@ def bake_dark_icons():
         design_art.darker(img).save(os.path.join(SPRITES, name + '_dark.png'))
 
 
+def bake_yellow_digits():
+    """상태 칩의 스택 수(노랑). 시안의 digit(d, 'y') 와 같다."""
+    for d in '0123456789':
+        img = Image.open(os.path.join(SPRITES, f'digit3x5_{d}.png')).convert('RGBA')
+        design_art.recolor(img, lambda h: design_art.PAL['y']).save(os.path.join(SPRITES, f'digit3x5_{d}_yellow.png'))
+
+
 def bake_boxes():
     boxes = []
     for path in sorted(glob.glob(FRAMES + '/*.png') + glob.glob(SPRITES + '/*.png')):
@@ -170,4 +177,5 @@ if __name__ == '__main__':
     for key, filename, size in FONTS:
         bake_font(key, filename, size)
     bake_dark_icons()
+    bake_yellow_digits()
     bake_boxes()

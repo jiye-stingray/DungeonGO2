@@ -1,0 +1,579 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DungeonGO2.Battle.Data;
+using DungeonGO2.Battle.Playback;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
+
+namespace DungeonGO2.Battle.View.Screen
+{
+    /// <summary>
+    /// 사람이 버튼으로 하는 전투 화면(시안 A). 규칙은 LiveBattle 로만 부르고, 한 번 나아갈 때마다 나온 토막을 재생한 뒤 다음 입력을 받는다.
+    /// HUD 는 재생이 보여 준 이벤트까지만 바뀐다. 자동전투는 규칙의 자동전투를 그대로 켠다(화면에서 다시 고르지 않는다).
+    /// 건너뛰기는 재생 중 전장을 누르거나 S 키다. 지금 토막을 끝 값으로 맞추고, 자동전투 중이면 입력이 필요하거나 전투가 끝날 때까지 건너뛴다.
+    /// </summary>
+    public sealed class BattleScreen : MonoBehaviour
+    {
+        public BattlePlaybackDirector director;
+        public BattleScreenArt screenArt;
+        public Camera screenCamera;
+        public PixelPerfectCamera pixelPerfect;
+
+        [Header("데이터")]
+        public TextAsset skills;
+        public TextAsset statuses;
+        public TextAsset battleConfig;
+        [Tooltip("판 고르기에 보일 판. Assets/Data/Battle 의 판 JSON")]
+        public TextAsset[] battles = new TextAsset[0];
+        public int seed = 918273;
+        [Tooltip("켜면 처음에 판 고르기를 보인다. 끄면 첫 판을 바로 시작한다")]
+        public bool showPicker = true;
+
+        [Header("화면")]
+        [Tooltip("에너지 부족 알림이 떠 있는 시간(초)")]
+        public float toastSeconds = 1.4f;
+        [Tooltip("패시브 칸이 밝게 빛나는 시간(초)")]
+        public float passiveFlashSeconds = 0.4f;
+        [Tooltip("유닛 위 '행동 불가' 글자가 떠 있는 시간(초)")]
+        public float noticeSeconds = 0.8f;
+        [Tooltip("승리 보상. 보상 시스템이 생기기 전의 임시 값이다")]
+        public int temporaryReward = 120;
+
+        private BattleDataReader _reader;
+        private BattleHudPainter _hud;
+        private Transform _canvasRoot;
+        private LiveBattle _live;
+        private HudTracker _tracker;
+        private BattlePart _part;
+        private int _battleIndex = -1;
+        private int _speed;
+        private bool _autoBattle;
+        private bool _skipAll;
+        private bool _picking;
+        private ResultView _result;
+        private ScreenFit _fit;
+        private bool _fitPinned;
+        private Vector2Int _lastScreen;
+        private Rect _lastSafe;
+
+        private readonly Dictionary<int, Vector2Int> _feet = new Dictionary<int, Vector2Int>();
+        private readonly Dictionary<int, Sprite> _sprites = new Dictionary<int, Sprite>();
+        private readonly Dictionary<int, string> _statusOfInstance = new Dictionary<int, string>();
+        private readonly Dictionary<int, float> _passiveLitUntil = new Dictionary<int, float>();
+        private readonly Dictionary<int, (string Text, float Until)> _notices = new Dictionary<int, (string, float)>();
+        private string[] _toast;
+        private float _toastUntil;
+
+        private HudTarget? _down;
+        private bool _downOnField;
+
+        /// <summary>지금 판. 판 고르기 중이면 null 이다.</summary>
+        public LiveBattle Battle => _live;
+        public HudTracker Tracker => _tracker;
+        public BattleHudPainter Hud => _hud;
+        public ScreenFit Fit => _fit;
+        public bool Picking => _picking;
+        public ResultView Result => _result;
+        /// <summary>내 입력을 기다리고, 재생할 것도 남지 않았다.</summary>
+        public bool AwaitingInput => _live != null && _part == null && _result == null && _live.WaitingForInput && !_live.HasSubmitted && !_live.State.AutoBattle;
+        /// <summary>재생 중인 토막이 있다.</summary>
+        public bool Playing => _part != null;
+        public string[] Toast => _toast;
+        public int Speed => _speed;
+        /// <summary>마지막으로 그린 장면. 테스트와 캡처가 읽는다.</summary>
+        public HudScene LastScene { get; private set; }
+        /// <summary>결과 창이 떴다.</summary>
+        public event Action<ResultView> Ended;
+
+        private void Start()
+        {
+            _reader = new BattleDataReader(skills.bytes, statuses.bytes, battleConfig.bytes);
+            var root = new GameObject("HUD Canvas");
+            root.transform.SetParent(transform, false);
+            root.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(-ScreenLayout.Width / 2, ScreenLayout.Height / 2));
+            _canvasRoot = root.transform;
+            _hud = new BattleHudPainter(_canvasRoot, screenArt, director.art.spriteMaterial);
+            director.buildFloor = false;
+            director.Placement = (unit, all) => ScreenLayout.ToWorldPx(FeetOf(unit, all));
+            director.Numbers = new ScreenNumbers(_hud, screenArt, HeadTop, TickStatus);
+            director.GroupStarted += OnGroupStarted;
+            _autoBattle = false;
+
+            if (showPicker && battles.Length > 1) ShowPicker();
+            else StartBattle(0);
+        }
+
+        private void OnDestroy()
+        {
+            if (director != null) director.GroupStarted -= OnGroupStarted;
+            _hud?.Dispose();
+        }
+
+        // ---------------------------------------------------------------- 흐름
+
+        /// <summary>battles 의 index 번째 판을 처음부터 시작한다. 자동전투와 배속은 앞 판의 것을 잇는다(01 규칙 7-4).</summary>
+        public void StartBattle(int index)
+        {
+            if (index < 0 || index >= battles.Length) throw new ArgumentOutOfRangeException(nameof(index));
+            var setup = _reader.Battle(battles[index].bytes, seed);
+            setup.AutoBattle = _autoBattle;
+            if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
+
+            _battleIndex = index;
+            _live = new LiveBattle(setup, new TemporaryBattleRules());
+            _speed = _live.State.Speed;
+            _tracker = new HudTracker(_live.StartHud, _live.StatusDefs);
+            _part = null;
+            _result = null;
+            _picking = false;
+            _skipAll = false;
+            _toast = null;
+            _passiveLitUntil.Clear();
+            _notices.Clear();
+            _statusOfInstance.Clear();
+            _feet.Clear();
+            _sprites.Clear();
+            foreach (var unit in _live.Start)
+            {
+                _feet[unit.UnitId] = FeetOf(unit, _live.Start);
+                var sprites = director.art.For(unit.SourceId, unit.Side);
+                _sprites[unit.UnitId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
+            }
+
+            director.Begin(_live.Start);
+            Debug.Log($"전투 화면: {setup.BattleId} seed={seed}");
+        }
+
+        public void ShowPicker()
+        {
+            _picking = true;
+            _result = null;
+        }
+
+        /// <summary>내 턴에 일반 공격을 낸다. 입력을 기다리지 않으면 무시한다.</summary>
+        public bool PressAttack()
+        {
+            if (!AwaitingInput || !_live.Submit(ActionType.BasicAttack)) return false;
+            _toast = null;
+            PlayNext();
+            return true;
+        }
+
+        /// <summary>내 턴에 slot 칸의 스킬을 낸다. 코스트가 모자라면 알림을 띄우고 계속 기다린다(02 규칙 3-3).</summary>
+        public bool PressSkill(int slot)
+        {
+            if (!AwaitingInput) return false;
+            var id = _live.State.Slots.InstanceIds[slot];
+            if (!id.HasValue) return false;
+            var skill = _live.State.Units[0].Skills.First(owned => owned.InstanceId == id.Value);
+            if (!_live.CanUse(id.Value))
+            {
+                _toast = new[] { "에너지가 모자라요", $"{skill.Def.Name} · 에너지 {skill.Def.Cost} 필요" };
+                _toastUntil = Time.unscaledTime + toastSeconds;
+                return false;
+            }
+
+            if (!_live.Submit(ActionType.Skill, id.Value)) return false;
+            _toast = null;
+            PlayNext();
+            return true;
+        }
+
+        /// <summary>적을 탭해 마커를 옮긴다. 내 입력을 기다릴 때만 받는다(03 규칙 2-3).</summary>
+        public bool TapEnemy(int unitId) => AwaitingInput && _live.SetFocus(unitId);
+
+        /// <summary>자동전투를 켜고 끈다. 기다리던 턴에 켜면 그 턴부터 바로 고른다(01 규칙 7-3).</summary>
+        public void ToggleAuto()
+        {
+            if (_live == null || _live.IsOver) return;
+            _autoBattle = !_live.State.AutoBattle;
+            _live.SetAutoBattle(_autoBattle);
+        }
+
+        /// <summary>배속 목록의 다음 칸. 재생 시간만 바뀌고 결과는 같다.</summary>
+        public int CycleSpeed()
+        {
+            if (_live == null) return _speed;
+            var options = _live.SpeedOptions;
+            var at = Math.Max(0, IndexOf(options, _speed));
+            _speed = options[(at + 1) % options.Count];
+            _live.SetSpeed(_speed);
+            director.SetSpeed(_speed);
+            return _speed;
+        }
+
+        /// <summary>지금 토막의 남은 연출을 건너뛴다. 자동전투 중이면 입력이 필요하거나 전투가 끝날 때까지 건너뛴다.</summary>
+        public void Skip()
+        {
+            if (_live == null || _result != null) return;
+            _skipAll = _live.State.AutoBattle;
+            if (_part != null) director.Skip();
+        }
+
+        /// <summary>결과 창의 "다시": 같은 판을 같은 시드로 처음부터.</summary>
+        public void Retry() => StartBattle(_battleIndex);
+
+        private void Update()
+        {
+            ApplyFit();
+            HandleInput();
+            Advance();
+            Draw();
+        }
+
+        /// <summary>재생이 끝난 토막을 닫고, 다음 토막을 재생하거나 입력을 기다리거나 결과를 띄운다.</summary>
+        private void Advance()
+        {
+            if (_live == null || _picking) return;
+            for (var guard = 0; guard < 1000; guard++)
+            {
+                if (_part != null)
+                {
+                    if (!director.IsFinished) return;
+                    OnShown(_tracker.FinishPart());
+                    _part = null;
+                }
+
+                if (_result != null) return;
+                if (_live.IsOver)
+                {
+                    ShowResult();
+                    return;
+                }
+
+                if (!_live.CanAdvance)
+                {
+                    _skipAll = false;
+                    return;
+                }
+
+                PlayNext();
+                if (!_skipAll || !_live.State.AutoBattle) return;
+                director.Skip();
+            }
+        }
+
+        private void PlayNext()
+        {
+            _part = _live.Next();
+            foreach (var e in _part.Events.Where(e => e.Type == EventType.StatusApplied))
+            {
+                var applied = (StatusAppliedPayload)e.Payload;
+                _statusOfInstance[applied.InstanceId] = applied.DefId;
+            }
+
+            _tracker.BeginPart(_part);
+            director.PlayPart(_part.Script);
+            if (_speed > 0) director.SetSpeed(_speed);
+        }
+
+        private void ShowResult()
+        {
+            var state = _live.State;
+            _result = new ResultView
+            {
+                Result = state.Result,
+                Reason = state.EndReason,
+                Round = state.Round,
+                EnemiesLeft = state.Units.Count(unit => unit.Side == Side.Enemy && unit.IsAlive),
+                Reward = temporaryReward
+            };
+            Ended?.Invoke(_result);
+        }
+
+        private void OnGroupStarted(PlaybackGroup group)
+        {
+            if (_tracker == null || group.Cues.Count == 0) return;
+            OnShown(_tracker.ShowUpTo(group.Cues.Max(cue => cue.Seq)));
+        }
+
+        /// <summary>새로 보인 이벤트 가운데 HUD 가 따로 보이는 것: 패시브 발동(칸이 빛남), 기절로 거른 턴(행동 불가).</summary>
+        private void OnShown(IReadOnlyList<BattleEvent> shown)
+        {
+            var now = Time.unscaledTime;
+            var speed = Math.Max(1, _speed);
+            foreach (var e in shown)
+            {
+                if (e.Type == EventType.PassiveTriggered && e.ActorId == 0)
+                {
+                    _passiveLitUntil[((PassiveTriggeredPayload)e.Payload).SkillInstanceId] = now + passiveFlashSeconds / speed;
+                }
+                else if (e.Type == EventType.ActionSkipped && e.ActorId.HasValue)
+                {
+                    _notices[e.ActorId.Value] = ("행동 불가", now + noticeSeconds / speed);
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- 배치
+
+        private Vector2Int FeetOf(UnitSnapshot unit, IReadOnlyList<UnitSnapshot> all)
+        {
+            if (unit.Side == Side.Ally) return ScreenLayout.PlayerFeet;
+            var enemies = all.Where(other => other.Side == Side.Enemy).OrderBy(other => other.SlotIndex).ToList();
+            var order = enemies.IndexOf(unit);
+            var count = Math.Min(enemies.Count, ScreenLayout.MaxEnemies);
+            if (order >= count) throw new ArgumentException($"적은 {ScreenLayout.MaxEnemies}마리까지 자리가 있다");
+            var boss = enemies.FindIndex(other => other.UnitType == UnitType.Boss);
+            return ScreenLayout.EnemyFeet(order, count, boss >= count ? -1 : boss);
+        }
+
+        /// <summary>데미지 숫자가 뜨는 곳: 머리 위에 쌓은 줄의 맨 위 가운데(캔버스).</summary>
+        private Vector2Int HeadTop(int unitId)
+        {
+            if (!_feet.TryGetValue(unitId, out var feet) || !_sprites.TryGetValue(unitId, out var sprite)) return new Vector2Int(90, 160);
+            var unit = director.Cursor != null ? director.Cursor.Model[unitId] : _live.Start[unitId];
+            var hud = _tracker?.Current.Units[unitId];
+            var statuses = hud?.Statuses.Count(status => screenArt.StatusIcon(status.IconKey) != null) ?? 0;
+            var box = _hud.Boxes.Of(sprite);
+            if (unit.Side == Side.Ally) return ScreenLayout.PlayerBlockOf(box, hud?.MaxEnergy ?? 0, statuses).Top;
+
+            var boss = unit.UnitType == UnitType.Boss;
+            var maxEnergy = boss && hud?.Energy != null ? hud.MaxEnergy : 0;
+            var textHeight = boss ? _hud.G7.Measure(unit.Hp.ToString(), outline: true).y : 0;
+            return ScreenLayout.EnemyHeadOf(feet, box.Flipped, boss, unit.Shield > 0, maxEnergy, textHeight, statuses).Top;
+        }
+
+        private string TickStatus(PlaybackCue cue)
+        {
+            var e = _part?.Events.FirstOrDefault(candidate => candidate.Seq == cue.Seq);
+            if (e == null || e.Type != EventType.StatusTicked) return null;
+            return _statusOfInstance.TryGetValue(((StatusTickedPayload)e.Payload).InstanceId, out var def) ? def : "";
+        }
+
+        // ---------------------------------------------------------------- 화면 맞추기
+
+        /// <summary>
+        /// 기기 화면 대신 주어진 크기와 안전 영역에 맞춰 바로 다시 그린다. 이후로는 기기 화면을 따르지 않는다.
+        /// 캡처와 테스트가 여러 해상도를 한 판에서 찍을 때 쓴다. 카메라를 그 크기의 렌더 텍스처로 그려야 같은 자리가 된다.
+        /// </summary>
+        public void FitTo(int width, int height, Rect safeArea)
+        {
+            _fitPinned = true;
+            ApplyFit(new Vector2Int(width, height), safeArea);
+            Draw();
+        }
+
+        private void ApplyFit()
+        {
+            if (_fitPinned) return;
+            ApplyFit(new Vector2Int(UnityEngine.Screen.width, UnityEngine.Screen.height), UnityEngine.Screen.safeArea);
+        }
+
+        private void ApplyFit(Vector2Int size, Rect safe)
+        {
+            if (size == _lastScreen && safe == _lastSafe && _fit.Zoom > 0) return;
+            _lastScreen = size;
+            _lastSafe = safe;
+            _fit = ScreenFit.For(size.x, size.y, safe);
+
+            if (pixelPerfect != null)
+            {
+                var natural = Math.Max(1, Math.Min(size.x / ScreenLayout.Width, size.y / ScreenLayout.Height));
+                pixelPerfect.refResolutionX = ScreenLayout.Width;
+                pixelPerfect.refResolutionY = _fit.Zoom == natural ? ScreenLayout.Height : size.y / _fit.Zoom;
+            }
+
+            if (screenCamera != null)
+            {
+                var position = screenCamera.transform.localPosition;
+                screenCamera.transform.localPosition = new Vector3(0, _fit.ShiftPx / (float)PixelSnap.PixelsPerUnit, position.z);
+            }
+        }
+
+        /// <summary>
+        /// 기기 화면의 점(왼쪽 아래가 0)을 캔버스의 원본 px 로. 픽셀 퍼펙트 카메라가 작은 화면에 그려 키우므로
+        /// 카메라의 변환 대신 ScreenFit 의 자리로 잰다.
+        /// </summary>
+        public Vector2Int ToCanvas(Vector2 screenPoint)
+        {
+            var origin = _fit.CanvasOrigin;
+            var fromTop = _fit.ScreenHeight - screenPoint.y;
+            return new Vector2Int(Mathf.FloorToInt((screenPoint.x - origin.x) / _fit.Zoom), Mathf.FloorToInt((fromTop - origin.y) / _fit.Zoom));
+        }
+
+        // ---------------------------------------------------------------- 입력
+
+        private void HandleInput()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                if (keyboard.spaceKey.wasPressedThisFrame) CycleSpeed();
+                if (keyboard.sKey.wasPressedThisFrame) Skip();
+                if (keyboard.aKey.wasPressedThisFrame) ToggleAuto();
+                if (keyboard.qKey.wasPressedThisFrame) PressAttack();
+                for (var i = 0; i < 4; i++)
+                {
+                    if (keyboard[Key.Digit1 + i].wasPressedThisFrame) PressSkill(i);
+                }
+            }
+
+            var pointer = Pointer.current;
+            if (pointer == null) return;
+            if (pointer.press.wasPressedThisFrame) PointerDown(ToCanvas(pointer.position.ReadValue()));
+            if (pointer.press.wasReleasedThisFrame) PointerUp(ToCanvas(pointer.position.ReadValue()));
+        }
+
+        /// <summary>누름. 버튼은 손을 뗄 때 같은 버튼 위면 눌린다. 누른 동안은 눌린 모양이다.</summary>
+        public void PointerDown(Vector2Int canvas)
+        {
+            _down = _hud.HitTest(canvas);
+            _downOnField = !_down.HasValue && ScreenLayout.Field.Contains(canvas);
+        }
+
+        public void PointerUp(Vector2Int canvas)
+        {
+            var down = _down;
+            var onField = _downOnField;
+            _down = null;
+            _downOnField = false;
+            var up = _hud.HitTest(canvas);
+
+            if (down.HasValue && up.HasValue && Same(down.Value, up.Value))
+            {
+                Activate(up.Value);
+                return;
+            }
+
+            if ((onField || (down?.UnitId != null)) && ScreenLayout.Field.Contains(canvas) && Playing) Skip();
+        }
+
+        private static bool Same(HudTarget a, HudTarget b) => a.Button == b.Button && a.Index == b.Index && a.UnitId == b.UnitId;
+
+        private void Activate(HudTarget target)
+        {
+            if (target.UnitId.HasValue)
+            {
+                if (!TapEnemy(target.UnitId.Value) && Playing) Skip();
+                return;
+            }
+
+            switch (target.Button)
+            {
+                case HudButton.Attack: PressAttack(); break;
+                case HudButton.Skill0:
+                case HudButton.Skill1:
+                case HudButton.Skill2:
+                case HudButton.Skill3: PressSkill(target.Button - HudButton.Skill0); break;
+                case HudButton.Speed: CycleSpeed(); break;
+                case HudButton.Auto: ToggleAuto(); break;
+                case HudButton.Retry: Retry(); break;
+                case HudButton.Continue:
+                case HudButton.Exit: ShowPicker(); break;
+                case HudButton.Pick: StartBattle(target.Index); break;
+            }
+        }
+
+        // ---------------------------------------------------------------- 그리기
+
+        private void Draw()
+        {
+            var now = Time.unscaledTime;
+            if (_toast != null && now >= _toastUntil) _toast = null;
+            var scene = new HudScene
+            {
+                Speed = _speed > 0 ? _speed : 1,
+                Toast = _toast,
+                Result = _result,
+                Pressed = _down?.Button ?? HudButton.None,
+                PickPressed = _down?.Button == HudButton.Pick ? _down.Value.Index : -1
+            };
+
+            if (_live != null && director.Stage != null)
+            {
+                var model = director.Cursor?.Model;
+                scene.Units = model != null ? model.Units : _live.Start;
+                scene.Hud = _tracker.Current;
+                scene.UnitSprites = _sprites;
+                scene.Feet = _feet;
+                scene.AutoBattle = _live.State.AutoBattle;
+                scene.WaitingForInput = AwaitingInput;
+                scene.HasPet = _live.State.Companions.Count > 0;
+                FillPlayer(scene, now);
+                scene.Hint = Hint(scene);
+                foreach (var notice in _notices.Where(item => item.Value.Until > now)) scene.Notices[notice.Key] = notice.Value.Text;
+            }
+
+            if (_picking)
+            {
+                scene.Picks = battles.Select(PickOf).ToArray();
+            }
+
+            LastScene = scene;
+            _hud.Draw(scene, _fit.Zoom > 0 ? _fit : ScreenFit.For(ScreenLayout.Width, ScreenLayout.Height, new Rect(0, 0, ScreenLayout.Width, ScreenLayout.Height)));
+        }
+
+        private void FillPlayer(HudScene scene, float now)
+        {
+            var player = _live.State.Units[0];
+            var energy = scene.Hud.Units[0].Energy ?? 0;
+            scene.Slots = _live.State.Slots.InstanceIds.Select(id =>
+            {
+                var skill = id.HasValue ? player.Skills.First(owned => owned.InstanceId == id.Value) : null;
+                return new SkillSlotView
+                {
+                    InstanceId = id,
+                    SkillId = skill?.Def.Id,
+                    Name = skill?.Def.Name,
+                    Cost = skill?.Def.Cost ?? 0,
+                    Locked = skill?.Locked ?? false,
+                    AllEnemies = skill?.Def.TargetType == TargetType.AllEnemies,
+                    Affordable = skill != null && energy >= skill.Def.Cost
+                };
+            }).ToArray();
+
+            scene.Passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill => new PassiveView
+            {
+                InstanceId = skill.InstanceId,
+                SkillId = skill.Def.Id,
+                FromPet = skill.SourceRef.Kind == SourceKind.Companion,
+                Lit = _passiveLitUntil.TryGetValue(skill.InstanceId, out var until) && until > now
+            }).ToList();
+        }
+
+        /// <summary>아래 판의 안내 한 줄.</summary>
+        private string Hint(HudScene scene)
+        {
+            if (_result != null) return "";
+            if (scene.AutoBattle) return "자동 전투 중";
+            if (AwaitingInput)
+            {
+                var energy = scene.Hud.Units[0].Energy ?? 0;
+                return scene.Slots.Any(slot => slot.Affordable) || scene.Slots.All(slot => slot.InstanceId == null)
+                    ? "내 턴 · 행동을 고르세요"
+                    : $"에너지 {energy} · 공격으로 모으세요";
+            }
+
+            var actor = scene.Hud.ActorId;
+            if (!actor.HasValue) return "";
+            return _live.State.Units[actor.Value].Side == Side.Ally ? "내 턴" : "적의 턴 · 누르면 건너뛰기";
+        }
+
+        private PickView PickOf(TextAsset battle)
+        {
+            try
+            {
+                var setup = _reader.Battle(battle.bytes, seed);
+                var boss = setup.Enemies.Any(enemy => enemy.UnitType == UnitType.Boss) ? " · 보스" : "";
+                return new PickView { Label = battle.name, Detail = $"적 {setup.Enemies.Count}{boss} · 스킬 {setup.Player.Skills.Count}" };
+            }
+            catch (Exception e)
+            {
+                return new PickView { Label = battle.name, Detail = "읽지 못함: " + e.Message };
+            }
+        }
+
+        private static int IndexOf(IReadOnlyList<int> list, int value)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i] == value) return i;
+            }
+
+            return -1;
+        }
+    }
+}

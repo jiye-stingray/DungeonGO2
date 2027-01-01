@@ -20,12 +20,16 @@ namespace DungeonGO2.Battle.View
         public BattleStageLayout layout;
         [Tooltip("켜면 Update 마다 실제 시간만큼 간다. 끄면 Tick 을 부르는 쪽이 시간을 준다")]
         public bool tickOnUpdate = true;
+        [Tooltip("켜면 layout 의 칸 수만큼 바닥을 깐다. 전투 화면은 바닥과 벽을 스스로 그린다")]
+        public bool buildFloor = true;
 
         private readonly Dictionary<int, UnitView> _views = new Dictionary<int, UnitView>();
         private readonly List<Active> _active = new List<Active>();
         private PlaybackScript _script;
         private PlaybackCursor _cursor;
         private Transform _stage;
+        /// <summary>토막이 바뀌어도 이어 갈 배속. 아직 정하지 않았으면 null 이라 토막의 배속을 쓴다.</summary>
+        private int? _speed;
 
         public PlaybackScript Script => _script;
         /// <summary>재생 위치. 화면을 거치지 않고 진행하면 화면과 어긋나므로 테스트에만 보인다.</summary>
@@ -37,6 +41,14 @@ namespace DungeonGO2.Battle.View
         public bool IsFinished => _cursor != null && _cursor.IsFinished && _active.Count == 0;
         /// <summary>끝까지 재생했거나 건너뛰었을 때 한 번.</summary>
         public event Action Finished;
+        /// <summary>묶음 하나가 시작됐다. 건너뛰기로 한꺼번에 시작한 묶음도 차례로 알린다. HUD 는 이것을 따라 값을 바꾼다.</summary>
+        public event Action<PlaybackGroup> GroupStarted;
+        /// <summary>동작이 띄울 숫자를 정한다. 비우면 BattlePlaybackArt 의 숫자 그림을 쓴다.</summary>
+        public IPlaybackNumbers Numbers { get; set; }
+        /// <summary>유닛이 설 자리. 비우면 layout 을 쓴다.</summary>
+        public Func<UnitSnapshot, IReadOnlyList<UnitSnapshot>, Vector2Int> Placement { get; set; }
+        /// <summary>유닛과 떠 있는 그림이 놓이는 곳. 재생을 시작하기 전이면 null 이다.</summary>
+        public Transform Stage => _stage;
 
         /// <summary>
         /// 앞의 재생을 치우고 처음부터 재생한다. 동작의 시간은 이때의 설정으로 정해진다.
@@ -45,38 +57,77 @@ namespace DungeonGO2.Battle.View
         public void Play(PlaybackScript script)
         {
             if (script == null) throw new ArgumentNullException(nameof(script));
+            Begin(script.Start);
+            PlayPart(script);
+        }
+
+        /// <summary>앞의 재생을 치우고 유닛을 세운다. 재생할 것은 PlayPart 로 차례로 준다. 배속은 처음 토막의 것으로 돌아간다.</summary>
+        public void Begin(IReadOnlyList<UnitSnapshot> units)
+        {
+            if (units == null) throw new ArgumentNullException(nameof(units));
             Clear();
 
-            _script = script;
-            _cursor = new PlaybackCursor(script, settings.ToTiming());
             _stage = new GameObject("Stage").transform;
             _stage.SetParent(transform, false);
-            BuildFloor();
+            if (buildFloor) BuildFloor();
 
-            var enemyOrder = script.Start.Where(unit => unit.Side == Side.Enemy).OrderBy(unit => unit.SlotIndex).Select(unit => unit.UnitId).ToList();
-            foreach (var unit in script.Start)
+            var enemyOrder = units.Where(unit => unit.Side == Side.Enemy).OrderBy(unit => unit.SlotIndex).Select(unit => unit.UnitId).ToList();
+            foreach (var unit in units)
             {
                 var view = new GameObject($"Unit {unit.UnitId} {unit.SourceId}").AddComponent<UnitView>();
                 view.transform.SetParent(_stage, false);
-                var home = layout.HomeOf(unit.Side, enemyOrder.IndexOf(unit.UnitId));
+                var home = Placement?.Invoke(unit, units) ?? layout.HomeOf(unit.Side, enemyOrder.IndexOf(unit.UnitId));
                 view.Init(unit, art.For(unit.SourceId, unit.Side), settings, art.spriteMaterial, art.flashMaterial, home);
                 _views[unit.UnitId] = view;
             }
+        }
 
-            if (script.Skipped.Count > 0) Debug.LogWarning("재생이 모르는 이벤트를 건너뛰었다: " + string.Join(", ", script.Skipped));
+        /// <summary>
+        /// 세워 둔 유닛으로 다음 토막을 재생한다. 토막의 처음 값은 앞 토막이 끝난 값이어야 한다(직접 조작하는 전투는 한 번 나아갈 때마다 토막 하나다).
+        /// 남은 동작이 있으면 치우고 시작한다. 배속은 앞 토막에서 고른 것을 잇는다.
+        /// </summary>
+        public void PlayPart(PlaybackScript part)
+        {
+            if (part == null) throw new ArgumentNullException(nameof(part));
+            if (_stage == null) throw new InvalidOperationException("Begin 으로 유닛을 먼저 세운다");
+            if (part.Start.Count != _views.Count || part.Start.Any(unit => !_views.ContainsKey(unit.UnitId)))
+            {
+                throw new ArgumentException("토막의 유닛이 세워 둔 유닛과 다르다", nameof(part));
+            }
+
+            foreach (var active in _active) active.Destroy();
+            _active.Clear();
+            _script = part;
+            _cursor = new PlaybackCursor(part, settings.ToTiming());
+            if (_speed.HasValue && !_cursor.SetSpeed(_speed.Value)) _speed = null;
+
+            if (part.Skipped.Count > 0) Debug.LogWarning("재생이 모르는 이벤트를 건너뛰었다: " + string.Join(", ", part.Skipped));
             Render();
         }
 
-        public bool SetSpeed(int speed) => _cursor != null && _cursor.SetSpeed(speed);
+        /// <summary>지금 배속. 재생을 시작하기 전이면 null 이다.</summary>
+        public int? Speed => _cursor?.Speed;
+
+        public bool SetSpeed(int speed)
+        {
+            if (_cursor == null || !_cursor.SetSpeed(speed)) return false;
+            _speed = speed;
+            return true;
+        }
 
         /// <summary>다음 배속. 재생을 시작하기 전이면 null 이다.</summary>
-        public int? CycleSpeed() => _cursor?.CycleSpeed();
+        public int? CycleSpeed()
+        {
+            if (_cursor == null) return null;
+            _speed = _cursor.CycleSpeed();
+            return _speed;
+        }
 
         /// <summary>남은 동작을 보여 주지 않고 전투가 끝난 모습으로 맞춘다.</summary>
         public void Skip()
         {
             if (_cursor == null || IsFinished) return;
-            _cursor.SkipToEnd();
+            foreach (var group in _cursor.SkipToEnd()) GroupStarted?.Invoke(_script.Groups[group]);
             foreach (var active in _active) active.Destroy();
             _active.Clear();
             Render();
@@ -88,7 +139,7 @@ namespace DungeonGO2.Battle.View
         {
             if (_cursor == null || IsFinished) return;
 
-            foreach (var group in _cursor.Advance(seconds)) Begin(group);
+            foreach (var group in _cursor.Advance(seconds)) BeginGroup(group);
             Render();
             if (IsFinished) Finished?.Invoke();
         }
@@ -98,8 +149,9 @@ namespace DungeonGO2.Battle.View
             if (tickOnUpdate) Tick(Time.deltaTime);
         }
 
-        private void Begin(int group)
+        private void BeginGroup(int group)
         {
+            GroupStarted?.Invoke(_script.Groups[group]);
             var cues = _script.Groups[group].Cues;
             for (var i = 0; i < cues.Count; i++) _active.Add(new Active(group, i, cues[i], Spawn(cues[i])));
         }
@@ -114,6 +166,23 @@ namespace DungeonGO2.Battle.View
             var middle = view.Home + new Vector2Int(0, view.HeightPx / 2);
             var numbers = new SpriteLayer(art.spriteMaterial, NumberSortingOrder);
             var effects = new SpriteLayer(art.spriteMaterial, EffectSortingOrder);
+            if (Numbers != null)
+            {
+                if (cue.Kind == CueKind.Hit) spawned.Add(FloatingSprites.Effect(_stage, "Hit Spark", art.hitEffect, middle, effects));
+                if (cue.Kind == CueKind.ShieldGain && cue.Applied != 0)
+                {
+                    spawned.Add(FloatingSprites.Effect(_stage, "Shield Gain", art.shieldBreakEffect.Reverse().ToArray(), middle, effects));
+                }
+
+                if (cue.Kind == CueKind.ShieldBreak || cue.Kind == CueKind.ShieldLoss)
+                {
+                    spawned.Add(FloatingSprites.Effect(_stage, "Shield Break", art.shieldBreakEffect, middle, effects));
+                }
+
+                spawned.AddRange(Numbers.Spawn(_stage, cue, view, numbers));
+                return spawned;
+            }
+
             switch (cue.Kind)
             {
                 case CueKind.Hit:
@@ -234,6 +303,7 @@ namespace DungeonGO2.Battle.View
             _stage = null;
             _cursor = null;
             _script = null;
+            _speed = null;
         }
 
         private void OnDestroy() => Clear();

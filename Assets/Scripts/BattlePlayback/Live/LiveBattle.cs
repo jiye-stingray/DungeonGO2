@@ -57,6 +57,8 @@ namespace DungeonGO2.Battle.Playback
         public bool WaitingForInput { get; private set; }
         /// <summary>넣은 행동이 있어 다음 Next 에서 실행된다.</summary>
         public bool HasSubmitted { get; private set; }
+        /// <summary>지금까지 부른 Next 의 수. 규칙만 돌린 판과 입력 자리를 맞출 때 쓴다.</summary>
+        public int Steps { get; private set; }
         /// <summary>Next 를 불러도 되는가. 끝났거나, 입력을 기다리는데 넣은 행동도 자동전투도 없으면 false 다.</summary>
         public bool CanAdvance => !IsOver && (!WaitingForInput || HasSubmitted || State.AutoBattle);
 
@@ -66,6 +68,7 @@ namespace DungeonGO2.Battle.Playback
             if (!CanAdvance) throw new InvalidOperationException(IsOver ? "the battle has ended" : "the battle is waiting for input");
 
             var result = _battle.Step();
+            Steps++;
             WaitingForInput = result == StepResult.WaitingForInput;
             HasSubmitted = false;
 
