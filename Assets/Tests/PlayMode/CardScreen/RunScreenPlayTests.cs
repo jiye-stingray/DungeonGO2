@@ -380,6 +380,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             for (var frame = 0; frame < MaxFrames && _screen.Flow == null; frame++) yield return null;
             var flow = _screen.Flow;
             Assert.IsNotNull(flow);
+            yield return null;
             Assert.IsFalse(flow.InputOpen);
             var at = Center(Target(button, button == CardButton.Card ? 0 : -1).Rect);
             _screen.PointerDown(at);

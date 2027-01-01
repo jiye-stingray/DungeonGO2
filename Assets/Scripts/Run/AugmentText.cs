@@ -77,7 +77,7 @@ namespace DungeonGO2.Run
                         if (card.IsSkill) Line(card, level);
                     }
 
-                    Line(card);
+                    if (!card.IsSkill) Line(card);
                     NewChip(card);
                     if (card.IsSkill) Evolved(card);
                 }
