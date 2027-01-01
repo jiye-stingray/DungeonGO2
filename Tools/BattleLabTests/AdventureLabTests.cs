@@ -66,7 +66,7 @@ namespace DungeonGO2.BattleLabTests
                 Assert.That(summary.Errors, Is.EqualTo(0), summary.Route + ": " + summary.FirstError);
                 Assert.That(summary.Unfinished, Is.EqualTo(0), summary.Route);
                 Assert.That(summary.Wins + summary.Losses, Is.EqualTo(300), summary.Route);
-                Assert.That(summary.DiedAt.Sum(), Is.EqualTo(summary.Losses), summary.Route);
+                Assert.That(summary.LostAt.Sum(), Is.EqualTo(summary.Losses), summary.Route);
             }
         }
 
@@ -100,7 +100,7 @@ namespace DungeonGO2.BattleLabTests
         {
             var result = Cli("--adventure", Chapter, "--games", "20", "--route", "random");
             Assert.That(result.Code, Is.EqualTo(0), result.Err);
-            Assert.That(result.Out, Does.Contain("died@14"));
+            Assert.That(result.Out, Does.Contain("lost@14"));
             Assert.That(result.Out, Does.Contain("rooms, route=random"));
             Assert.That(result.Out, Does.Contain("relics, route=random"));
             Assert.That(result.Out, Does.Contain("cards, route=random"));

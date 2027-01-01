@@ -105,8 +105,7 @@ namespace DungeonGO2.Adventure
         public AugmentRules Rules(AdventureStart start)
         {
             var loadout = Loadout(start);
-            return new AugmentRules(Catalog, loadout.Character.Skills.Select(skill => skill.Id).Concat(loadout.WeaponSkill == null ? new string[0] : new[] { loadout.WeaponSkill.Id }),
-                PartyAssembler.RunSkillSlots(loadout.Character, loadout.WeaponSkill != null));
+            return AugmentRules.For(Catalog, loadout.Character, loadout.WeaponSkill);
         }
 
         /// <summary>시작 구성이 조립되는지 본다. 안 되면 ArgumentException 이다.</summary>

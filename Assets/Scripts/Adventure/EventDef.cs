@@ -124,25 +124,22 @@ namespace DungeonGO2.Adventure
     /// <summary>갈래 하나를 지금 고르면 숫자가 어떻게 되는지. 전투는 아직 치르지 않은 값이다.</summary>
     public sealed class EventBranchView
     {
-        internal EventBranchView(EventBranch branch, int hpBefore, int hpAfter, int maxHpBefore, int maxHpAfter, int coinsBefore, int coinsAfter)
+        internal EventBranchView(EventBranch branch, AdventurePreview change)
         {
             Branch = branch;
-            HpBefore = hpBefore;
-            HpAfter = hpAfter;
-            MaxHpBefore = maxHpBefore;
-            MaxHpAfter = maxHpAfter;
-            CoinsBefore = coinsBefore;
-            CoinsAfter = coinsAfter;
+            Change = change;
         }
 
         public EventBranch Branch { get; }
         public int Chance => Branch.Chance;
-        public int HpBefore { get; }
-        public int HpAfter { get; }
-        public int MaxHpBefore { get; }
-        public int MaxHpAfter { get; }
-        public int CoinsBefore { get; }
-        public int CoinsAfter { get; }
+        /// <summary>이 갈래가 나오면 HP·최대 HP·코인이 어떻게 되는지.</summary>
+        public AdventurePreview Change { get; }
+        public int HpBefore => Change.HpBefore;
+        public int HpAfter => Change.HpAfter;
+        public int MaxHpBefore => Change.MaxHpBefore;
+        public int MaxHpAfter => Change.MaxHpAfter;
+        public int CoinsBefore => Change.CoinsBefore;
+        public int CoinsAfter => Change.CoinsAfter;
         public bool Fights => Branch.Fights;
         public IReadOnlyList<StatChange> Modifiers => Branch.Modifiers;
     }

@@ -111,8 +111,7 @@ namespace DungeonGO2.Run
             var first = Battle(0, 0);
             StartPlayer = first.Player;
             StatLimits = first.Config.StatLimits;
-            Rules = new AugmentRules(catalog, character.Skills.Select(skill => skill.Id).Concat(weapon == null ? new string[0] : new[] { weapon.Id }),
-                PartyAssembler.RunSkillSlots(character, weapon != null));
+            Rules = AugmentRules.For(catalog, character, weapon);
             _rareAfter = Enumerable.Range(0, plan.Battles.Count)
                 .Select(i => Enemies(i, 0).Enemies.Any(enemy => enemy.UnitType == UnitType.Elite || enemy.UnitType == UnitType.Boss))
                 .ToArray();

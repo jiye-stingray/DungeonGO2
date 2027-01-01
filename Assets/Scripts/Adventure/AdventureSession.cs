@@ -17,7 +17,7 @@ namespace DungeonGO2.Adventure
     public sealed class AdventureSession
     {
         private readonly AdventureData _data;
-        private readonly AugmentRules _rules;
+        private readonly AdventurePlayer _player;
         private AdventureState _state;
         private AdventureHand _hand;
         private int _maxHp;
@@ -26,18 +26,17 @@ namespace DungeonGO2.Adventure
         public AdventureSession(AdventureData data, AdventureStart start, int runSeed)
         {
             _data = data ?? throw new ArgumentException("data is null");
-            data.CheckStart(start);
-            _rules = data.Rules(start);
+            _player = new AdventurePlayer(data, start);
             _hand = AdventureHand.Empty;
             _state = new AdventureState(runSeed, data.Chapter.Id, 0, start, AdventurePhase.Battle, 1, 0, null, null, null, null, null, null);
             _maxHp = MaxHpOf(_hand);
             _state = Enter(_state.With(hp: _maxHp), 0);
         }
 
-        private AdventureSession(AdventureData data, AugmentRules rules, AdventureState state, AdventureHand hand, int maxHp)
+        private AdventureSession(AdventureData data, AdventurePlayer player, AdventureState state, AdventureHand hand, int maxHp)
         {
             _data = data;
-            _rules = rules;
+            _player = player;
             _state = state;
             _hand = hand;
             _maxHp = maxHp;
@@ -48,13 +47,15 @@ namespace DungeonGO2.Adventure
         {
             if (data == null) throw new ArgumentException("data is null");
             if (state == null) throw new ArgumentException("state is null");
-            var (rules, hand, maxHp) = AdventureCheck.Check(data, state);
-            return new AdventureSession(data, rules, state, hand, maxHp);
+            var (player, hand, maxHp) = AdventureCheck.Check(data, state);
+            var session = new AdventureSession(data, player, state, hand, maxHp);
+            session.CheckEventResult();
+            return session;
         }
 
         public AdventureData Data => _data;
         public AdventureState State => _state;
-        public AugmentRules Rules => _rules;
+        public AugmentRules Rules => _player.Rules;
         public AdventurePhase Phase => _state.Phase;
         public bool IsOver => Phase == AdventurePhase.Won || Phase == AdventurePhase.Lost;
         public int RunSeed => _state.RunSeed;
@@ -92,13 +93,13 @@ namespace DungeonGO2.Adventure
         public EventDef CurrentEvent => Room?.EventId == null ? null : _data.Event(Room.EventId);
 
         /// <summary>진화한 스킬 카드인가.</summary>
-        public bool IsEvolved(OwnedAugment owned) => _rules.IsEvolved(owned);
+        public bool IsEvolved(OwnedAugment owned) => Rules.IsEvolved(owned);
 
         /// <summary>보유 카드가 판에서 쓰는 스킬. 스탯 카드는 null 이다.</summary>
-        public SkillDef SkillOf(OwnedAugment owned) => _rules.SkillOf(owned);
+        public SkillDef SkillOf(OwnedAugment owned) => Rules.SkillOf(owned);
 
         /// <summary>가진 스탯 카드의 장 수(쌓인 레벨의 합).</summary>
-        public int StatCardCount => _hand.Owned.Where(card => !_rules.Catalog[card.AugmentId].IsSkill).Sum(card => card.Level);
+        public int StatCardCount => _hand.Owned.Where(card => !Rules.Catalog[card.AugmentId].IsSkill).Sum(card => card.Level);
 
         /// <summary>지금 낼 수 있는 선택. 전투 차례와 끝난 모험에는 없다.</summary>
         public IReadOnlyList<AdventureChoice> Choices()
@@ -113,7 +114,7 @@ namespace DungeonGO2.Adventure
                 case AdventurePhase.Offer:
                     return Enumerable.Range(0, s.Offer.AugmentIds.Count).Select(AdventureChoice.Pick).Append(AdventureChoice.Skip).ToList();
                 case AdventurePhase.Replace:
-                    return _rules.RunSlots.Select(AdventureChoice.Replace).Append(AdventureChoice.Cancel).ToList();
+                    return Rules.RunSlots.Select(AdventureChoice.Replace).Append(AdventureChoice.Cancel).ToList();
                 case AdventurePhase.Event:
                     return EventOptions().Where(option => option.Available).Select(option => AdventureChoice.EventOption(option.Index)).ToList();
                 case AdventurePhase.EventResult:
@@ -151,7 +152,7 @@ namespace DungeonGO2.Adventure
                 case AdventureChoiceKind.Pick:
                 {
                     var id = s.Offer.AugmentIds[choice.Index];
-                    if (_rules.Outcome(_hand.Owned, id).NeedsReplace)
+                    if (Rules.Outcome(_hand.Owned, id).NeedsReplace)
                     {
                         _state = s.With(AdventurePhase.Replace, offer: s.Offer, pendingPick: choice.Index);
                         return true;
@@ -201,7 +202,7 @@ namespace DungeonGO2.Adventure
         public AdventurePreview Preview(AdventureChoice choice)
         {
             if (!Choices().Contains(choice)) throw new ArgumentException(choice + " is not a choice now");
-            var copy = new AdventureSession(_data, _rules, _state, _hand, _maxHp);
+            var copy = new AdventureSession(_data, _player, _state, _hand, _maxHp);
             copy.Submit(choice);
             return new AdventurePreview(Hp, copy.Hp, MaxHp, copy.MaxHp, Coins, copy.Coins);
         }
@@ -211,20 +212,20 @@ namespace DungeonGO2.Adventure
         {
             if (Phase != AdventurePhase.Offer && Phase != AdventurePhase.Replace) throw new InvalidOperationException("no offer is open");
             if (offerSlot < 0 || offerSlot >= Offer.AugmentIds.Count) throw new ArgumentOutOfRangeException(nameof(offerSlot));
-            return _rules.Outcome(_hand.Owned, Offer.AugmentIds[offerSlot]);
+            return Rules.Outcome(_hand.Owned, Offer.AugmentIds[offerSlot]);
         }
 
         /// <summary>런에서 얻은 카드마다 단련할 수 있는지와 그 이유(규칙 8-2).</summary>
         public IReadOnlyList<TrainOption> TrainOptions() =>
             _hand.Owned.Select(card => new TrainOption(card,
-                !_rules.Catalog[card.AugmentId].IsSkill ? TrainBlock.StatCard : _rules.IsEvolved(card) ? TrainBlock.Evolved : TrainBlock.None)).ToList();
+                Rules.CanTrain(card) ? TrainBlock.None : Rules.Catalog[card.AugmentId].IsSkill ? TrainBlock.Evolved : TrainBlock.StatCard)).ToList();
 
         /// <summary>얻은 순서 order 인 카드를 단련하면 레벨이 어떻게 되는지(규칙 8-4). 단련할 수 없는 카드면 ArgumentException 이다.</summary>
         public TrainPreview PreviewTrain(int order)
         {
             var before = _hand.Owned.FirstOrDefault(card => card.Order == order) ?? throw new ArgumentException("no owned augment has order " + order);
-            var after = _rules.Train(_hand.Owned, order).Single(card => card.Order == order);
-            return new TrainPreview(order, before.Level, after.Level, _rules.IsEvolved(after));
+            var after = Rules.Train(_hand.Owned, order).Single(card => card.Order == order);
+            return new TrainPreview(order, before.Level, after.Level, Rules.IsEvolved(after));
         }
 
         /// <summary>
@@ -376,8 +377,7 @@ namespace DungeonGO2.Adventure
             {
                 case RoomKind.Event:
                 {
-                    var left = Adventure.Doors.RemainingEvents(_data, s.Rooms);
-                    var id = left[RunSeeds.Event(s.RunSeed, depth).Range(0, left.Count - 1)];
+                    var id = EventDraw.Pick(_data, s.RunSeed, s.Rooms, depth);
                     return s.With(AdventurePhase.Event, rooms: s.Rooms.Append(new Room(depth, RoomKind.Event, eventId: id)));
                 }
                 case RoomKind.Treasure:
@@ -392,7 +392,7 @@ namespace DungeonGO2.Adventure
         /// <summary>3택을 연다. 번호는 지금까지 뜬 3택의 수이고 난수는 그 번호의 줄기다. 엘리트 뒤에는 희귀 이상을 보장한다(10 규칙 1-2).</summary>
         private AdventureState OpenOffer(AdventureState s, AdventureHand hand, bool rare)
         {
-            var offer = _rules.Draw(hand.OfferCount, RunSeeds.Offer(s.RunSeed, hand.OfferCount), hand.Owned, rare);
+            var offer = Rules.Draw(hand.OfferCount, RunSeeds.Offer(s.RunSeed, hand.OfferCount), hand.Owned, rare);
             return s.With(AdventurePhase.Offer, offer: offer);
         }
 
@@ -404,24 +404,21 @@ namespace DungeonGO2.Adventure
             Commit(hand, Enter(s.With(hp: hp, gains: s.Gains.Append(gain)), Depth + 1));
         }
 
-        /// <summary>이벤트 선택지를 고르고 갈래를 굴린다(이벤트 결과 줄기). 결과가 전투면 그 depth 의 일반 전투 구성도 그 줄기로 뽑는다.</summary>
+        /// <summary>이벤트 선택지를 고르고 갈래를 굴린다. 결과는 <see cref="ApplyEvent"/> 가 얹는다.</summary>
         private AdventureState RollEvent(AdventureState s, int optionIndex)
         {
             var room = Room;
-            var option = CurrentEvent.Options[optionIndex];
-            var random = RunSeeds.EventRoll(s.RunSeed, room.Depth);
-            var roll = random.Range(1, 100);
-            var branchIndex = 0;
-            while ((roll -= option.Branches[branchIndex].Chance) > 0) branchIndex++;
-            string encounterId = null;
-            if (option.Branches[branchIndex].Fights)
-            {
-                var before = s.Rooms.Take(s.Rooms.Count - 1).ToList();
-                encounterId = EncounterDraw.Encounter(_data.Monsters, Chapter.EncounterTableId, EncounterNode.Battle, room.Depth, Adventure.Doors.PreviousEncounter(before), null, random).Id;
-            }
+            var before = s.Rooms.Take(s.Rooms.Count - 1).ToList();
+            var (branch, encounterId) = EventDraw.Roll(_data, s.RunSeed, before, room.Depth, CurrentEvent.Options[optionIndex]);
+            return s.With(AdventurePhase.EventResult, rooms: before.Append(room.With(encounterId, optionIndex, branch)));
+        }
 
-            var rooms = s.Rooms.Take(s.Rooms.Count - 1).Append(room.With(encounterId, optionIndex, branchIndex));
-            return s.With(AdventurePhase.EventResult, rooms: rooms);
+        /// <summary>결과 차례의 고른 선택지가 지금 HP·코인으로 고를 수 있는 것인지 본다. 아니면 ArgumentException 이다(규칙 5-3).</summary>
+        private void CheckEventResult()
+        {
+            if (Phase != AdventurePhase.EventResult) return;
+            var option = EventOptions()[Room.Option.Value];
+            if (!option.Available) throw new ArgumentException("the chosen event option is blocked: " + option.Block);
         }
 
         /// <summary>굴린 갈래의 결과를 얹는다. 전투면 전투 차례, 아니면 다음 방이다.</summary>
@@ -461,7 +458,7 @@ namespace DungeonGO2.Adventure
                     case EventEffectKind.Modifier:
                         var gain = AdventureGain.Modifier(depth, effect.Change);
                         gains.Add(gain);
-                        hand = hand.Add(_data, _rules, gain, false);
+                        hand = hand.Add(_data, Rules, gain, false);
                         var newMax = MaxHpOf(hand);
                         hp = Math.Min(newMax, hp + Math.Max(0, newMax - max));
                         max = newMax;
@@ -469,14 +466,14 @@ namespace DungeonGO2.Adventure
                 }
             }
 
-            var view = new EventBranchView(branch, Hp, (int)hp, _maxHp, max, Coins, (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, coins)));
+            var view = new EventBranchView(branch, new AdventurePreview(Hp, (int)hp, _maxHp, max, Coins, (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, coins))));
             return (view, hand, gains);
         }
 
         /// <summary>얻은 것 하나를 얹은 결과와 HP. 최대 HP 가 늘면 늘어난 만큼 HP 도 오르고, 줄면 줄어든 최대치로 자른다(규칙 3-5, 12-1 규칙 2-4).</summary>
         private (AdventureHand Hand, int Hp) Gain(AdventureGain gain)
         {
-            var hand = _hand.Add(_data, _rules, gain, false);
+            var hand = _hand.Add(_data, Rules, gain, false);
             var max = MaxHpOf(hand);
             return (hand, Math.Max(1, Math.Min(max, Hp + Math.Max(0, max - _maxHp))));
         }
@@ -497,9 +494,8 @@ namespace DungeonGO2.Adventure
         private EncounterParty Party(string encounterId, string traitId, int depth) =>
             EncounterAssembler.Assemble(_data.Monsters, _data.Monsters.Encounter(encounterId), depth, Chapter.Number, traitId == null ? null : _data.Monsters.Traits[traitId]);
 
-        /// <summary>시작 구성에 가진 것의 스킬·보정과 시작 HP 를 넣어 조립한 파티(08 조립).</summary>
-        private Party Assemble(AdventureHand hand, int? startHp) => AdventureCheck.Assemble(_data, _rules, _state.Start, hand, startHp);
+        private Party Assemble(AdventureHand hand, int? startHp) => _player.Assemble(hand, startHp);
 
-        private int MaxHpOf(AdventureHand hand) => AdventureCheck.MaxHp(_data, _rules, _state.Start, hand);
+        private int MaxHpOf(AdventureHand hand) => _player.MaxHp(hand);
     }
 }

@@ -157,7 +157,10 @@ namespace DungeonGO2.Adventure
             }
         }
 
-        /// <summary>그 방에서 싸우는 구성의 노드. 전투가 없는 방이면 null 이다. 이벤트가 연 전투는 일반 전투다.</summary>
+        /// <summary>
+        /// 문과 고정 방에 구성이 보이는 종류(전투, 엘리트, 보스)의 노드. 그 밖의 종류는 null 이다.
+        /// 이벤트 방은 결과가 전투일 때만 싸우므로 종류만으로 정할 수 없다. 방 하나의 노드는 <see cref="Room.Node"/> 다.
+        /// </summary>
         public static EncounterNode? NodeOf(RoomKind kind)
         {
             switch (kind)
@@ -165,7 +168,6 @@ namespace DungeonGO2.Adventure
                 case RoomKind.Battle: return EncounterNode.Battle;
                 case RoomKind.Elite: return EncounterNode.Elite;
                 case RoomKind.Boss: return EncounterNode.Boss;
-                case RoomKind.Event: return EncounterNode.Battle;
                 default: return null;
             }
         }

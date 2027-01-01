@@ -11,6 +11,8 @@
   <ItemGroup>
     <!-- 유니티 EditMode 와 같은 모험 테스트에, 오래 걸려 .NET 에서만 도는 전수 시험(이 폴더)을 더한다. -->
     <Compile Include="../../Assets/Tests/EditMode/Adventure/**/*.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/Run/RunFixture.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/Save/SaveTestKit.cs" />
     <Compile Include="*.cs" />
   </ItemGroup>
 

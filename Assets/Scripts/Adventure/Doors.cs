@@ -38,7 +38,7 @@ namespace DungeonGO2.Adventure
             foreach (var kind in kinds)
             {
                 var node = ChapterDef.NodeOf(kind);
-                if (kind == RoomKind.Event || node == null)
+                if (node == null)
                 {
                     doors.Add(new Door(kind));
                     continue;
@@ -92,14 +92,14 @@ namespace DungeonGO2.Adventure
             if (IsNoRepeat(previous) && doors.Any(door => door.Kind == previous)) throw new ArgumentException("a crossroad right after " + previous + " has no " + previous + " door");
             if (depth == chapter.RestDoorDepth && doors.All(door => door.Kind != RoomKind.Rest)) throw new ArgumentException("the crossroad before the boss has a rest door");
             if (depth == chapter.NoRestDoorDepth && doors.Any(door => door.Kind == RoomKind.Rest)) throw new ArgumentException("the crossroad two before the boss has no rest door");
-            if (doors.Any(door => door.Kind == RoomKind.Event) && RemainingEvents(data, rooms).Count == 0) throw new ArgumentException("no event is left for an event door");
+            if (doors.Any(door => door.Kind == RoomKind.Event) && EventDraw.Remaining(data, rooms).Count == 0) throw new ArgumentException("no event is left for an event door");
             if (doors.Any(door => chapter.RoomWeights[door.Kind] == 0)) throw new ArgumentException("a door kind has weight 0");
 
             var previousTrait = PreviousTrait(rooms);
             var traits = data.Monsters.Traits.AppliesAt(chapter.StageOf(depth), challenge);
             foreach (var door in doors)
             {
-                var node = door.Kind == RoomKind.Event ? null : ChapterDef.NodeOf(door.Kind);
+                var node = ChapterDef.NodeOf(door.Kind);
                 if (node == null)
                 {
                     if (door.EncounterId != null || door.TraitId != null) throw new ArgumentException(door.Kind + " door has no encounter");
@@ -113,21 +113,6 @@ namespace DungeonGO2.Adventure
 
                 CheckTrait(data, traits && node == EncounterNode.Elite, previousTrait, door.EncounterId, door.TraitId);
             }
-        }
-
-        /// <summary>고정 방이 그 자리에 맞는지 본다.</summary>
-        public static void CheckFixed(AdventureData data, int challenge, IReadOnlyList<Room> before, Room room)
-        {
-            var chapter = data.Chapter;
-            if (room.Kind != chapter.FixedKind(room.Depth)) throw new ArgumentException("room " + room.Depth + " must be " + chapter.FixedKind(room.Depth));
-            var node = ChapterDef.NodeOf(room.Kind).Value;
-            if (data.Monsters.Candidates(chapter.EncounterTableId, node, room.Depth).All(encounter => encounter.Id != room.EncounterId))
-            {
-                throw new ArgumentException("encounter " + room.EncounterId + " is not a " + node + " encounter at depth " + room.Depth);
-            }
-
-            CheckTrait(data, node == EncounterNode.Elite && data.Monsters.Traits.AppliesAt(chapter.StageOf(room.Depth), challenge), PreviousTrait(before),
-                room.EncounterId, room.TraitId);
         }
 
         private static void CheckTrait(AdventureData data, bool applies, string previousTrait, string encounterId, string traitId)
@@ -164,7 +149,7 @@ namespace DungeonGO2.Adventure
                     if (depth == chapter.NoRestDoorDepth) return false;
                     break;
                 case RoomKind.Event:
-                    if (RemainingEvents(data, rooms).Count == 0) return false;
+                    if (EventDraw.Remaining(data, rooms).Count == 0) return false;
                     break;
             }
 
@@ -190,10 +175,6 @@ namespace DungeonGO2.Adventure
 
         /// <summary>바로 앞 엘리트의 특성.</summary>
         internal static string PreviousTrait(IReadOnlyList<Room> rooms) => rooms.LastOrDefault(room => room.TraitId != null)?.TraitId;
-
-        /// <summary>아직 나오지 않은 이벤트. 챕터의 순서다.</summary>
-        internal static IReadOnlyList<string> RemainingEvents(AdventureData data, IReadOnlyList<Room> rooms) =>
-            data.Chapter.EventIds.Where(id => rooms.All(room => room.EventId != id)).ToList();
 
         /// <summary>엘리트 구성에 특성이 붙는 단계면 바로 앞 엘리트와 다른 특성을 뽑는다(12 규칙 7).</summary>
         private static string TraitFor(AdventureData data, int challenge, IReadOnlyList<Room> rooms, int depth, EncounterDef encounter, BattleRandom random)

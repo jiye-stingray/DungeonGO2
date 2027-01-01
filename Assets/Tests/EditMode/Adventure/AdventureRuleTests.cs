@@ -659,5 +659,105 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             var lost = new AdventureState(s.RunSeed, s.ChapterId, s.Challenge, s.Start, s.Phase, s.Hp, s.Coins, s.Rooms, s.Doors, s.Gains.Take(s.Gains.Count - 1), s.Offer, s.PendingPick, s.RelicOffer);
             Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, lost));
         }
+
+        private static AdventureState Copy(AdventureState s, int? hp = null, int? coins = null, IEnumerable<AdventureGain> gains = null) =>
+            new AdventureState(s.RunSeed, s.ChapterId, s.Challenge, s.Start, s.Phase, hp ?? s.Hp, coins ?? s.Coins, s.Rooms, s.Doors, gains ?? s.Gains, s.Offer, s.PendingPick, s.RelicOffer);
+
+        /// <summary>결과 차례에서 포기하면 결과를 얹기 전에 끝난다. 그 모험도 잇는다.</summary>
+        [Test]
+        public void AbandonAtAnEventResult_CanBeRestored()
+        {
+            var adventure = ReachEvent("evt_blood_altar", 0);
+            adventure.Submit(AdventureChoice.EventOption(0));
+            Assert.IsTrue(adventure.Abandon());
+            CollectionAssert.IsEmpty(adventure.EventModifiers);
+            Assert.AreEqual(AdventurePhase.Lost, AdventureSession.Restore(Data, adventure.State).Phase);
+        }
+
+        /// <summary>결과 차례의 선택지가 그 HP 로는 고를 수 없는 것이었으면 잇지 않는다(규칙 5-3). 이으면 결과를 얹어 HP 가 0 아래로 간다.</summary>
+        [Test]
+        public void Restore_RejectsAnEventResultTheHpCouldNotPay()
+        {
+            var adventure = ReachEvent("evt_blood_altar", 0);
+            adventure.Submit(AdventureChoice.EventOption(0));
+            var s = adventure.State;
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, s));
+            var error = Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(s, hp: 1)));
+            StringAssert.Contains("blocked", error.Message);
+        }
+
+        /// <summary>얻은 카드는 그때 뜬 3택에 있던 것이어야 한다. 후보이기만 한 카드는 잇지 않는다.</summary>
+        [Test]
+        public void Restore_RejectsACardThatWasNotOffered()
+        {
+            var adventure = Reach(a => a.Phase == AdventurePhase.Offer && a.Hand.Count == 0);
+            var other = adventure.Rules.Candidates(adventure.Hand).Select(card => card.Id).First(id => !adventure.Offer.AugmentIds.Contains(id));
+            adventure.Submit(AdventureChoice.Pick(0));
+            var s = adventure.State;
+            var card = s.Gains.Last();
+            Assert.AreEqual(AdventureGainKind.Card, card.Kind);
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, s));
+            var swapped = s.Gains.Take(s.Gains.Count - 1).Append(AdventureGain.Card(card.Depth, other, null));
+            var error = Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(s, gains: swapped)));
+            StringAssert.Contains("was not in offer", error.Message);
+        }
+
+        /// <summary>얻은 유물은 그 엘리트 방의 유물 고르기에 있던 것이어야 한다.</summary>
+        [Test]
+        public void Restore_RejectsARelicThatWasNotOffered()
+        {
+            var adventure = Reach(a => a.Phase == AdventurePhase.Relic && a.Relics.Count == 0, AdventurePilot.Prefer(RoomKind.Elite, RoomKind.Battle));
+            var offered = adventure.RelicOffer.Select(relic => relic.Id).ToList();
+            var other = Data.Relics.Relics.Select(relic => relic.Id).First(id => !offered.Contains(id));
+            adventure.Submit(AdventureChoice.Relic(0));
+            var s = adventure.State;
+            var relic = s.Gains.Last();
+            Assert.AreEqual(AdventureGainKind.Relic, relic.Kind);
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, s));
+            var swapped = s.Gains.Take(s.Gains.Count - 1).Append(AdventureGain.Relic(relic.Depth, other));
+            var error = Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(s, gains: swapped)));
+            StringAssert.Contains("was not offered", error.Message);
+        }
+
+        /// <summary>그 방 수로 모을 수 없는 코인은 잇지 않는다. 보상을 더하다 넘치지 않는다.</summary>
+        [Test]
+        public void Restore_RejectsCoinsTheRoomsCouldNotGive()
+        {
+            var s = New().State;
+            var error = Assert.Throws<ArgumentException>(() => AdventureSession.Restore(Data, Copy(s, coins: int.MaxValue)));
+            StringAssert.Contains("coins", error.Message);
+            Assert.DoesNotThrow(() => AdventureSession.Restore(Data, Copy(s, coins: 100)));
+        }
+
+        /// <summary>쉼터에서 단련할 수 있다고 보인 카드와 실제로 단련되는 카드가 같다.</summary>
+        [Test]
+        public void TrainOptions_MatchWhatTrainAccepts()
+        {
+            var checkedCards = 0;
+            for (var seed = 1; seed <= 60; seed++)
+            {
+                var adventure = AdventurePilot.Until(New(seed), a => a.Phase == AdventurePhase.Rest && a.Hand.Count > 2,
+                    AdventurePilot.Prefer(RoomKind.Rest, RoomKind.Battle), AdventurePilot.FakeWin());
+                if (adventure == null) continue;
+                foreach (var option in adventure.TrainOptions())
+                {
+                    bool accepted;
+                    try
+                    {
+                        adventure.Rules.Train(adventure.Hand, option.Order);
+                        accepted = true;
+                    }
+                    catch (ArgumentException)
+                    {
+                        accepted = false;
+                    }
+
+                    Assert.AreEqual(accepted, option.Available, option.Augment.AugmentId);
+                    checkedCards++;
+                }
+            }
+
+            Assert.Greater(checkedCards, 20);
+        }
     }
 }

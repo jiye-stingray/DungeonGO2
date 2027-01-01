@@ -86,7 +86,7 @@ namespace DungeonGO2.BattleLab
         public int Seed { get; set; }
         public Outcome Outcome { get; set; }
         /// <summary>진 방의 depth. 지지 않았으면 null 이다.</summary>
-        public int? DiedAt { get; set; }
+        public int? LostAt { get; set; }
         public List<RoomRecord> Rooms { get; } = new List<RoomRecord>();
         /// <summary>갈림길에 나온 문의 종류(문마다 하나).</summary>
         public List<RoomKind> DoorsShown { get; } = new List<RoomKind>();
@@ -220,7 +220,7 @@ namespace DungeonGO2.BattleLab
                 return false;
             }
 
-            if (game.Outcome == Outcome.Lose) result.DiedAt = adventure.Depth;
+            if (game.Outcome == Outcome.Lose) result.LostAt = adventure.Depth;
             adventure.FinishBattle(game.Outcome == Outcome.Win ? Result.Win : Result.Lose, game.Outcome == Outcome.Win ? game.PlayerHp : 0);
             return true;
         }
@@ -240,7 +240,7 @@ namespace DungeonGO2.BattleLab
             var finished = Wins + Losses;
             WinRate = finished == 0 ? (double?)null : (double)Wins / finished;
             if (finished > 0) (WinLow, WinHigh) = Summary.Wilson(Wins, finished);
-            DiedAt = Enumerable.Range(0, data.Chapter.RoomCount).Select(depth => runs.Count(run => run.DiedAt == depth)).ToList();
+            LostAt = Enumerable.Range(0, data.Chapter.RoomCount).Select(depth => runs.Count(run => run.LostAt == depth)).ToList();
             FirstError = runs.FirstOrDefault(run => run.Error != null)?.Error;
             var done = runs.Where(run => run.Outcome == Outcome.Win || run.Outcome == Outcome.Lose).ToList();
             CoinsMean = done.Count == 0 ? (double?)null : done.Average(run => run.Coins);
@@ -294,7 +294,7 @@ namespace DungeonGO2.BattleLab
         public double WinLow { get; }
         public double WinHigh { get; }
         /// <summary>depth 마다 그 방에서 진 모험 수.</summary>
-        public IReadOnlyList<int> DiedAt { get; }
+        public IReadOnlyList<int> LostAt { get; }
         public string FirstError { get; }
         public double? CoinsMean { get; }
         public IReadOnlyList<RoomKindRow> RoomKinds { get; }

@@ -108,9 +108,11 @@ namespace DungeonGO2.Tests.EditMode.Save
             var run = adventure.Data.Run;
             Assert.IsTrue(run.IsAdventure);
             Assert.AreEqual(AdventurePhase.Crossroad, run.Adventure.Phase);
-            // 모험 데이터가 바뀌면 잇지 못할 수 있다. 그때도 예외 없이 이유를 돌려준다.
+            // 지금 모험 데이터로 잇는다. 잇지 못하면 데이터를 바꾼 것이 옛 저장을 깨뜨린 것이다.
             var resumed = run.Resume(null, Data);
-            Assert.IsTrue(resumed.Succeeded || resumed.Problem != null);
+            Assert.IsTrue(resumed.Succeeded, resumed.Problem);
+            Assert.AreEqual(6, resumed.Adventure.Depth);
+            Assert.AreEqual(AdventurePhase.Crossroad, resumed.Adventure.Phase);
         }
 
         [Test]

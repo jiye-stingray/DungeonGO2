@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using DungeonGO2.Battle;
+using DungeonGO2.Hero;
 
 namespace DungeonGO2.Run
 {
@@ -19,6 +20,11 @@ namespace DungeonGO2.Run
             if (runSlotCount < 0 || runSlotCount > SkillSlots.Count) throw new ArgumentException("runSlotCount must be between 0 and " + SkillSlots.Count);
             RunSlotCount = runSlotCount;
         }
+
+        /// <summary>캐릭터와 무기로 정한 카드 규칙. 둘이 가진 스킬을 주는 카드는 나오지 않고, 런 칸 수는 둘로 정해진다(08 규칙 2). weapon 은 없을 수 있다.</summary>
+        public static AugmentRules For(AugmentCatalog catalog, CharacterDef character, SkillDef weapon) =>
+            new AugmentRules(catalog, character.Skills.Select(skill => skill.Id).Concat(weapon == null ? new string[0] : new[] { weapon.Id }),
+                PartyAssembler.RunSkillSlots(character, weapon != null));
 
         public AugmentCatalog Catalog { get; }
         /// <summary>캐릭터와 무기가 이미 가진 스킬. 이 스킬을 주는 카드는 나오지 않는다(규칙 4-1).</summary>

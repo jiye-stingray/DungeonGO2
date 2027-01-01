@@ -94,7 +94,7 @@ namespace DungeonGO2.BattleLab
 
             var options = request.Options;
             if (options.Routes.Count == 0) AddRoutes(options, string.Join(",", AdventureRoutes.Names));
-            if ((long)options.Seed + options.Games - 1 > int.MaxValue) throw new ArgumentException("--seed plus --games goes past the largest seed");
+            LabCli.CheckLastSeed(options.Seed, options.Games);
             return request;
         }
 
@@ -117,15 +117,15 @@ namespace DungeonGO2.BattleLab
                 options.Games, options.Seed, options.Seed + options.Games - 1, chapter.Id, chapter.RoomCount));
 
             var depths = Enumerable.Range(0, chapter.RoomCount).ToList();
-            var rows = new List<string[]> { new[] { "route", "runs", "win%", "95% range", "wins", "losses", "unfinished", "errors", "coins" }.Concat(depths.Select(d => "died@" + d)).ToArray() };
+            var rows = new List<string[]> { new[] { "route", "runs", "win%", "95% range", "wins", "losses", "unfinished", "errors", "coins" }.Concat(depths.Select(d => "lost@" + d)).ToArray() };
             foreach (var s in report.Summaries)
             {
                 rows.Add(new[] { s.Route, Whole(s.Runs.Count), Percent(s.WinRate, 1), Percent(s.WinLow, 1) + "-" + Percent(s.WinHigh, 1), Whole(s.Wins), Whole(s.Losses),
-                    Whole(s.Unfinished), Whole(s.Errors), F(s.CoinsMean, 1) }.Concat(s.DiedAt.Select(n => Whole(n))).ToArray());
+                    Whole(s.Unfinished), Whole(s.Errors), F(s.CoinsMean, 1) }.Concat(s.LostAt.Select(n => Whole(n))).ToArray());
             }
 
             AppendColumns(text, rows, 1);
-            text.Append("died@N: adventures lost in the room at depth N (0 is the first room, ").Append(chapter.LastDepth).Append(" the boss)\n");
+            text.Append("lost@N: adventures lost (died or ran out of rounds) in the room at depth N (0 is the first room, ").Append(chapter.LastDepth).Append(" the boss)\n");
             foreach (var s in report.Summaries.Where(s => s.FirstError != null)) text.Append("first error ").Append(s.Route).Append(": ").Append(s.FirstError).Append('\n');
 
             foreach (var s in report.Summaries)
@@ -212,8 +212,8 @@ namespace DungeonGO2.BattleLab
                     Number("winRateLow95", s.WinRate == null ? (double?)null : s.WinLow);
                     Number("winRateHigh95", s.WinRate == null ? (double?)null : s.WinHigh);
                     Number("coinsMean", s.CoinsMean);
-                    json.WriteStartArray("diedAt");
-                    foreach (var n in s.DiedAt) json.WriteNumberValue(n);
+                    json.WriteStartArray("lostAt");
+                    foreach (var n in s.LostAt) json.WriteNumberValue(n);
                     json.WriteEndArray();
                     json.WriteStartArray("rooms");
                     foreach (var k in s.RoomKinds)

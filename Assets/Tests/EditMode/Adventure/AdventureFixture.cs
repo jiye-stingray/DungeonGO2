@@ -6,6 +6,7 @@ using System.Text;
 using DungeonGO2.Adventure;
 using DungeonGO2.Battle;
 using DungeonGO2.Run;
+using DungeonGO2.Tests.EditMode.Run;
 
 namespace DungeonGO2.Tests.EditMode.Adventure
 {
@@ -64,16 +65,7 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             return text.Replace(from, to);
         }
 
-        internal static string Find(params string[] path)
-        {
-            for (var folder = new DirectoryInfo(Directory.GetCurrentDirectory()); folder != null; folder = folder.Parent)
-            {
-                var candidate = Path.Combine(new[] { folder.FullName, "Assets" }.Concat(path).ToArray());
-                if (File.Exists(candidate)) return candidate;
-            }
-
-            throw new FileNotFoundException(string.Join("/", path));
-        }
+        internal static string Find(params string[] path) => RunFixture.Find(path);
     }
 
     /// <summary>모험을 자동으로 진행하는 도우미. 선택은 고르는 함수가, 전투는 싸우는 함수가 정한다.</summary>

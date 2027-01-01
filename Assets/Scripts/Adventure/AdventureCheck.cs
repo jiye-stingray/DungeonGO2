@@ -4,41 +4,24 @@ using System.Linq;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.Monsters;
 using DungeonGO2.Battle.Relics;
-using DungeonGO2.Hero;
 using DungeonGO2.Run;
 
 namespace DungeonGO2.Adventure
 {
     /// <summary>
-    /// 모험의 조립(파티, 최대 HP)과 저장한 상태의 확인. 방·문·이벤트 결과·3택·유물은 시드에서 다시 뽑아 같은지 보므로,
+    /// 저장한 모험 상태의 확인. 방·문·이벤트 결과·3택·유물과 얻은 카드·유물을 시드에서 다시 뽑아 같은지 보므로,
     /// 데이터가 바뀌어 같은 시드로 다른 모험이 되면 잇지 않는다.
     /// </summary>
     internal static class AdventureCheck
     {
-        public static Party Assemble(AdventureData data, AugmentRules rules, AdventureStart start, AdventureHand hand, int? startHp)
-        {
-            var loadout = data.Loadout(start);
-            loadout.RunSkills = hand.Skills(rules);
-            loadout.RunModifiers = hand.RunModifiers(rules);
-            loadout.StartHp = startHp;
-            return PartyAssembler.Assemble(loadout);
-        }
-
-        /// <summary>전투 밖의 최대 HP. 펫·카드·유물·이벤트 보정을 모두 얹은 값이다.</summary>
-        public static int MaxHp(AdventureData data, AugmentRules rules, AdventureStart start, AdventureHand hand)
-        {
-            var player = Assemble(data, rules, start, hand, null).Player;
-            return new StatSheet(player.BaseStats, player.Modifiers, data.StatLimits).Final[StatType.Hp].Whole;
-        }
-
-        /// <summary>저장한 상태가 데이터·시드와 맞는지 본다. 맞으면 카드 규칙, 얹은 결과, 최대 HP 를 준다. 아니면 ArgumentException 이다.</summary>
-        public static (AugmentRules Rules, AdventureHand Hand, int MaxHp) Check(AdventureData data, AdventureState s)
+        /// <summary>저장한 상태가 데이터·시드와 맞는지 본다. 맞으면 조립, 얹은 결과, 최대 HP 를 준다. 아니면 ArgumentException 이다.</summary>
+        public static (AdventurePlayer Player, AdventureHand Hand, int MaxHp) Check(AdventureData data, AdventureState s)
         {
             var chapter = data.Chapter;
             if (s.ChapterId != chapter.Id) throw new ArgumentException("chapter " + s.ChapterId + " is not " + chapter.Id);
             if (!Enum.IsDefined(typeof(AdventurePhase), s.Phase)) throw new ArgumentException("phase is unknown");
-            data.CheckStart(s.Start);
-            var rules = data.Rules(s.Start);
+            var player = new AdventurePlayer(data, s.Start);
+            var rules = player.Rules;
             var rooms = s.Rooms;
             if (rooms.Count == 0 || rooms.Count > chapter.RoomCount) throw new ArgumentException("rooms must have 1 to " + chapter.RoomCount + " rooms");
 
@@ -52,14 +35,55 @@ namespace DungeonGO2.Adventure
             }
 
             CheckGains(data, s, open);
-            var hand = AdventureHand.Build(data, rules, s.Gains, true);
-            var maxHp = MaxHp(data, rules, s.Start, hand);
+            var hand = Replay(data, rules, s);
+            var maxHp = player.MaxHp(hand);
             if (s.Hp < 0 || s.Hp > maxHp) throw new ArgumentException("hp is out of range");
             if ((s.Phase == AdventurePhase.Lost) != (s.Hp == 0)) throw new ArgumentException("only a lost adventure has hp 0");
-            if (s.Coins < 0) throw new ArgumentException("coins is negative");
+            if (s.Coins < 0 || s.Coins > MaxCoins(data, rooms.Count)) throw new ArgumentException("coins is out of range");
 
             CheckPhase(data, rules, s, hand);
-            return (rules, hand, maxHp);
+            return (player, hand, maxHp);
+        }
+
+        /// <summary>
+        /// 방 n 개로 모을 수 있는 코인의 상한. 방마다 전투·엘리트·보스·유물 대신·보물 코인과 이벤트가 주는 가장 큰 코인을 모두 받는다고 친다.
+        /// 실제로는 이보다 적다. 손상된 큰 값이 보상을 더하다 넘치지 않게 막는다.
+        /// </summary>
+        private static long MaxCoins(AdventureData data, int rooms)
+        {
+            var coins = data.Chapter.Coins;
+            var eventCoins = data.Chapter.EventIds.Select(data.Event)
+                .SelectMany(def => def.Options).SelectMany(option => option.Branches)
+                .Select(branch => branch.Effects.Where(effect => effect.Kind == EventEffectKind.Coins).Sum(effect => (long)Math.Max(0, effect.Value)))
+                .DefaultIfEmpty(0).Max();
+            return rooms * ((long)coins.Battle + coins.Elite + coins.Boss + coins.RelicFallback + coins.Treasure + eventCoins);
+        }
+
+        /// <summary>
+        /// 얻은 것 기록을 처음부터 얹으며, 카드는 그때 뜬 3택(3택 번호의 줄기, 엘리트 방이면 희귀 보장)에 있었는지,
+        /// 유물은 그 방의 유물 고르기(유물 줄기)에 있었는지 본다. 교체와 단련은 카드 규칙이 본다.
+        /// </summary>
+        private static AdventureHand Replay(AdventureData data, AugmentRules rules, AdventureState s)
+        {
+            var hand = AdventureHand.Empty;
+            foreach (var gain in s.Gains)
+            {
+                var room = s.Rooms[gain.Depth];
+                if (gain.Kind == AdventureGainKind.Card && gain.AugmentId != null)
+                {
+                    var offer = rules.Draw(hand.OfferCount, RunSeeds.Offer(s.RunSeed, hand.OfferCount), hand.Owned, room.Node == EncounterNode.Elite);
+                    if (!offer.AugmentIds.Contains(gain.AugmentId)) throw new ArgumentException("card " + gain.AugmentId + " was not in offer " + hand.OfferCount);
+                }
+                else if (gain.Kind == AdventureGainKind.Relic)
+                {
+                    var offer = RelicDraw.Offer(data.Relics, hand.Relics.Select(own => own.Relic.Id).ToList(), Array.Empty<string>(), RunSeeds.Relic(s.RunSeed, gain.Depth));
+                    if (!offer.Contains(gain.RelicId)) throw new ArgumentException("relic " + gain.RelicId + " was not offered at depth " + gain.Depth);
+                }
+
+                hand = hand.Add(data, rules, gain, true);
+            }
+
+            return hand;
         }
 
         /// <summary>i 번째 방이 그 자리에서 시드로 나올 수 있는 방인지 본다.</summary>
@@ -84,8 +108,7 @@ namespace DungeonGO2.Adventure
             }
 
             if (doors.All(door => door.Kind != RoomKind.Event)) throw new ArgumentException("room " + i + " was not a door");
-            var left = Doors.RemainingEvents(data, before);
-            var eventId = left[RunSeeds.Event(s.RunSeed, i).Range(0, left.Count - 1)];
+            var eventId = EventDraw.Pick(data, s.RunSeed, before, i);
             if (room.EventId != eventId || room.TraitId != null) throw new ArgumentException("event room " + i + " does not match the seed");
             if (room.Option == null)
             {
@@ -95,14 +118,7 @@ namespace DungeonGO2.Adventure
 
             var def = data.Event(eventId);
             if (room.Option < 0 || room.Option >= def.Options.Count) throw new ArgumentException("event room " + i + " option is out of range");
-            var option = def.Options[room.Option.Value];
-            var random = RunSeeds.EventRoll(s.RunSeed, i);
-            var roll = random.Range(1, 100);
-            var branch = 0;
-            while ((roll -= option.Branches[branch].Chance) > 0) branch++;
-            var encounter = option.Branches[branch].Fights
-                ? EncounterDraw.Encounter(data.Monsters, chapter.EncounterTableId, EncounterNode.Battle, i, Doors.PreviousEncounter(before), null, random).Id
-                : null;
+            var (branch, encounter) = EventDraw.Roll(data, s.RunSeed, before, i, def.Options[room.Option.Value]);
             if (room.Branch != branch || room.EncounterId != encounter) throw new ArgumentException("event room " + i + " result does not match the seed");
         }
 
@@ -150,10 +166,13 @@ namespace DungeonGO2.Adventure
                 if (trains > 1 || (trains == 1 && (room.Kind != RoomKind.Rest || (isOpen && !lost)))) throw new ArgumentException("room " + i + " has " + trains + " train gains");
 
                 var modifiers = here.Where(gain => gain.Kind == AdventureGainKind.Modifier).Select(gain => gain.Change).ToList();
-                var applied = room.Kind == RoomKind.Event && room.Option != null &&
-                              !(isOpen && (s.Phase == AdventurePhase.Event || s.Phase == AdventurePhase.EventResult));
-                var expected = applied ? data.Event(room.EventId).Options[room.Option.Value].Branches[room.Branch.Value].Modifiers : Array.Empty<StatChange>();
-                if (!SameChanges(modifiers, expected)) throw new ArgumentException("room " + i + " modifiers do not match its event result");
+                var result = room.Kind == RoomKind.Event && room.Option != null
+                    ? data.Event(room.EventId).Options[room.Option.Value].Branches[room.Branch.Value].Modifiers
+                    : Array.Empty<StatChange>();
+                var applied = !(isOpen && (s.Phase == AdventurePhase.Event || s.Phase == AdventurePhase.EventResult));
+                // 결과 차례에서 포기하면 결과를 얹기 전에 끝나므로, 포기한 모험의 마지막 방은 얹기 전과 뒤를 둘 다 받는다.
+                var fits = SameChanges(modifiers, applied ? result : Array.Empty<StatChange>()) || (either && SameChanges(modifiers, Array.Empty<StatChange>()));
+                if (!fits) throw new ArgumentException("room " + i + " modifiers do not match its event result");
             }
         }
 

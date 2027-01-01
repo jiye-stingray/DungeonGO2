@@ -7,6 +7,8 @@ using DungeonGO2.Battle.Monsters;
 using DungeonGO2.Run;
 using DungeonGO2.Save;
 using DungeonGO2.Tests.EditMode.Adventure;
+using DungeonGO2.Tests.EditMode.Run;
+using DungeonGO2.Tests.EditMode.Save;
 using NUnit.Framework;
 
 namespace DungeonGO2.AdventureTests
@@ -152,13 +154,13 @@ namespace DungeonGO2.AdventureTests
         }
 
         /// <summary>
-        /// 수백 시드의 모든 차례에서 저장 파일로 쓰고 읽어 이은 모험을 끝까지 돌리면, 끊지 않은 모험과 선택지·저장 바이트·얻은 기록·끝 상태가 같다.
-        /// 11 가지 차례가 모두 나온다.
+        /// 수백 시드의 모든 차례에서 저장소에 저장하고 새 저장소로 읽어 이은 모험을 끝까지 돌리면, 끊지 않은 모험과 선택지·저장 바이트·얻은 기록·끝 상태가 같다.
+        /// 11 가지 차례가 모두 나오고, 차례마다 이은 수를 센다.
         /// </summary>
         [Test]
-        public void ResumingAtEveryStep_EndsTheSameAsNotStopping()
+        public void ResumingFromTheSaveStoreAtEveryStep_EndsTheSameAsNotStopping()
         {
-            var phases = new HashSet<AdventurePhase>();
+            var resumedAt = Enum.GetValues(typeof(AdventurePhase)).Cast<AdventurePhase>().ToDictionary(phase => phase, phase => 0);
             for (var seed = 1; seed <= 200; seed++)
             {
                 var choose = StateChoice(seed);
@@ -166,30 +168,35 @@ namespace DungeonGO2.AdventureTests
                 var win = AdventurePilot.FakeWin(9);
                 var loseAt = seed % 5 == 0 ? seed % 14 : -1;
                 Func<AdventureSession, (Result, int)> fight = a => a.Depth == loseAt ? (Result.Lose, 0) : win(a);
-                var steps = new List<(byte[] Bytes, string Seen)>();
-                var whole = AdventurePilot.Play(new AdventureSession(Data, AdventureFixture.Start, seed), choose, fight, a =>
-                {
-                    phases.Add(a.Phase);
-                    steps.Add((SaveFormat.Current.Write(SaveData.Empty.WithRun(SavedRun.Of(a))), AdventurePilot.Describe(a)));
-                });
+                var steps = new List<(SavedRun Run, string Seen)>();
+                var whole = AdventurePilot.Play(new AdventureSession(Data, AdventureFixture.Start, seed), choose, fight, a => steps.Add((SavedRun.Of(a), AdventurePilot.Describe(a))));
                 var end = AdventurePilot.Describe(whole);
-                var endBytes = SaveFormat.Current.Write(SaveData.Empty.WithRun(SavedRun.Of(whole)));
+                var endBytes = Bytes(SavedRun.Of(whole));
 
-                for (var i = 0; i < steps.Count; i += 3)
+                for (var i = 0; i < steps.Count; i++)
                 {
-                    var read = SaveFormat.Current.Read(steps[i].Bytes);
-                    var resumed = read.Run.Resume(null, Data);
-                    Assert.IsTrue(resumed.Succeeded, resumed.Problem);
-                    Assert.AreEqual(steps[i].Seen, AdventurePilot.Describe(resumed.Adventure), "seed " + seed + " step " + i);
-                    CollectionAssert.AreEqual(steps[i].Bytes, SaveFormat.Current.Write(SaveData.Empty.WithRun(SavedRun.Of(resumed.Adventure))));
-                    var finished = AdventurePilot.Play(resumed.Adventure, choose, fight);
+                    var storage = new MemoryStorage();
+                    var first = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData, Data);
+                    var saved = first.Save((first.Data ?? SaveData.Empty).WithRun(steps[i].Run));
+                    Assert.IsTrue(saved.Succeeded, saved.Problem);
+
+                    var load = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData, Data);
+                    Assert.IsNotNull(load.Adventure, "seed " + seed + " step " + i);
+                    CollectionAssert.IsEmpty(load.Notices, "seed " + seed + " step " + i);
+                    Assert.AreEqual(steps[i].Seen, AdventurePilot.Describe(load.Adventure), "seed " + seed + " step " + i);
+                    CollectionAssert.AreEqual(Bytes(steps[i].Run), Bytes(SavedRun.Of(load.Adventure)));
+                    resumedAt[load.Adventure.Phase]++;
+                    var finished = AdventurePilot.Play(load.Adventure, choose, fight);
                     Assert.AreEqual(end, AdventurePilot.Describe(finished), "seed " + seed + " step " + i);
-                    CollectionAssert.AreEqual(endBytes, SaveFormat.Current.Write(SaveData.Empty.WithRun(SavedRun.Of(finished))));
+                    CollectionAssert.AreEqual(endBytes, Bytes(SavedRun.Of(finished)));
                 }
             }
 
-            CollectionAssert.AreEquivalent(Enum.GetValues(typeof(AdventurePhase)), phases);
+            TestContext.WriteLine(string.Join(", ", resumedAt.Select(pair => pair.Key + " " + pair.Value)));
+            Assert.That(resumedAt.Values, Has.All.GreaterThan(0), "every phase is resumed at least once");
         }
+
+        private static byte[] Bytes(SavedRun run) => SaveFormat.Current.Write(SaveData.Empty.WithRun(run));
 
         /// <summary>실제 전투로: 전투 차례에서 끊고 이으면 같은 판을 같은 시드로 처음부터 하고, 전투 로그가 같다(규칙 7-4).</summary>
         [Test]
