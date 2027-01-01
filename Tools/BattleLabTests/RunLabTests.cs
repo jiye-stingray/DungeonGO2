@@ -38,7 +38,7 @@ namespace DungeonGO2.BattleLabTests
         private static RunData Data() => RunData.Read(RunExperiment.ReadFiles(new RunOptions { Run = RunFile }));
 
         /// <summary>지금 자동전투(auto)로 런 하나를 돌린다.</summary>
-        private static RunResult Auto(CardPicker picker, int seed, int stepLimit) => RunRunner.Play(Data(), picker, (_, __) => new AutoStyle(), seed, stepLimit);
+        private static RunResult Auto(CardPicker picker, int seed, int stepLimit) => RunRunner.Play(Data(), picker, policy => policy, seed, stepLimit);
 
         [Test]
         public void Output_IsTheSameForAnyThreadCount()
@@ -104,33 +104,21 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(a.Battles[0].StartHp, Is.EqualTo(1000));
         }
 
-        /// <summary>highest 는 게임의 자동전투 규칙을 에너지 쓰는 때만 SaveForHighestCost 로 바꿔 부른다. 그 정책을 전투에 넣고 자동전투로 돌린 판과 같다.</summary>
+        /// <summary>highest 는 판의 정책에서 에너지 쓰는 때만 SaveForHighestCost 로 바꾸고 나머지는 설정 파일 그대로다. 행동은 전투의 자동전투가 고른다.</summary>
         [Test]
-        public void Highest_FightsLikeTheSavingPolicy()
+        public void Highest_ChangesOnlyTheEnergyUse()
         {
             RunPlays.TryGet("highest", out var highest);
-            var data = Data();
-            var owned = new[] { new OwnedAugment("aug_heal", 1, 0, 2), new OwnedAugment("aug_cleave", 1, 1, 3) };
-            for (var seed = 1; seed <= 30; seed++)
-            {
-                var state = new RunState(seed, RunPhase.Battle, 2, 1000, 1000, 2, owned, null, null, Picks(2, "aug_heal", "aug_cleave"));
-                var manual = RunSession.Restore(data, state).PrepareBattle();
-                var battle = BattleFiles.Start(manual);
-                var game = GameRunner.Play(_ => battle, highest(manual.AutoBattlePolicy, battle.State), seed, 100000);
-                Assert.That(game.Error, Is.Null);
+            RunPlays.TryGet("auto", out var auto);
+            var policy = RunSession.Restore(Data(), new RunState(1, RunPhase.Battle, 0, 1000, 1000, 0, new OwnedAugment[0], null, null, new RunPick[0])).PrepareBattle().AutoBattlePolicy;
+            var saving = highest(policy);
 
-                var auto = RunSession.Restore(data, state).PrepareBattle();
-                auto.AutoBattlePolicy = PlayStyles.WithEnergyUse(auto.AutoBattlePolicy, EnergyUse.SaveForHighestCost);
-                var reference = BattleFiles.Start(auto);
-                GameRunner.Play(_ => reference, new AutoStyle(), seed, 100000);
-
-                Assert.That(Actions(battle), Is.EqualTo(Actions(reference)), "seed " + seed);
-            }
+            Assert.That(auto(policy), Is.SameAs(policy));
+            Assert.That(policy.EnergyUse, Is.EqualTo(EnergyUse.Rotate));
+            Assert.That(saving.EnergyUse, Is.EqualTo(EnergyUse.SaveForHighestCost));
+            Assert.That((saving.SkillPriority, saving.HealThresholdPercent, saving.PreferAoeWhenEnemies, saving.HealFirst),
+                Is.EqualTo((policy.SkillPriority, policy.HealThresholdPercent, policy.PreferAoeWhenEnemies, policy.HealFirst)));
         }
-
-        /// <summary>플레이어 행동의 종류와 스킬. 고른 주체는 뺀다.</summary>
-        private static string Actions(BattleSimulation battle) => string.Join(",", battle.State.Events.Where(e => e.Type == EventType.ActionChosen && e.ActorId == 0)
-            .Select(e => ((ActionChosenPayload)e.Payload).SkillInstanceId?.ToString() ?? "basic"));
 
         /// <summary>
         /// 런 패시브의 사용은 발동한 수에, 플레이어 피해에 그 패시브의 조건부 피해가 붙은 수를 더한 것이다.

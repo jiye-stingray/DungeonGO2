@@ -7,8 +7,8 @@ namespace DungeonGO2.Battle
     /// <summary>
     /// 자동전투와 패턴이 없는 몬스터가 행동을 고르는 규칙.
     /// 에너지를 모으는 방식(EnergyUse)과 회복 먼저(HealFirst)는 플레이어에게만 쓴다. 몬스터는 언제나 바로 쓰고 회복을 앞세우지 않는다.
-    /// 적이 PreferAoeWhenEnemies 마리 이상이면 전체 공격을 앞세운다. Immediate·SaveForHighestCost 는 그 턴의 후보를 전체 공격으로 좁히고,
-    /// Rotate 는 덜 쓴 횟수가 같은 스킬끼리만 전체 공격을 앞세운다.
+    /// 적이 PreferAoeWhenEnemies 마리 이상이고 쓸 전체 공격이 있으면 전체 공격만 본다. Immediate·SaveForHighestCost 는 그 턴의 후보를,
+    /// Rotate 는 돌려 쓸 스킬을 전체 공격으로 좁힌다.
     /// </summary>
     public sealed class AutoBattlePolicy
     {
@@ -77,7 +77,8 @@ namespace DungeonGO2.Battle
 
         /// <summary>
         /// Rotate 가 모으는 목표. 에너지 상한 안에 드는 회복이 아닌 능동 스킬 중 이 판에서 가장 덜 쓴 것이다.
-        /// 덜 쓴 횟수가 같으면 적이 PreferAoeWhenEnemies 마리 이상일 때 전체 공격, 그다음 SkillPriority 의 코스트 순서, 런 스킬, 목록 순서다.
+        /// 적이 PreferAoeWhenEnemies 마리 이상이고 그런 전체 공격이 있으면 전체 공격 중에서만 고른다.
+        /// 덜 쓴 횟수가 같으면 SkillPriority 의 코스트 순서, 런 스킬, 목록 순서다.
         /// 목표를 쓸 에너지가 모이기 전에는 일반 공격으로 모은다. 그런 스킬이 없으면 일반 공격만 한다.
         /// </summary>
         public SkillInstance RotateGoal(BattleUnit unit, int livingEnemies)

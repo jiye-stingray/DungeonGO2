@@ -22,7 +22,7 @@ namespace DungeonGO2.BattleLab
         /// <summary>첫 방법이 비교의 기준이다.</summary>
         public List<(string Name, CardPicker Picker)> Pickers { get; } = new List<(string, CardPicker)>();
         /// <summary>전투를 치르는 방식. 고르는 방법 × 전투 방식마다 같은 시드 묶음을 돌린다. 방법은 첫 방법과, 방식은 같은 방법의 첫 방식과 견준다.</summary>
-        public List<(string Name, Func<AutoBattlePolicy, BattleState, PlayStyle> Create)> Plays { get; } = new List<(string, Func<AutoBattlePolicy, BattleState, PlayStyle>)>();
+        public List<(string Name, Func<AutoBattlePolicy, AutoBattlePolicy> Create)> Plays { get; } = new List<(string, Func<AutoBattlePolicy, AutoBattlePolicy>)>();
         public int Threads { get; set; } = Environment.ProcessorCount;
         public int StepLimit { get; set; } = 100000;
     }
@@ -96,7 +96,7 @@ namespace DungeonGO2.BattleLab
         /// <summary>AI 가 쓰는 난수 줄기의 번호. 방법이 달라도 같은 줄기에서 시작한다.</summary>
         private const int PickerSalt = 1;
 
-        public static RunResult Play(RunData data, CardPicker picker, Func<AutoBattlePolicy, BattleState, PlayStyle> play, int seed, int stepLimit)
+        public static RunResult Play(RunData data, CardPicker picker, Func<AutoBattlePolicy, AutoBattlePolicy> play, int seed, int stepLimit)
         {
             var result = new RunResult { Seed = seed };
             var random = RunSeeds.Player(seed, PickerSalt);
@@ -137,12 +137,13 @@ namespace DungeonGO2.BattleLab
         }
 
         /// <summary>판 하나를 싸우고 런에 결과를 넣는다. 멈추거나 예외가 난 판이면 런을 그 결과로 끝내고 false 다.</summary>
-        private static bool Fight(RunSession run, RunResult result, Func<AutoBattlePolicy, BattleState, PlayStyle> play, int stepLimit)
+        private static bool Fight(RunSession run, RunResult result, Func<AutoBattlePolicy, AutoBattlePolicy> play, int stepLimit)
         {
             var setup = run.PrepareBattle();
+            setup.AutoBattlePolicy = play(setup.AutoBattlePolicy);
             var battle = BattleFiles.Start(setup);
             var startHp = battle.State.Units[0].CurrentHp;
-            var game = GameRunner.Play(_ => battle, play(setup.AutoBattlePolicy, battle.State), setup.Seed, stepLimit);
+            var game = GameRunner.Play(_ => battle, new AutoStyle(), setup.Seed, stepLimit);
             result.Battles.Add(new BattleRecord
             {
                 BattleIndex = run.State.BattleIndex, Seed = setup.Seed, Outcome = game.Outcome, Reason = game.Reason, Rounds = game.Rounds,
@@ -163,7 +164,7 @@ namespace DungeonGO2.BattleLab
 
         /// <summary>
         /// 플레이어가 고른 런 스킬, 발동한 런 패시브, 플레이어의 피해에 붙은 런 패시브의 조건부 피해를 카드별로 센다.
-        /// 조건부 피해는 붙은 피해 하나를 한 번으로 센다(맹독 사냥꾼처럼 발동 없이 늘 켜진 패시브).
+        /// 조건부 피해는 붙은 피해 하나를 한 번으로 센다. 맹독 사냥꾼은 일반 공격마다 발동하고, 독이 쌓인 적에게 붙은 스킬 피해도 센다.
         /// </summary>
         internal static void CountUses(RunSession run, BattleSimulation battle, Dictionary<string, int> uses)
         {
@@ -268,7 +269,7 @@ namespace DungeonGO2.BattleLab
             }
         }
 
-        private static RunResult[] Play(RunOptions options, RunFiles files, CardPicker picker, Func<AutoBattlePolicy, BattleState, PlayStyle> play)
+        private static RunResult[] Play(RunOptions options, RunFiles files, CardPicker picker, Func<AutoBattlePolicy, AutoBattlePolicy> play)
         {
             var runs = new RunResult[options.Games];
             // 읽은 데이터는 스레드마다 따로 만든다. 판을 만들 때 읽기가 XML 트리를 읽는데, 그 트리는 여러 스레드가 함께 읽어도 된다고 약속하지 않는다.

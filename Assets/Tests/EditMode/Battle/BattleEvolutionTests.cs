@@ -12,7 +12,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
     /// </summary>
     public class BattleEvolutionTests
     {
-        /// <summary>카드 표의 순서. 맹독 사냥꾼은 트리거가 바뀌어 따로 본다.</summary>
+        /// <summary>카드 표의 순서. 맹독 사냥꾼은 더한 효과와 조건부 피해를 함께 보므로 따로 본다.</summary>
         private static readonly (string Skill, string Added)[] Cards =
         {
             ("skill_heal", "Shield 10hp"),
