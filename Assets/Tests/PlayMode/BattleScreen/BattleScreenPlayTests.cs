@@ -672,6 +672,21 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             yield return null;
             Assert.IsNotNull(closed, "계속을 누르면 Closed 가 알린다");
             Assert.AreEqual(1, closedCount, "Closed 는 판마다 한 번이다");
+
+            // 거절되는 판으로 새로 시작하면 화면은 앞 판 그대로다. 같은 결과를 다시 알리지 않고, 다시 하기는 앞 판의 만들기를 쓴다.
+            Assert.Catch<ArgumentException>(() => _screen.StartBattle(() =>
+            {
+                var bad = reader.Battle(bytes, 918273);
+                bad.Companions[0].Slot = 7;
+                return bad;
+            }));
+            Assert.AreSame(closed, _screen.Result);
+            Tap(HudButton.Continue);
+            yield return null;
+            Assert.AreEqual(1, closedCount, "거절된 판은 앞 판의 알림 상태를 바꾸지 않는다");
+            _screen.Retry();
+            yield return null;
+            Assert.AreEqual(3, made, "다시 하기는 앞 판의 만들기를 쓴다");
             Assert.IsFalse(_screen.Picking, "밖에서 시작한 판은 판 고르기를 열지 않는다");
         }
 

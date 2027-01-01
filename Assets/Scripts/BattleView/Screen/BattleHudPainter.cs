@@ -286,8 +286,6 @@ namespace DungeonGO2.Battle.View.Screen
             }
         }
 
-        private static int UnitOrder(int feetCanvasY) => 1000 - ScreenLayout.ToWorldPx(new Vector2Int(0, feetCanvasY)).y;
-
         // ---------------------------------------------------------------- 위 막대
 
         private void DrawTopBar(HudScene s)

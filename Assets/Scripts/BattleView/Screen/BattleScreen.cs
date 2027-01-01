@@ -144,9 +144,9 @@ namespace DungeonGO2.Battle.View.Screen
         {
             if (index < 0 || index >= battles.Length) throw new ArgumentOutOfRangeException(nameof(index));
             Prepare();
+            Begin(_reader.Battle(battles[index].bytes, seed));
             _battleIndex = index;
             _external = null;
-            Begin(_reader.Battle(battles[index].bytes, seed));
         }
 
         /// <summary>
@@ -157,23 +157,26 @@ namespace DungeonGO2.Battle.View.Screen
         /// </summary>
         public void StartBattle(Func<BattleSetup> makeSetup)
         {
-            _external = makeSetup ?? throw new ArgumentNullException(nameof(makeSetup));
+            if (makeSetup == null) throw new ArgumentNullException(nameof(makeSetup));
             Prepare();
+            Begin(Made(makeSetup));
             _battleIndex = -1;
-            Begin(NewExternalSetup());
+            _external = makeSetup;
         }
 
-        private BattleSetup NewExternalSetup() => _external() ?? throw new InvalidOperationException("makeSetup returned null");
+        private static BattleSetup Made(Func<BattleSetup> makeSetup) => makeSetup() ?? throw new InvalidOperationException("makeSetup returned null");
 
+        /// <summary>새 판을 만든다. 판이 거절되면(예외) 화면의 상태는 앞 판 그대로다.</summary>
         private void Begin(BattleSetup setup)
         {
+            setup.AutoBattle = _autoBattle;
+            if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
+            var live = new LiveBattle(setup, new TemporaryBattleRules());
+
+            _live = live;
             _closedSent = false;
             _down = null;
             _downOnField = false;
-            setup.AutoBattle = _autoBattle;
-            if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
-
-            _live = new LiveBattle(setup, new TemporaryBattleRules());
             _speed = _live.State.Speed;
             _speedAt = Math.Max(0, _live.SpeedOptions.ToList().IndexOf(_speed));
             _tracker = new HudTracker(_live.StartHud, _live.StatusDefs);
@@ -287,7 +290,7 @@ namespace DungeonGO2.Battle.View.Screen
         /// <summary>결과 창의 "다시": 같은 판을 같은 시드로 처음부터.</summary>
         public void Retry()
         {
-            if (_external != null) Begin(NewExternalSetup());
+            if (_external != null) Begin(Made(_external));
             else StartBattle(_battleIndex);
         }
 
