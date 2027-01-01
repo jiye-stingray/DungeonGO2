@@ -47,6 +47,9 @@ namespace DungeonGO2.CardScreen
         private CardTarget? _down;
         private bool _subscribed;
 
+        /// <summary>카드 화면의 연출 시간(초). 기본은 Time.unscaledTime 이고, 캡처처럼 한 순간을 멈춰 볼 때 바꾼다.</summary>
+        public Func<float> Clock { get; set; } = () => Time.unscaledTime;
+
         public RunSession Run { get; private set; }
         public AugmentTexts Texts => _texts;
         /// <summary>떠 있는 카드 화면. 판을 싸우는 중이나 런이 끝났으면 null 이다.</summary>
@@ -119,7 +122,7 @@ namespace DungeonGO2.CardScreen
                 return;
             }
 
-            Flow = new CardFlow(Run, _texts, settings.ToTimings(), Time.unscaledTime);
+            Flow = new CardFlow(Run, _texts, settings.ToTimings(), Clock());
         }
 
         private void Update()
@@ -127,7 +130,7 @@ namespace DungeonGO2.CardScreen
             ApplyFit();
             if (Flow != null)
             {
-                Flow.Update(Time.unscaledTime);
+                Flow.Update(Clock());
                 HandleInput();
                 if (Flow.Done)
                 {

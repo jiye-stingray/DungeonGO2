@@ -26,6 +26,10 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         private const int MaxFrames = 3000;
 
         private GameObject _root;
+        /// <summary>캡처 시험은 시계를 손으로 돌린다. 프레임마다 ClockStep 만큼 간다.</summary>
+        private float _clock;
+        private bool _manualClock;
+        private const float ClockStep = 0.05f;
         private RunScreen _screen;
         private Camera _camera;
 
@@ -66,6 +70,12 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         [TearDown]
         public void TearDown()
         {
+            DestroyScreen();
+            _manualClock = false;
+        }
+
+        private void DestroyScreen()
+        {
             if (_root != null) Object.Destroy(_root);
             if (_camera != null) Object.Destroy(_camera.gameObject);
         }
@@ -87,6 +97,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             RunScreenAssets.Fill(_screen);
             _screen.battleHost = host;
             _screen.runSeed = seed;
+            if (_manualClock) _screen.Clock = () => _clock;
 
             var cameraObject = new GameObject("Run Screen Camera");
             _camera = cameraObject.AddComponent<Camera>();
@@ -115,6 +126,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             for (var frame = 0; frame < MaxFrames; frame++)
             {
                 if (_screen.Flow != null && _screen.Flow.InputOpen || _screen.RunResult != null) yield break;
+                _clock += ClockStep;
                 yield return null;
             }
 
@@ -123,7 +135,12 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
 
         private IEnumerator UntilNextBattle()
         {
-            for (var frame = 0; frame < MaxFrames && _screen.Flow != null; frame++) yield return null;
+            for (var frame = 0; frame < MaxFrames && _screen.Flow != null; frame++)
+            {
+                _clock += ClockStep;
+                yield return null;
+            }
+
             Assert.IsNull(_screen.Flow, "다음 판으로 넘어갔다");
         }
 
@@ -366,6 +383,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         public IEnumerator Capture_the_design_states()
         {
             var states = new List<string>();
+            _manualClock = true;
 
             IEnumerator Shoot(string name)
             {
@@ -376,19 +394,31 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
 
             yield return Build(RunPlans.FindSeed(RunGoal.SkipAndReplace));
             var firstOffer = true;
+            var sawElite = false;
             var sawReplace = false;
             while (_screen.RunResult == null)
             {
                 yield return UntilOffer();
                 if (_screen.RunResult != null) break;
                 var flow = _screen.Flow;
+                if (flow.Elite && !sawElite)
+                {
+                    yield return Shoot("9-elite");
+                    sawElite = true;
+                }
+
                 if (firstOffer)
                 {
                     yield return Shoot("1-offer");
                     Tap(Target(CardButton.Skip).Rect);
                     yield return Shoot("7-skip-armed");
-                    Tap(Target(CardButton.Card, 0).Rect);
+                    var first = RunPlans.Next(_screen.Run, RunGoal.SkipAndReplace, true).Index;
+                    Tap(Target(CardButton.Card, first).Rect);
                     Assert.AreEqual(CardStage.Picked, flow.Stage, "한 번 누른 건너뛰기는 카드를 누르면 풀리고 카드를 고른다");
+                    yield return Shoot("6a-picked-flash");
+                    _clock = flow.PickedAt + flow.Timings.FlashTravelSeconds;
+                    yield return null;
+                    Assert.IsTrue(flow.SlotLit, "번쩍임이 칸에 닿아 흰 테두리가 켜졌다");
                     yield return Shoot("6-picked");
                     firstOffer = false;
                     yield return UntilNextBattle();
@@ -414,7 +444,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             }
 
             yield return Shoot("8-run-result");
-            TearDown();
+            DestroyScreen();
 
             yield return Build(RunPlans.FindSeed(RunGoal.Evolve));
             while (_screen.RunResult == null)
@@ -435,7 +465,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
                 yield return UntilNextBattle();
             }
 
-            Assert.That(states, Is.SupersetOf(new[] { "1-offer", "2-evolve", "3-needs-replace", "4-replace", "5-replace-chosen", "6-picked", "7-skip-armed", "8-run-result" }),
+            Assert.That(states, Is.SupersetOf(new[] { "1-offer", "2-evolve", "3-needs-replace", "4-replace", "5-replace-chosen", "6-picked", "7-skip-armed", "8-run-result", "9-elite" }),
                 string.Join(",", states));
         }
 

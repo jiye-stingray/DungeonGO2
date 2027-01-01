@@ -442,9 +442,9 @@ namespace DungeonGO2.CardScreen
             var card = flow.Cards[flow.Picked.Value];
             DrawCard(card, CardX, ReplaceCardY, false, false, flow.SparkPhase);
             var hint = _p.TextSprite(G9, "이 스킬과 바꾼다", Palette.Gold);
-            var hintX = (ScreenLayout.Width - (DownArrowWidth + 3 + PixelSnap.Width(hint))) / 2;
+            var hintX = (ScreenLayout.Width - (DownArrowWidth + 5 + PixelSnap.Width(hint))) / 2;
             DownArrow(hintX, 88 + 1, Palette.Gold);
-            _p.Sprite(hint, hintX + DownArrowWidth + 3, 88, Order);
+            _p.Sprite(hint, hintX + DownArrowWidth + 5, 88, Order);
 
             var done = flow.ReplacedSlot.HasValue;
             var slots = done && !flow.StoneFrame ? flow.After.Slots : flow.Before.Slots;
