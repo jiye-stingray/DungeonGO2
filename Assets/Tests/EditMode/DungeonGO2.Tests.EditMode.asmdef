@@ -13,6 +13,7 @@
         "DungeonGO2.Run",
         "DungeonGO2.Adventure",
         "DungeonGO2.CardScreen",
+        "DungeonGO2.AdventureScreen",
         "DungeonGO2.Hero",
         "DungeonGO2.Save",
         "DungeonGO2.Save.Device"

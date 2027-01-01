@@ -261,12 +261,7 @@ namespace DungeonGO2.CardScreen
         }
 
         /// <summary>귀퉁이를 2단 계단으로 깎은 네모(시안의 rounded).</summary>
-        private void Rounded(int x, int y, int w, int h, Color32 color)
-        {
-            _p.Rect(x + 2, y, w - 4, h, color, Order);
-            _p.Rect(x + 1, y + 1, w - 2, h - 2, color, Order);
-            _p.Rect(x, y + 2, w, h - 4, color, Order);
-        }
+        private void Rounded(int x, int y, int w, int h, Color32 color) => PixelShapes.Rounded(_p, x, y, w, h, color, Order);
 
         /// <summary>전투 화면의 코스트 배지: 11×9, #222222 테두리, #483b3a 면, 에너지 배지, 금색 숫자.</summary>
         private void CostBadge(int x, int y, int cost, bool dim)
