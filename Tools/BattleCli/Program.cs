@@ -37,8 +37,9 @@ try
     if (seed == null) throw new ArgumentException("--seed is required");
     if (statsOf != null && actions != null) throw new ArgumentException("--stats does not run the battle, so it cannot be used with --actions");
 
-    // --statuses 와 --skills 는 쉼표로 이은 파일 여러 개를 받는다.
-    var battle = BattleFiles.Load(config, statusesFile.Split(','), skillsFile.Split(','), battleFile, seed.Value);
+    // --statuses 와 --skills 는 쉼표로 이은 파일 여러 개를 받는다. 그 이름의 파일이 있으면 쉼표가 들어 있어도 파일 하나다.
+    static string[] Paths(string value) => File.Exists(value) ? new[] { value } : value.Split(',');
+    var battle = BattleFiles.Load(config, Paths(statusesFile), Paths(skillsFile), battleFile, seed.Value);
     if (statsOf != null)
     {
         var unit = battle.State.Units.FirstOrDefault(unit => unit.UnitId == statsOf) ?? throw new ArgumentException("--stats has no unit: " + statsOf);

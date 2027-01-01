@@ -12,6 +12,8 @@ namespace DungeonGO2.Battle
     /// </summary>
     public sealed class DamageResult
     {
+        private static readonly IReadOnlyList<ConditionalBonus> NoBonuses = new ConditionalBonus[0].ToReadOnlyView();
+
         /// <summary>빗나갔다.</summary>
         internal DamageResult(DamageRequest request)
         {
@@ -19,7 +21,7 @@ namespace DungeonGO2.Battle
             SkillInstanceId = request.Skill?.InstanceId;
             IsMiss = true;
             Layers = new ReadOnlyDictionaryView<DamageLayer, StatNumber>(new Dictionary<DamageLayer, StatNumber>());
-            ConditionalBonuses = new ConditionalBonus[0].ToReadOnlyView();
+            ConditionalBonuses = NoBonuses;
         }
 
         /// <summary>맞았다. 쉴드와 HP 로 가는 몫은 대상의 지금 상태에서 나온다.</summary>
@@ -38,7 +40,7 @@ namespace DungeonGO2.Battle
             HpDamage = finalDamage - ShieldAbsorbed;
             TargetHpAfter = Math.Max(0, request.Target.CurrentHp - HpDamage);
             Layers = new ReadOnlyDictionaryView<DamageLayer, StatNumber>(layers);
-            ConditionalBonuses = conditionalBonuses.ToReadOnlyView();
+            ConditionalBonuses = conditionalBonuses == null ? NoBonuses : conditionalBonuses.ToReadOnlyView();
         }
 
         public DamageKind Kind { get; }

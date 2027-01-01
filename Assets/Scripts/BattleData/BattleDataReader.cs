@@ -67,7 +67,7 @@ namespace DungeonGO2.Battle.Data
                 Speed = Whole(battle, "speed"),
                 AutoBattle = true,
                 AutoBattlePolicy = Policy(),
-                Player = ToUnit(battle.Element("player")),
+                Player = ToUnit(battle.Element("player"), "player", UnitKeys),
                 Enemies = Items(battle, "enemies").Select(ToEnemy).ToList(),
                 Companions = Items(battle, "companions").Select(ToCompanion).ToList(),
                 Config = Config()
@@ -100,8 +100,13 @@ namespace DungeonGO2.Battle.Data
                 Named<EnergyUse>(policy, "energyUse"), Flag(policy, "healFirst"));
         }
 
-        private UnitSetup ToUnit(XElement unit)
+        private static readonly string[] UnitKeys = { "sourceId", "stats", "modifiers", "initialEnergy", "startHp", "skills", "immuneCategories" };
+        private static readonly string[] EnemyKeys = UnitKeys.Concat(new[] { "unitType", "slotIndex" }).ToArray();
+        private static readonly string[] OwnedSkillKeys = { "id", "source", "level" };
+
+        private UnitSetup ToUnit(XElement unit, string name, string[] keys)
         {
+            CheckObject(unit, name, keys);
             return new UnitSetup
             {
                 SourceId = Text(unit, "sourceId"),
@@ -109,7 +114,7 @@ namespace DungeonGO2.Battle.Data
                 Modifiers = Items(unit, "modifiers").Select(ToModifier).ToList(),
                 InitialEnergy = OptionalWhole(unit, "initialEnergy"),
                 StartHp = OptionalWhole(unit, "startHp"),
-                Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level")))
+                Skills = List(unit, "skills").Select(skill => OwnedSkill(skill)).Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level")))
                     .ToList(),
                 ImmuneCategories = Items(unit, "immuneCategories").Select(name => Parse<StatusCategory>("immuneCategories", name.Value)).ToList()
             };
@@ -117,10 +122,16 @@ namespace DungeonGO2.Battle.Data
 
         private UnitSetup ToEnemy(XElement enemy)
         {
-            var unit = ToUnit(enemy);
+            var unit = ToUnit(enemy, "enemies", EnemyKeys);
             unit.UnitType = Named<UnitType>(enemy, "unitType");
             unit.SlotIndex = Whole(enemy, "slotIndex");
             return unit;
+        }
+
+        private static XElement OwnedSkill(XElement skill)
+        {
+            CheckObject(skill, "skills", OwnedSkillKeys);
+            return skill;
         }
 
         private CompanionSetup ToCompanion(XElement companion)
@@ -165,6 +176,23 @@ namespace DungeonGO2.Battle.Data
             "statModifier", "maxStacks", "durationTurns", "energyAmount"
         };
 
+        private static readonly string[] DamageOptionKeys = { "unavoidable", "ignoreDefensePercent", "piercesShield" };
+
+        /// <summary>효과 종류마다 쓰는 값. type 과 targetType 은 모든 종류가 쓴다.</summary>
+        private static string[] Uses(EffectType type)
+        {
+            switch (type)
+            {
+                case EffectType.Damage: return new[] { "coefPercent", "hits", "damageKind", "damageOptions" };
+                case EffectType.Heal: return new[] { "coefPercent", "maxHpPercent" };
+                case EffectType.Shield: return new[] { "coefPercent", "maxHpPercent", "durationTurns" };
+                case EffectType.ApplyStatus: return new[] { "statusId", "chance", "stacks", "durationTurns" };
+                case EffectType.StatMod: return new[] { "statModifier", "maxStacks", "durationTurns" };
+                case EffectType.EnergyMod: return new[] { "energyAmount" };
+                default: return new string[0];
+            }
+        }
+
         private static readonly string[] LevelKeys = { "coefPercent", "maxHpPercent", "chance", "bonusPercent", "effects" };
         private static readonly string[] EffectLevelKeys = { "coefPercent", "maxHpPercent", "hits", "chance", "stacks", "energyAmount" };
         private static readonly string[] ConditionalKeys = { "statusId", "minStacks", "damageKind", "bonusPercent" };
@@ -172,12 +200,16 @@ namespace DungeonGO2.Battle.Data
         private SkillDef ToSkill(XElement skill)
         {
             CheckObject(skill, "skills", SkillKeys);
-            return new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
+            if (!Has(skill, "effects")) throw new ArgumentException("effects is null");
+            if (OptionalWhole(skill, "cooldownTurns") is int cooldown && cooldown != 0) throw new ArgumentException("cooldownTurns is not supported, it must be 0");
+            var def = new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
                 List(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
                 OptionalWhole(skill, "chance"), OptionalWhole(skill, "maxTriggersPerTurn"), Text(skill, "name"), OptionalText(skill, "vfxKey"),
                 Map(skill, "levelTable").ToDictionary(level => Index(level, "levelTable"), ToLevel),
                 Has(skill, "conditionalDamage") ? ToConditional(skill.Element("conditionalDamage")) : null,
                 Has(skill, "triggerAction") ? Named<ActionType>(skill, "triggerAction") : (ActionType?)null);
+            if (def.Kind != Named<SkillKind>(skill, "kind")) throw new ArgumentException("kind of " + def.Trigger + " must be " + def.Kind);
+            return def;
         }
 
         // 숫자로 시작하는 이름(레벨, 효과 자리)은 item 속성에 온다.
@@ -207,14 +239,18 @@ namespace DungeonGO2.Battle.Data
         private EffectDef ToEffect(XElement effect)
         {
             CheckObject(effect, "effects", EffectKeys);
+            var type = Named<EffectType>(effect, "type");
+            var unused = effect.Elements().Where(value => !IsNull(value)).Select(KeyOf).Except(new[] { "type", "targetType" }).Except(Uses(type)).ToList();
+            if (unused.Count > 0) throw new ArgumentException(type + " does not use " + string.Join(", ", unused));
             var target = Has(effect, "targetType") ? Named<TargetType>(effect, "targetType") : (TargetType?)null;
-            switch (Named<EffectType>(effect, "type"))
+            switch (type)
             {
                 case EffectType.Damage:
-                    var options = effect.Element("damageOptions") ?? new XElement("none");
+                    var options = Has(effect, "damageOptions") ? effect.Element("damageOptions") : new XElement("none", new XAttribute("type", "object"));
+                    CheckObject(options, "damageOptions", DamageOptionKeys);
                     return new DamageEffect(Number(effect, "coefPercent"), OptionalWhole(effect, "hits"),
-                        Has(effect, "damageKind") ? Named<DamageKind>(effect, "damageKind") : (DamageKind?)null, (string)options.Element("unavoidable") == "true",
-                        OptionalNumber(options, "ignoreDefensePercent") ?? 0, (string)options.Element("piercesShield") == "true", target);
+                        Has(effect, "damageKind") ? Named<DamageKind>(effect, "damageKind") : (DamageKind?)null, OptionalFlag(options, "unavoidable"),
+                        OptionalNumber(options, "ignoreDefensePercent") ?? 0, OptionalFlag(options, "piercesShield"), target);
                 case EffectType.Heal:
                     return new HealEffect(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), target);
                 case EffectType.Shield:
@@ -344,6 +380,8 @@ namespace DungeonGO2.Battle.Data
             if (!Has(parent, name) || (string)parent.Element(name).Attribute("type") != "boolean") throw new ArgumentException(name + " must be true or false in " + parent);
             return parent.Element(name).Value == "true";
         }
+
+        private static bool OptionalFlag(XElement parent, string name) => Has(parent, name) && Flag(parent, name);
 
         private static int? OptionalWhole(XElement parent, string name) => Has(parent, name) ? Whole(parent, name) : (int?)null;
 

@@ -33,9 +33,16 @@ namespace DungeonGO2.Battle
             }
 
             // 조건부 피해는 히트마다 판정 직전의 대상 상태를 본다.
-            var bonuses = isAttack
-                ? request.Attacker.Skills.Where(skill => skill.Def.ConditionalDamage?.Applies(request.Kind, request.Target) == true).Select(skill => new ConditionalBonus(skill)).ToArray()
-                : new ConditionalBonus[0];
+            // 조건부 피해가 없는 히트는 목록을 만들지 않는다.
+            List<ConditionalBonus> bonuses = null;
+            if (isAttack)
+            {
+                var skills = request.Attacker.Skills;
+                for (var i = 0; i < skills.Count; i++)
+                {
+                    if (skills[i].Def.ConditionalDamage?.Applies(request.Kind, request.Target) == true) (bonuses = bonuses ?? new List<ConditionalBonus>()).Add(new ConditionalBonus(skills[i]));
+                }
+            }
 
             var isCrit = isAttack && Succeeds(attacker[StatType.CritRate].Tenths);
 
@@ -57,7 +64,7 @@ namespace DungeonGO2.Battle
             if (isAttack)
             {
                 var kindDamage = attacker[request.Kind == DamageKind.Skill ? StatType.SkillDmg : StatType.BasicDmg];
-                var conditional = bonuses.Sum(bonus => bonus.BonusPercent.Tenths);
+                var conditional = bonuses?.Sum(bonus => bonus.BonusPercent.Tenths) ?? 0;
                 Apply(DamageLayer.Attacker, Fraction.Percent(1000 + attacker[StatType.DmgDealt].Tenths + kindDamage.Tenths + conditional));
             }
 

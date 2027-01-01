@@ -66,6 +66,9 @@ for _ in 1 2; do
 done
 "$dotnet" "$cli" --seed 918273 --skills Assets/Data/Battle/skills.json --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 "$dotnet" "$cli" --seed 918273 --skills Assets/Data/Battle/skills.json,Tools/BattleCli/CheckData/extra-skills.json --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
+# 쉼표가 든 이름의 파일이 있으면 파일 하나로 읽는다.
+cp Assets/Data/Battle/skills.json "$tmp/a,b.json"
+"$dotnet" "$cli" --seed 918273 --skills "$tmp/a,b.json" --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 for word in "trigger=OnHitTaken" "trigger=OnKill" "trigger=OnHpBelow" "trigger=OnEveryNRounds" " Healed " " ShieldChanged " " StatChanged " " source=Companion:0 "; do grep -qF -- "$word" "$skill_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" >"$tmp/out"
 tail -n 1 "$tmp/out" | grep -Fx "218 BattleEnded result=Win reason=EnemiesDefeated round=8"

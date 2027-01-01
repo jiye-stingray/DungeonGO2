@@ -181,6 +181,28 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(1, new SkillSetup(cleave.AtLevel(2), SkillSource.Run, 1).Def.Level);
         }
 
+        [TestCase("\"startHp\": 400, \"startHp\": 500, ", "player has startHp twice")]
+        [TestCase("\"startHP\": 400, ", "player has an unknown field: startHP")]
+        public void Reader_RejectsWhatTheToolRejectsInTheBattleFile(string field, string word)
+        {
+            var battle = Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json"));
+            var changed = battle.Replace("\"sourceId\": \"player\",", "\"sourceId\": \"player\", " + field);
+            Assert.AreNotEqual(battle, changed, "the battle file changed, fix this test");
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            StringAssert.Contains(word, Assert.Catch<ArgumentException>(() => reader.Battle(Encoding.UTF8.GetBytes(changed), 1)).Message);
+        }
+
+        [TestCase("\"level\": 2, \"level\": 1", "skills has level twice")]
+        [TestCase("\"lvl\": 2", "skills has an unknown field: lvl")]
+        public void Reader_RejectsWhatTheToolRejectsInOwnedSkills(string field, string word)
+        {
+            var battle = Encoding.UTF8.GetString(BattleDataFile.Bytes("skill-battle.json"));
+            var changed = battle.Replace("\"id\": \"skill_cleave\", \"source\": \"Run\"", "\"id\": \"skill_cleave\", \"source\": \"Run\", " + field);
+            Assert.AreNotEqual(battle, changed, "the battle file changed, fix this test");
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            StringAssert.Contains(word, Assert.Catch<ArgumentException>(() => reader.Battle(Encoding.UTF8.GetBytes(changed), 1)).Message);
+        }
+
         [Test]
         public void ExistingSkills_AreUnchangedAtLevelOne()
         {
@@ -226,6 +248,15 @@ namespace DungeonGO2.Tests.EditMode.Battle
             "id must be a text")]
         [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"trigger\": \"Always\", \"cost\": 0, \"targetType\": \"Self\", \"effects\": [], \"conditionalDamage\": { \"statusId\": \"status_poison\", \"minStack\": 1, \"damageKind\": \"Skill\", \"bonusPercent\": 10 } }",
             "conditionalDamage has an unknown field: minStack")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"cooldownTurns\": 1 }", "cooldownTurns is not supported")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Heal\", \"coefPercent\": 100, \"hits\": 2 } ] }", "Heal does not use hits")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100, \"damageOptions\": { \"unavoidable\": \"true\" } } ] }", "unavoidable must be true or false")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100, \"damageOptions\": { \"unavoidable\": true, \"pierce\": true } } ] }", "damageOptions has an unknown field: pierce")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": null }", "effects is null")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Passive\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ] }",
+            "kind of OnSelect must be Active")]
+        [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"kind\": \"Passive\", \"trigger\": \"Always\", \"cost\": 0, \"targetType\": \"Self\", \"conditionalDamage\": { \"statusId\": \"status_poison\", \"minStacks\": 1, \"damageKind\": \"Skill\", \"bonusPercent\": 10 } }",
+            "effects is null")]
         public void Reader_RejectsWhatTheToolRejects(string json, string word)
         {
             StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);
