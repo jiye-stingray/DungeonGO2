@@ -17,7 +17,7 @@ namespace DungeonGO2.Tests.EditMode.Save
     {
         private static SaveData WithRun()
         {
-            var run = new RunSession(RunFixture.Trial, 42);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, 42);
             while (run.Phase != RunPhase.Offer) Step(run);
             return Meta().WithRun(SavedRun.Of(run));
         }
@@ -136,7 +136,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void TrailingCommaBeforeEveryClosingBracket_IsNotJson()
         {
-            var text = Json(Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 3, untilBattle: 2))));
+            var text = Json(Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.TrialWithoutPetsData, 3, untilBattle: 2))));
             var closings = 0;
             for (var i = 0; i < text.Length; i++)
             {
@@ -268,7 +268,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             CollectionAssert.AreEqual(new[] { "pet_freya", null, "pet_pebble" }, data.Pets.Slots);
             Assert.AreEqual(RunPhase.Replace, data.Run.State.Phase);
             // 시험 런 데이터가 바뀌면 이 런은 잇지 못할 수 있다. 그때도 예외 없이 이유를 돌려준다.
-            var resumed = data.Run.Resume(RunFixture.Trial);
+            var resumed = data.Run.Resume(RunFixture.TrialWithoutPetsData);
             Assert.IsTrue(resumed.Succeeded || resumed.Problem != null);
         }
 

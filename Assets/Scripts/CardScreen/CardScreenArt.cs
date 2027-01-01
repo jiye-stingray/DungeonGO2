@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using DungeonGO2.Battle.View;
 using DungeonGO2.Battle.View.Screen;
 using DungeonGO2.Run;
 using UnityEngine;
@@ -23,6 +24,8 @@ namespace DungeonGO2.CardScreen
     public sealed class CardScreenArt : ScriptableObject
     {
         public BattleScreenArt battle;
+        [Tooltip("유닛 그림. 패시브 줄의 펫 칸이 펫의 그림(spriteKey)을 여기서 찾는다")]
+        public BattlePlaybackArt units;
 
         [Header("카드")]
         public StatCardIcon[] statIcons = new StatCardIcon[0];

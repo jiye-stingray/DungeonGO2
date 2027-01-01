@@ -543,6 +543,8 @@ battle "$one" "$(hero "$energy,\"skills\":[$(own skill_smash Character),$(own sk
 "$dotnet" "$cli" --seed 1 --battle "$tmp/battle.json" >"$tmp/out"
 grep -F "skill 0 1:skill_smash source=Run slot=1" "$tmp/out"
 fails "--actions cannot name the skill: skill_smash" --seed 1 --battle "$tmp/battle.json" --actions basic
+# 런의 판 파일은 적만 있어 BattleCli 로 돌리지 않고 런 도구로 가리킨다.
+fails "has no player; a run battle file holds only enemies, so run it with BattleLab --run" --seed 1 --battle Assets/Data/Run/trial-1-battle.json
 
 # 잘못된 입력의 결과를 모은다.
 wait

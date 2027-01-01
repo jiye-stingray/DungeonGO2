@@ -29,6 +29,8 @@ namespace DungeonGO2.CardScreen
         public TextAsset skills;
         public TextAsset statuses;
         public TextAsset battleConfig;
+        public TextAsset characters;
+        public TextAsset pets;
         public TextAsset augments;
         public TextAsset augmentTexts;
         [Tooltip("런 순서 파일(trial-run.json)")]
@@ -70,6 +72,8 @@ namespace DungeonGO2.CardScreen
             {
                 Config = battleConfig.bytes,
                 Statuses = statuses.bytes,
+                Characters = characters.bytes,
+                Pets = pets.bytes,
                 Skills = new[] { skills.bytes },
                 Augments = augments.bytes,
                 Run = runPlan.bytes,
@@ -92,8 +96,15 @@ namespace DungeonGO2.CardScreen
         }
 
         /// <summary>새 런을 그 시드로 시작한다.</summary>
-        public void StartRun(int seed)
+        public void StartRun(int seed) => StartRun(_data, seed);
+
+        /// <summary>
+        /// 다른 런 데이터(다른 시작 구성이나 판)로 새 런을 그 시드로 시작한다. 처음부터 누르면 이 데이터로 다시 한다.
+        /// 카드 문구는 씬의 카드 파일로 읽었으므로 같은 카드 파일로 읽은 데이터여야 한다.
+        /// </summary>
+        public void StartRun(RunData data, int seed)
         {
+            _data = data ?? throw new ArgumentNullException(nameof(data));
             runSeed = seed;
             Run = new RunSession(_data, seed);
             Flow = null;

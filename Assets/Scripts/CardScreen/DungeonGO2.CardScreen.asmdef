@@ -6,6 +6,7 @@
         "DungeonGO2.Battle.Data",
         "DungeonGO2.Battle.Playback",
         "DungeonGO2.Battle.View",
+        "DungeonGO2.Hero",
         "DungeonGO2.Run",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Universal.2D.Runtime"
