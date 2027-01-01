@@ -18,7 +18,9 @@ namespace DungeonGO2.Tests.EditMode.Save
         /// <summary>디스크가 차거나 권한이 없어 <see cref="IOException"/>. 쓰기였으면 앞 절반만 남는다.</summary>
         Fail,
         /// <summary>쓰기가 앞 절반만 쓰고도 성공한 것처럼 돌아온다. 쓰기가 아닌 동작에는 아무 일도 없다.</summary>
-        Torn
+        Torn,
+        /// <summary>쓰기가 끝까지 쓰고 성공한 것처럼 돌아오지만 런의 HP 가 세 배(1000 → 3000)로 바뀌어 있다. 파일은 여전히 JSON 으로 읽힌다.</summary>
+        Corrupt
     }
 
     /// <summary>메모리 저장소. 정한 번째 동작(읽기, 쓰기, 지우기, 이름 목록 모두 센다)에 탈을 넣는다.</summary>
@@ -34,6 +36,8 @@ namespace DungeonGO2.Tests.EditMode.Save
         public readonly HashSet<string> CannotRead = new HashSet<string>();
         /// <summary>켜면 모든 쓰기가 <see cref="IOException"/> 이다(디스크 가득, 읽기 전용 폴더). 파일은 바뀌지 않는다.</summary>
         public bool WritesFail { get; set; }
+        /// <summary>켜면 모든 읽기가 <see cref="System.Security.SecurityException"/> 이다.</summary>
+        public bool ReadsThrowSecurity { get; set; }
         /// <summary>켜면 모든 지우기가 <see cref="IOException"/> 이다.</summary>
         public bool DeletesFail { get; set; }
 
@@ -43,6 +47,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var fault = Tick();
             if (fault == Fault.Crash) throw new Crash();
+            if (ReadsThrowSecurity) throw new System.Security.SecurityException("no access to " + name);
             if (fault == Fault.Fail || CannotRead.Contains(name)) throw new IOException("cannot read " + name);
             return Files.TryGetValue(name, out var bytes) ? bytes.ToArray() : null;
         }
@@ -62,6 +67,9 @@ namespace DungeonGO2.Tests.EditMode.Save
                     throw new IOException("disk full");
                 case Fault.Torn:
                     Files[name] = half;
+                    return;
+                case Fault.Corrupt:
+                    Files[name] = Encoding.UTF8.GetBytes(TripleHp(Encoding.UTF8.GetString(bytes)));
                     return;
                 default:
                     Files[name] = bytes.ToArray();
@@ -91,6 +99,15 @@ namespace DungeonGO2.Tests.EditMode.Save
 
         /// <summary>파일 이름과 내용을 그대로 적은 것. 저장소가 바뀌었는지 견줄 때 쓴다.</summary>
         public string Dump() => string.Join("\n", Files.OrderBy(file => file.Key, StringComparer.Ordinal).Select(file => file.Key + "=" + Convert.ToBase64String(file.Value)));
+
+        /// <summary>런의 HP 를 세 배로 바꾼 글. 런이 없으면 배속을 바꾼다.</summary>
+        public static string TripleHp(string json)
+        {
+            var hp = new System.Text.RegularExpressions.Regex("\"hp\": ([0-9]+),");
+            var match = hp.Match(json);
+            if (match.Success) return hp.Replace(json, "\"hp\": " + (int.Parse(match.Groups[1].Value) * 3) + ",", 1);
+            return new System.Text.RegularExpressions.Regex("\"speed\": ([0-9]+),").Replace(json, "\"speed\": 77,", 1);
+        }
 
         private Fault? Tick() => ++_operations == FaultAt ? FaultKind : (Fault?)null;
     }

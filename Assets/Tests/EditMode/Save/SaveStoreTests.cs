@@ -274,6 +274,106 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
         }
 
+        // ---- 6회차 지적 재현 ----
+
+        /// <summary>
+        /// 한 읽기(A)의 저장이 실패한 뒤 다른 읽기(B)가 그 칸에 정상 저장했다. A 가 다시 저장하면 B 의 더 새 저장을 보고 거절해야 한다.
+        /// 옛 상태(A)를 더 큰 순번으로 써서 B 의 저장을 묻으면 안 된다.
+        /// </summary>
+        [Test]
+        public void AnotherLoadSavedInBetween_StopsTheOlderLoad()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 2);
+            Put(storage, Slots[2], Second, 1);
+            var a = LoadTrial(storage);
+            // A 의 저장: 세 칸을 읽고(1~3) 빈 save-1 에 쓰다가(4) 실패한다.
+            storage.FaultAt = storage.Operations + 4;
+            storage.FaultKind = Fault.Fail;
+            Assert.IsFalse(a.Save(Second).Succeeded, "A's first save fails while writing");
+            storage.FaultAt = null;
+
+            // B 는 반쯤 쓰인 save-1 을 읽지 못하는 칸으로 보고, 가장 오래된 save-2 보다 먼저 그 칸에 쓴다.
+            var b = LoadTrial(storage);
+            var newer = First.WithSettings(new GameSettings(8, true));
+            Assert.AreEqual(Slots[1], b.Save(newer).Slot);
+
+            var result = a.Save(Second);
+            Assert.IsFalse(result.Succeeded, "A must not bury B's newer save");
+            Assert.AreEqual(Json(newer), Json(LoadTrial(storage).Data));
+        }
+
+        /// <summary>
+        /// 값만 깨지고 JSON 으로는 읽히는 칸(HP 가 세 배)은 온전한 저장이 아니다. 런 밖 상태도 그 칸에서 가져오지 않는다.
+        /// </summary>
+        [Test]
+        public void SlotWithAChangedValue_IsNotTrusted()
+        {
+            var storage = new MemoryStorage();
+            var good = Third.WithSettings(new GameSettings(2, false));
+            Put(storage, Slots[0], good, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes(MemoryStorage.TripleHp(Encoding.UTF8.GetString(SaveFormat.Current.Write(good.WithSettings(new GameSettings(5, true)), 2))));
+            var load = LoadTrial(storage);
+            Assert.AreEqual(Json(good), Json(load.Data));
+            Assert.IsNotNull(load.Run);
+            Assert.AreEqual(Slots[0], load.Source);
+        }
+
+        /// <summary>
+        /// 쓰기 확인에서 값이 깨진 채 읽힌 칸(HP 세 배)이 생겨도 지키던 칸을 풀지 않는다. 다음 시도가 일부만 쓰여도 런을 되살릴 칸이 남는다.
+        /// </summary>
+        [Test]
+        public void CorruptWriteThenTornRetry_KeepsTheOnlyRunSource()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], Third, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes(WithHpMinusOne(Encoding.UTF8.GetString(SaveFormat.Current.Write(Third.WithSettings(new GameSettings(2, false)), 2))));
+            var load = LoadTrial(storage);
+            Assert.IsNotNull(load.Run);
+            var before = Key(load);
+            var next = load.Data.WithSettings(new GameSettings(9, true));
+
+            // 세 칸을 읽고(1~3) 빈 save-2 에 쓸 때(4) HP 가 세 배로 바뀐 채 쓰인다.
+            storage.FaultAt = storage.Operations + 4;
+            storage.FaultKind = Fault.Corrupt;
+            Assert.IsFalse(load.Save(next).Succeeded, "the corrupted write is caught by the check");
+            // 다시 저장할 때, 세 칸을 읽은(1~3) 뒤 첫 쓰기(4)가 일부만 된다.
+            storage.FaultAt = storage.Operations + 4;
+            storage.FaultKind = Fault.Torn;
+            load.Save(next);
+            storage.FaultAt = null;
+            var reloaded = LoadTrial(storage);
+            Assert.IsNotNull(reloaded.Run, "the only run source survives");
+            Assert.AreEqual(before.Split('|')[1], Key(reloaded).Split('|')[1], "the run is the one before the attempts");
+        }
+
+        /// <summary>저장소가 <see cref="System.Security.SecurityException"/> 을 던져도 읽기는 예외를 내지 않고, 저장은 실패를 돌려준다.</summary>
+        [Test]
+        public void SecurityException_IsAStorageFailure()
+        {
+            var storage = new MemoryStorage();
+            SaveOnce(storage, First);
+            storage.ReadsThrowSecurity = true;
+            SaveLoad load = null;
+            Assert.DoesNotThrow(() => load = LoadTrial(storage));
+            Assert.IsNull(load.Data);
+            Assert.DoesNotThrow(() => Assert.IsFalse(load.Save(Second).Succeeded));
+        }
+
+        /// <summary>남긴 파일 번호는 표준 모양(앞에 0 이 없는 수)만 읽는다. save-unreadable-01.json 같은 것은 이 저장소가 남긴 것이 아니다.</summary>
+        [Test]
+        public void CopyNumbers_AreReadOnlyInTheStandardForm()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes("{one");
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{two");
+            foreach (var odd in new[] { "01", "02", "03", "04", "05", "+7", "8 " }) storage.Files[SaveStore.CopyPrefix + odd + SaveStore.CopySuffix] = Encoding.UTF8.GetBytes("someone " + odd);
+            var result = LoadTrial(storage).Save(Second);
+            Assert.AreEqual(SaveStore.CopyPrefix + "1" + SaveStore.CopySuffix, result.KeptCopies.Single());
+            foreach (var odd in new[] { "01", "02", "03", "04", "05", "+7", "8 " }) Assert.AreEqual("someone " + odd, storage.Text(SaveStore.CopyPrefix + odd + SaveStore.CopySuffix));
+        }
+
         /// <summary>읽기의 모든 동작에서 저장소가 실패해도 읽기는 예외를 내지 않고, 읽지 못한 칸을 알린다.</summary>
         [Test]
         public void LoadWithAFailingStorage_NeverThrows()
