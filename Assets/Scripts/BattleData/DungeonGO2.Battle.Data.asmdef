@@ -2,7 +2,8 @@
     "name": "DungeonGO2.Battle.Data",
     "rootNamespace": "DungeonGO2.Battle.Data",
     "references": [
-        "DungeonGO2.Battle"
+        "DungeonGO2.Battle",
+        "DungeonGO2.Hero"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

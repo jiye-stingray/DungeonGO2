@@ -248,7 +248,7 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
 
         [UnityTest]
         public IEnumerator Buttons_PlayABattleToTheEndLikeTheRulesAlone(
-            [Values("sample-battle", "skill-battle", "boss-battle", "status-battle")] string battle)
+            [Values("sample-battle", "skill-battle", "boss-battle", "status-battle", "pet-five-battle")] string battle)
         {
             var index = BattleIndex(battle);
             Assert.GreaterOrEqual(index, 0, battle);
@@ -603,6 +603,209 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             yield return null;
             Assert.AreEqual(Result.Lose, _screen.Result.Result);
             Shot("7-defeat", palette: false);
+        }
+
+        /// <summary>
+        /// 밖에서 만든 판(런이 준비한 판 등)을 넘겨 시작한다. 판 고르기를 거치지 않고, 끝나면 Ended 가 알리며 플레이어의 남은 HP 를 읽을 수 있다.
+        /// 다시 하기는 같은 판을 처음부터 하고, 계속을 누르면 판 고르기 대신 Closed 가 알린다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StartBattleWithASetupMaker_EndsThroughEventsWithoutThePicker()
+        {
+            var reader = new BattleDataReader(_screen.skills.bytes, _screen.statuses.bytes, _screen.battleConfig.bytes);
+            var bytes = _screen.battles[BattleIndex("pet-boss-battle")].bytes;
+            var made = 0;
+            BattleSetup MakeSetup()
+            {
+                made++;
+                var setup = reader.Battle(bytes, 918273);
+                setup.Player.StartHp = 700;
+                return setup;
+            }
+
+            ResultView ended = null;
+            ResultView closed = null;
+            var closedCount = 0;
+            _screen.Ended += view => ended = view;
+            _screen.Closed += view =>
+            {
+                closed = view;
+                closedCount++;
+            };
+
+            _screen.StartBattle(MakeSetup);
+            yield return null;
+            Assert.IsFalse(_screen.Picking);
+            Assert.AreEqual(700, _screen.Battle.State.Units[0].CurrentHp, "넘긴 판의 시작 HP 로 시작한다");
+            Assert.AreEqual(3, _screen.director.CompanionViews.Count(), "넘긴 판의 펫이 선다");
+
+            Tap(HudButton.Auto);
+            yield return SetSpeedByTaps(_screen.Battle.SpeedOptions.Max());
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null; frame++)
+            {
+                if (_screen.Playing) _screen.Skip();
+                yield return null;
+            }
+
+            yield return null;
+            Assert.IsNotNull(ended, "Ended 가 알렸다");
+            Assert.AreEqual(Result.Win, ended.Result);
+            var first = BattleLogText.Write(_screen.Battle.State);
+            Assert.Greater(_screen.Battle.State.Units[0].CurrentHp, 0, "남은 HP 를 읽는다");
+
+            _screen.Retry();
+            yield return null;
+            Assert.AreEqual(2, made, "다시 하기는 판을 새로 만든다");
+            Assert.IsNull(_screen.Result, "다시 하기는 같은 판을 처음부터");
+            Assert.AreEqual(700, _screen.Battle.State.Units[0].CurrentHp);
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null; frame++)
+            {
+                if (_screen.Playing) _screen.Skip();
+                yield return null;
+            }
+
+            yield return null;
+            Assert.AreEqual(first, BattleLogText.Write(_screen.Battle.State), "같은 판이라 같은 결과다");
+            Tap(HudButton.Continue);
+            yield return null;
+            Tap(HudButton.Continue);
+            yield return null;
+            Assert.IsNotNull(closed, "계속을 누르면 Closed 가 알린다");
+            Assert.AreEqual(1, closedCount, "Closed 는 판마다 한 번이다");
+
+            // 거절되는 판으로 새로 시작하면 화면은 앞 판 그대로다. 같은 결과를 다시 알리지 않고, 다시 하기는 앞 판의 만들기를 쓴다.
+            Assert.Catch<ArgumentException>(() => _screen.StartBattle(() =>
+            {
+                var bad = reader.Battle(bytes, 918273);
+                bad.Companions[0].Slot = 7;
+                return bad;
+            }));
+            // 규칙은 받지만 화면에 자리가 없는 판(보스 둘)도 같다.
+            var noRoom = Assert.Catch<ArgumentException>(() => _screen.StartBattle(() =>
+            {
+                var twoBosses = reader.Battle(bytes, 918273);
+                foreach (var enemy in twoBosses.Enemies.Where(enemy => enemy.UnitType != UnitType.Boss))
+                {
+                    enemy.UnitType = UnitType.Boss;
+                    enemy.InitialEnergy = 0;
+                }
+
+                return twoBosses;
+            }));
+            StringAssert.Contains("화면에 자리가 없다", noRoom.Message);
+            Assert.AreSame(closed, _screen.Result);
+            Tap(HudButton.Continue);
+            yield return null;
+            Assert.AreEqual(1, closedCount, "거절된 판은 앞 판의 알림 상태를 바꾸지 않는다");
+            _screen.Retry();
+            yield return null;
+            Assert.AreEqual(3, made, "다시 하기는 앞 판의 만들기를 쓴다");
+            Assert.IsFalse(_screen.Picking, "밖에서 시작한 판은 판 고르기를 열지 않는다");
+        }
+
+        /// <summary>
+        /// 펫 셋이 플레이어 왼쪽 칸 자리에 서고, 타겟이 되지 않으며, 패시브 칸이 다음 발동까지 남은 라운드를 보이고,
+        /// 배틀 스킬이 그 펫 자리에서 돌진해 나간다. 그래픽 장치가 있으면 처음과 돌진 순간을 찍는다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Pets_StandBesideThePlayerCountDownAndLungeFromTheirSpot([Values("pet-five-battle", "pet-boss-battle")] string battle)
+        {
+            var draws = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
+            void Shot(string name)
+            {
+                if (!draws) return;
+                var canvas = Render(ScreenLayout.Width, ScreenLayout.Height);
+                AssertPalette(canvas, name);
+                Save(canvas, "pets/" + name);
+                Object.Destroy(canvas);
+            }
+
+            var index = BattleIndex(battle);
+            Assert.GreaterOrEqual(index, 0, battle);
+            yield return Pick(index);
+            yield return WaitForInput();
+
+            var pets = _screen.director.CompanionViews.ToArray();
+            Assert.AreEqual(3, pets.Length, "펫 셋이 선다");
+            var companions = _screen.Battle.State.Companions.OrderBy(companion => companion.CompanionId).ToArray();
+            for (var i = 0; i < pets.Length; i++)
+            {
+                Assert.AreEqual(ScreenLayout.ToWorldPx(ScreenLayout.PetFeet(companions[i].Slot)), pets[i].Home, $"칸 {companions[i].Slot} 의 자리");
+                Assert.IsTrue(pets[i].Visible);
+                Assert.IsNotNull(pets[i].CurrentSprite);
+            }
+
+            Assert.AreEqual(3, pets.Select(pet => pet.CurrentSprite.texture).Distinct().Count(), "펫마다 그림이 다르다");
+            Assert.IsFalse(_screen.Hud.Targets.Any(target => target.UnitId.HasValue && target.UnitId.Value < 0), "펫은 누를 수 있는 대상이 아니다");
+
+            var expected = new Dictionary<string, int> { ["pet_freya_battle"] = 2, ["pet_moss_battle"] = 3, ["pet_pebble_battle"] = 3 };
+            var petPassives = _screen.LastScene.Passives.Where(passive => passive.FromPet).ToArray();
+            Assert.AreEqual(3, petPassives.Length);
+            foreach (var passive in petPassives)
+            {
+                Assert.IsNotNull(passive.PetSprite, passive.SkillId);
+                Assert.AreEqual(expected[passive.SkillId], passive.RoundsLeft, passive.SkillId + " 의 남은 라운드");
+            }
+
+            Shot(battle + "-start");
+
+            var lunged = new HashSet<int>();
+            var pending = false;
+            void OnGroup(PlaybackGroup group)
+            {
+                foreach (var cue in group.Cues.Where(cue => cue.Kind == CueKind.Lunge && cue.CompanionId.HasValue))
+                {
+                    if (lunged.Add(cue.CompanionId.Value)) pending = true;
+                }
+            }
+
+            _screen.director.GroupStarted += OnGroup;
+            Tap(HudButton.Auto);
+            yield return null;
+            yield return SetSpeedByTaps(1);
+            var moved = new HashSet<int>();
+            var shot = false;
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null && moved.Count < 3; frame++)
+            {
+                if (pending)
+                {
+                    pending = false;
+                    Time.captureDeltaTime = 1f / 30;
+                    for (var i = 0; i < 8; i++)
+                    {
+                        yield return null;
+                        var away = false;
+                        for (var p = 0; p < pets.Length; p++)
+                        {
+                            if ((Vector2)pets[p].transform.localPosition == (Vector2)DungeonGO2.Battle.View.PixelSnap.ToWorld(pets[p].Home)) continue;
+                            moved.Add(p);
+                            away = true;
+                        }
+
+                        if (away && !shot)
+                        {
+                            Shot(battle + "-lunge");
+                            shot = true;
+                        }
+                    }
+
+                    Time.captureDeltaTime = 0.05f;
+                }
+
+                yield return null;
+            }
+
+            _screen.director.GroupStarted -= OnGroup;
+            Assert.AreEqual(3, lunged.Count, "펫 셋이 모두 배틀 스킬을 썼다");
+            Assert.AreEqual(3, moved.Count, "펫 셋이 모두 제자리에서 움직였다");
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null; frame++)
+            {
+                if (_screen.Playing) _screen.Skip();
+                yield return null;
+            }
+
+            yield return null;
+            Assert.AreEqual(Result.Win, _screen.Result.Result);
         }
 
         /// <summary>

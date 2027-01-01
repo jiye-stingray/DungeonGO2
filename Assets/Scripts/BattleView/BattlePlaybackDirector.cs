@@ -24,6 +24,8 @@ namespace DungeonGO2.Battle.View
         public bool buildFloor = true;
 
         private readonly Dictionary<int, UnitView> _views = new Dictionary<int, UnitView>();
+        /// <summary>companionId → 펫 그림.</summary>
+        private readonly Dictionary<int, UnitView> _companions = new Dictionary<int, UnitView>();
         private readonly List<Active> _active = new List<Active>();
         private PlaybackScript _script;
         private PlaybackCursor _cursor;
@@ -38,6 +40,19 @@ namespace DungeonGO2.Battle.View
         public IEnumerable<UnitView> Views => _views.Values.OrderBy(view => view.UnitId).Select(view => view);
 
         public UnitView ViewOf(int unitId) => _views[unitId];
+        /// <summary>펫마다의 그림. 순서는 companionId 순이다.</summary>
+        public IEnumerable<UnitView> CompanionViews => _companions.OrderBy(pair => pair.Key).Select(pair => pair.Value);
+
+        /// <summary>Begin 뒤에 펫 하나를 세운다. 펫의 스킬이 낸 돌진은 주인 대신 이 그림이 한다.</summary>
+        public void AddCompanion(int companionId, UnitSprites sprites, Vector2Int home)
+        {
+            if (_stage == null) throw new InvalidOperationException("Begin 으로 유닛을 먼저 세운다");
+            if (_companions.ContainsKey(companionId)) throw new ArgumentException("companion " + companionId + " is already standing");
+            var view = new GameObject($"Companion {companionId}").AddComponent<UnitView>();
+            view.transform.SetParent(_stage, false);
+            view.InitCompanion(companionId, sprites, settings, art.spriteMaterial, art.flashMaterial, home);
+            _companions[companionId] = view;
+        }
         public bool IsFinished => _cursor != null && _cursor.IsFinished && _active.Count == 0;
         /// <summary>끝까지 재생했거나 건너뛰었을 때 한 번.</summary>
         public event Action Finished;
@@ -242,7 +257,7 @@ namespace DungeonGO2.Battle.View
             foreach (var view in _views.Values)
             {
                 var alive = _cursor.Model[view.UnitId].IsAlive;
-                var current = _active.LastOrDefault(active => active.Cue.UnitId == view.UnitId && UnitView.Animates(active.Cue.Kind));
+                var current = _active.LastOrDefault(active => active.Cue.UnitId == view.UnitId && !DrawnByCompanion(active.Cue) && UnitView.Animates(active.Cue.Kind));
                 if (current == null)
                 {
                     view.Render(_cursor.PositionMs, alive, null, 0);
@@ -251,6 +266,30 @@ namespace DungeonGO2.Battle.View
 
                 var dying = current.Cue.Kind == CueKind.Death;
                 view.Render(_cursor.PositionMs, alive || dying, _cursor.Moment(current.Group, current.Index), Direction(view, current.Cue));
+            }
+
+            RenderCompanions();
+        }
+
+        /// <summary>
+        /// 주인이 그리지 않는 펫의 돌진. 펫 그림이 있으면 펫이 한다. 펫 그림을 세우지 않은 재생(데모 등)에서는 상대를 노린 돌진만 주인이 하고,
+        /// 아군에게 쓴 펫 스킬의 돌진은 아무도 하지 않는다.
+        /// </summary>
+        private bool DrawnByCompanion(PlaybackCue cue)
+        {
+            if (!cue.CompanionId.HasValue) return false;
+            if (_companions.ContainsKey(cue.CompanionId.Value)) return true;
+            var owner = _views[cue.UnitId.Value];
+            return !cue.TargetIds.Any(id => _views.TryGetValue(id, out var target) && target.Side != owner.Side);
+        }
+
+        private void RenderCompanions()
+        {
+            foreach (var pair in _companions)
+            {
+                var current = _active.LastOrDefault(active => active.Cue.Kind == CueKind.Lunge && active.Cue.CompanionId == pair.Key);
+                if (current == null) pair.Value.Render(_cursor.PositionMs, true, null, 0);
+                else pair.Value.Render(_cursor.PositionMs, true, _cursor.Moment(current.Group, current.Index), Direction(pair.Value, current.Cue));
             }
         }
 
@@ -294,6 +333,7 @@ namespace DungeonGO2.Battle.View
             foreach (var active in _active) active.Destroy();
             _active.Clear();
             _views.Clear();
+            _companions.Clear();
             if (_stage != null)
             {
                 if (Application.isPlaying) Destroy(_stage.gameObject);

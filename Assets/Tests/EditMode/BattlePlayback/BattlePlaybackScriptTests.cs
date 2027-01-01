@@ -21,7 +21,9 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             { "damage", DamageBattle },
             { "target", TargetBattle },
             { "skill", SkillBattle },
-            { "status", StatusBattle }
+            { "status", StatusBattle },
+            { "pet-five", () => BattleDataFile.Battle("pet-five-battle.json") },
+            { "pet-boss", () => BattleDataFile.Battle("pet-boss-battle.json") }
         };
 
         private static IEnumerable<string> Names => Battles.Keys;
@@ -114,6 +116,89 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
 
             Assert.IsTrue(hits.Any(hit => hit.IsCrit), "치명타가 있는 판이다");
             Assert.IsTrue(hits.Any(hit => hit.ShieldAbsorbed > 0), "쉴드가 막는 판이다");
+        }
+
+        /// <summary>skill 판의 펫(프레이야)이 때리는 돌진은 펫 번호를 싣고, 플레이어 자신의 돌진은 싣지 않는다.</summary>
+        [Test]
+        public void PetLunges_NameThePet()
+        {
+            var script = Record("skill");
+            var lunges = script.Groups.SelectMany(group => group.Cues).Where(cue => cue.Kind == CueKind.Lunge && cue.UnitId == 0).ToArray();
+            var events = BattleRecorderEvents("skill");
+
+            Assert.IsTrue(lunges.Any(cue => cue.CompanionId == 0));
+            Assert.IsTrue(lunges.Any(cue => cue.CompanionId == null));
+            foreach (var cue in lunges)
+            {
+                var byPet = events.Where(e => e.Seq <= cue.Seq && e.Origin != null).Last().SourceRef?.Kind == SourceKind.Companion;
+                Assert.AreEqual(byPet, cue.CompanionId.HasValue, "lunge " + cue.Seq);
+            }
+        }
+
+        /// <summary>펫 셋의 배틀 스킬이 모두 그 펫의 돌진으로 보인다. 아군에게 쓰는 회복·쉴드는 그 아군 쪽으로 나간다.</summary>
+        [TestCase("pet-five")]
+        [TestCase("pet-boss")]
+        public void EveryPetSkill_LungesFromThatPet(string name)
+        {
+            var units = new BattleSimulation(Battles[name](), new TemporaryBattleRules()).State.Units;
+            var script = Record(name);
+            var events = BattleRecorderEvents(name);
+            var fired = events.Where(e => e.Type == EventType.TargetsResolved && e.SourceRef?.Kind == SourceKind.Companion)
+                .Select(e => e.SourceRef.Value.Id).Distinct().OrderBy(id => id).ToArray();
+            var lunged = script.Groups.SelectMany(group => group.Cues).Where(cue => cue.Kind == CueKind.Lunge && cue.CompanionId.HasValue).ToArray();
+
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, fired, "펫 셋이 모두 발동했다");
+            CollectionAssert.AreEqual(fired, lunged.Select(cue => cue.CompanionId.Value).Distinct().OrderBy(id => id), "발동한 펫마다 돌진이 있다");
+            // 펫 발동 하나에 돌진은 한 번이다. 효과마다 대상을 따로 골라도(공격과 자기 버프) 더 나가지 않는다.
+            foreach (var pet in fired)
+            {
+                var activations = events.Where(e => e.Type == EventType.TargetsResolved && e.SourceRef?.Kind == SourceKind.Companion && e.SourceRef.Value.Id == pet)
+                    .Select(e => e.Origin.ActivationId).Distinct().Count();
+                Assert.AreEqual(activations, lunged.Count(cue => cue.CompanionId == pet), "펫 " + pet + " 의 발동 수와 돌진 수");
+            }
+
+            var selfSkills = lunged.Where(cue => cue.TargetIds.All(id => units.Single(unit => unit.UnitId == id).Side == Side.Ally)).ToArray();
+            Assert.IsNotEmpty(selfSkills, "아군에게 쓴 펫 스킬도 돌진으로 보인다");
+        }
+
+        /// <summary>
+        /// 자기 버프 효과가 공격 효과보다 먼저인 펫 스킬도 발동마다 한 번, 상대 쪽으로 돌진한다.
+        /// 스킬의 대상은 처음 필요할 때 고르므로 이 순서에서는 자기(아군)를 고른 것이 먼저 온다.
+        /// </summary>
+        [Test]
+        public void PetSkillWithTheSelfBuffFirst_StillLungesAtTheEnemyOnce()
+        {
+            const string damage = "{ \"type\": \"Damage\", \"coefPercent\": 200, \"hits\": 1, \"damageKind\": \"Skill\" }";
+            const string buff = "{ \"type\": \"StatMod\", \"targetType\": \"Self\", \"statModifier\": { \"stat\": \"SkillDmg\", \"kind\": \"Flat\", \"value\": 15 }, \"maxStacks\": 3, \"durationTurns\": null }";
+            var text = System.Text.Encoding.UTF8.GetString(BattleDataFile.Bytes("skills.json"));
+            var start = text.IndexOf("\"id\": \"pet_freya_battle\"", StringComparison.Ordinal);
+            var end = text.IndexOf("vfx_pet_freya", start, StringComparison.Ordinal);
+            var entry = text.Substring(start, end - start);
+            var swapped = entry.Replace(damage, "@").Replace(buff, damage).Replace("@", buff);
+            Assert.AreNotEqual(entry, swapped, "skills.json changed, fix this test");
+            var skills = System.Text.Encoding.UTF8.GetBytes(text.Substring(0, start) + swapped + text.Substring(end));
+            var reader = new DungeonGO2.Battle.Data.BattleDataReader(skills, BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            BattleSetup Setup() => reader.Battle(BattleDataFile.Bytes("pet-boss-battle.json"), 918273);
+
+            var battle = new BattleSimulation(Setup(), new TemporaryBattleRules());
+            while (battle.Step() != StepResult.Ended) { }
+            var units = battle.State.Units;
+            var freya = battle.State.Events.Where(e => e.Type == EventType.TargetsResolved && e.SourceRef?.Kind == SourceKind.Companion && e.SourceRef.Value.Id == 0).ToArray();
+            var firstPicks = freya.GroupBy(e => e.Origin.ActivationId).Select(group => group.First()).ToArray();
+            Assert.IsNotEmpty(firstPicks);
+            Assert.That(firstPicks.All(e => ((TargetsResolvedPayload)e.Payload).ResolvedIds.All(id => units[id].Side == Side.Ally)), "이 순서에서는 자기를 먼저 고른다");
+
+            var lunges = BattleRecorder.Record(Setup(), new TemporaryBattleRules()).Groups.SelectMany(group => group.Cues)
+                .Where(cue => cue.Kind == CueKind.Lunge && cue.CompanionId == 0).ToArray();
+            Assert.AreEqual(firstPicks.Length, lunges.Length, "발동마다 한 번");
+            Assert.That(lunges.All(cue => cue.TargetIds.All(id => units[id].Side == Side.Enemy)), "상대 쪽으로 나간다");
+        }
+
+        private static IReadOnlyList<BattleEvent> BattleRecorderEvents(string name)
+        {
+            var battle = new BattleSimulation(Battles[name](), new TemporaryBattleRules());
+            while (battle.Step() != StepResult.Ended) { }
+            return battle.State.Events;
         }
 
         [Test]
@@ -424,13 +509,14 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             Assert.AreEqual(Result.Win, script.Result);
         }
 
+        /// <summary>유닛의 돌진은 상대 진영만 노린다. 펫의 돌진은 아군에게 쓰는 스킬에도 나가므로 EveryPetSkill_LungesFromThatPet 이 본다.</summary>
         [Test]
         public void Lunge_OnlyAtTheOtherSide()
         {
             foreach (var name in Names)
             {
                 var script = Record(name);
-                foreach (var cue in script.Groups.SelectMany(group => group.Cues).Where(cue => cue.Kind == CueKind.Lunge))
+                foreach (var cue in script.Groups.SelectMany(group => group.Cues).Where(cue => cue.Kind == CueKind.Lunge && cue.CompanionId == null))
                 {
                     var side = script.Start[cue.UnitId.Value].Side;
                     CollectionAssert.IsNotEmpty(cue.TargetIds);

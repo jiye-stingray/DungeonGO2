@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle.Data;
 using DungeonGO2.Battle.Playback;
+using DungeonGO2.Hero;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
@@ -25,6 +26,8 @@ namespace DungeonGO2.Battle.View.Screen
         public TextAsset skills;
         public TextAsset statuses;
         public TextAsset battleConfig;
+        [Tooltip("pets.json. 판의 펫(petId)이 어느 그림으로 서는지 읽는다")]
+        public TextAsset pets;
         [Tooltip("판 고르기에 보일 판. Assets/Data/Battle 의 판 JSON")]
         public TextAsset[] battles = new TextAsset[0];
         public int seed = 918273;
@@ -42,12 +45,21 @@ namespace DungeonGO2.Battle.View.Screen
         public int temporaryReward = 120;
 
         private BattleDataReader _reader;
+        /// <summary>petId → 펫 정의. pets 가 없으면 비어 있고 펫은 petId 의 그림을 찾는다.</summary>
+        private Dictionary<string, PetDef> _pets = new Dictionary<string, PetDef>();
+        private readonly List<CompanionView> _companions = new List<CompanionView>();
+        /// <summary>companionId → 패시브 칸에 그릴 펫 그림.</summary>
+        private readonly Dictionary<int, Sprite> _companionSprites = new Dictionary<int, Sprite>();
         private BattleHudPainter _hud;
         private Transform _canvasRoot;
         private LiveBattle _live;
         private HudTracker _tracker;
         private BattlePart _part;
         private int _battleIndex = -1;
+        /// <summary>StartBattle(Func) 로 받은 판 만들기. 다시 하기에 쓴다.</summary>
+        private Func<BattleSetup> _external;
+        /// <summary>이 판의 Closed 를 이미 알렸다.</summary>
+        private bool _closedSent;
         private int _speed;
         private bool _autoBattle;
         private bool _skipAll;
@@ -89,10 +101,24 @@ namespace DungeonGO2.Battle.View.Screen
         public HudScene LastScene { get; private set; }
         /// <summary>결과 창이 떴다.</summary>
         public event Action<ResultView> Ended;
+        /// <summary>밖에서 시작한 판(StartBattle(Func))의 결과 창에서 계속이나 나가기를 눌렀다. 판마다 한 번만 알리고, 판 고르기를 열지 않는다.</summary>
+        public event Action<ResultView> Closed;
 
         private void Start()
         {
+            Prepare();
+            // 다른 컴포넌트가 먼저 판을 시작했으면 그 판을 둔다.
+            if (_live != null || _picking) return;
+            if (showPicker && battles.Length > 1) ShowPicker();
+            else if (battles.Length > 0) StartBattle(0);
+        }
+
+        /// <summary>읽기와 HUD 를 한 번 준비한다. Start 보다 먼저 판을 시작해도 된다.</summary>
+        private void Prepare()
+        {
+            if (_hud != null) return;
             _reader = new BattleDataReader(skills.bytes, statuses.bytes, battleConfig.bytes);
+            if (pets != null) _pets = _reader.Pets(pets.bytes).ToDictionary(pet => pet.Id);
             var root = new GameObject("HUD Canvas");
             root.transform.SetParent(transform, false);
             root.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(-ScreenLayout.Width / 2, ScreenLayout.Height / 2));
@@ -103,9 +129,6 @@ namespace DungeonGO2.Battle.View.Screen
             director.Numbers = new ScreenNumbers(_hud, screenArt, HeadTop, TickStatus);
             director.GroupStarted += OnGroupStarted;
             _autoBattle = false;
-
-            if (showPicker && battles.Length > 1) ShowPicker();
-            else StartBattle(0);
         }
 
         private void OnDestroy()
@@ -120,12 +143,42 @@ namespace DungeonGO2.Battle.View.Screen
         public void StartBattle(int index)
         {
             if (index < 0 || index >= battles.Length) throw new ArgumentOutOfRangeException(nameof(index));
-            var setup = _reader.Battle(battles[index].bytes, seed);
+            Prepare();
+            Begin(_reader.Battle(battles[index].bytes, seed));
+            _battleIndex = index;
+            _external = null;
+        }
+
+        /// <summary>
+        /// 밖에서 만드는 판(런의 PrepareBattle 등)을 처음부터 시작한다. 판 고르기를 거치지 않는다.
+        /// makeSetup 은 부를 때마다 같은 판을 새로 만들어야 한다. 시작할 때와 다시 하기 때 부르고, 받은 판은 화면이 자동전투·배속을 넣어 쓴다.
+        /// 끝나면 <see cref="Ended"/> 가 결과를 알리고, 플레이어의 남은 HP 는 <see cref="Battle"/> 의 State 에서 읽는다. 결과 창의 계속·나가기는 <see cref="Closed"/> 가 알린다.
+        /// 씬에 판 목록 없이 쓰려면 battles 를 비운다. 그러면 시작할 때 아무 판도 열지 않고 이 호출을 기다린다. Start 보다 먼저 불러도 된다.
+        /// </summary>
+        public void StartBattle(Func<BattleSetup> makeSetup)
+        {
+            if (makeSetup == null) throw new ArgumentNullException(nameof(makeSetup));
+            Prepare();
+            Begin(Made(makeSetup));
+            _battleIndex = -1;
+            _external = makeSetup;
+        }
+
+        private static BattleSetup Made(Func<BattleSetup> makeSetup) => makeSetup() ?? throw new InvalidOperationException("makeSetup returned null");
+
+        /// <summary>새 판을 만든다. 규칙이나 화면 자리가 판을 거절하면(예외) 화면의 상태는 앞 판 그대로다.</summary>
+        private void Begin(BattleSetup setup)
+        {
             setup.AutoBattle = _autoBattle;
             if (_speed > 0 && setup.Config.SpeedOptions.Contains(_speed)) setup.Speed = _speed;
+            var live = new LiveBattle(setup, new TemporaryBattleRules());
+            var feetOf = live.Start.ToDictionary(unit => unit.UnitId, unit => FeetOf(unit, live.Start));
+            var petFeet = live.State.Companions.ToDictionary(companion => companion.CompanionId, companion => ScreenLayout.PetFeet(companion.Slot));
 
-            _battleIndex = index;
-            _live = new LiveBattle(setup, new TemporaryBattleRules());
+            _live = live;
+            _closedSent = false;
+            _down = null;
+            _downOnField = false;
             _speed = _live.State.Speed;
             _speedAt = Math.Max(0, _live.SpeedOptions.ToList().IndexOf(_speed));
             _tracker = new HudTracker(_live.StartHud, _live.StatusDefs);
@@ -142,14 +195,26 @@ namespace DungeonGO2.Battle.View.Screen
             _boxes.Clear();
             foreach (var unit in _live.Start)
             {
-                _feet[unit.UnitId] = FeetOf(unit, _live.Start);
+                _feet[unit.UnitId] = feetOf[unit.UnitId];
                 var sprites = director.art.For(unit.SourceId, unit.Side);
                 _sprites[unit.UnitId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
                 _boxes[unit.UnitId] = _hud.Boxes.Union(sprites.idle.Concat(sprites.run).Append(sprites.hit));
             }
 
             director.Begin(_live.Start);
-            Debug.Log($"전투 화면: {setup.BattleId} seed={seed}");
+            _companions.Clear();
+            _companionSprites.Clear();
+            foreach (var companion in _live.State.Companions)
+            {
+                var feet = petFeet[companion.CompanionId];
+                var key = companion.PetId != null && _pets.TryGetValue(companion.PetId, out var pet) && pet.SpriteKey != null ? pet.SpriteKey : companion.PetId;
+                var sprites = director.art.For(key, Side.Ally);
+                director.AddCompanion(companion.CompanionId, sprites, ScreenLayout.ToWorldPx(feet));
+                _companions.Add(new CompanionView { CompanionId = companion.CompanionId, Slot = companion.Slot, Feet = feet, Tap = ScreenLayout.PetTapOf(feet, director.settings.lungePx) });
+                _companionSprites[companion.CompanionId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
+            }
+
+            Debug.Log($"전투 화면: {setup.BattleId}");
         }
 
         public void ShowPicker()
@@ -225,7 +290,11 @@ namespace DungeonGO2.Battle.View.Screen
         }
 
         /// <summary>결과 창의 "다시": 같은 판을 같은 시드로 처음부터.</summary>
-        public void Retry() => StartBattle(_battleIndex);
+        public void Retry()
+        {
+            if (_external != null) Begin(Made(_external));
+            else StartBattle(_battleIndex);
+        }
 
         private void Update()
         {
@@ -454,9 +523,10 @@ namespace DungeonGO2.Battle.View.Screen
             if (onField && !up.HasValue && ScreenLayout.Field.Contains(canvas) && !OnAnyUnit(canvas) && Playing) Skip();
         }
 
-        /// <summary>사망 연출 중이라 HUD 가 탭 자리를 지운 유닛도 그림이 남아 있으면 빈 전장이 아니다.</summary>
+        /// <summary>사망 연출 중이라 HUD 가 탭 자리를 지운 유닛도 그림이 남아 있으면 빈 전장이 아니다. 펫의 누를 자리(돌진해 나간 자리 포함)도 빈 전장이 아니다.</summary>
         private bool OnAnyUnit(Vector2Int canvas)
         {
+            if (_companions.Any(companion => companion.Tap.Contains(canvas))) return true;
             foreach (var unit in _feet)
             {
                 if (!_boxes.TryGetValue(unit.Key, out var box)) continue;
@@ -488,7 +558,14 @@ namespace DungeonGO2.Battle.View.Screen
                 case HudButton.Auto: ToggleAuto(); break;
                 case HudButton.Retry: Retry(); break;
                 case HudButton.Continue:
-                case HudButton.Exit: ShowPicker(); break;
+                case HudButton.Exit:
+                    if (_external == null) ShowPicker();
+                    else if (_result != null && !_closedSent)
+                    {
+                        _closedSent = true;
+                        Closed?.Invoke(_result);
+                    }
+                    break;
                 case HudButton.Pick: StartBattle(target.Index); break;
             }
         }
@@ -518,7 +595,7 @@ namespace DungeonGO2.Battle.View.Screen
                 scene.Feet = _feet;
                 scene.AutoBattle = _live.State.AutoBattle;
                 scene.WaitingForInput = AwaitingInput;
-                scene.HasPet = _live.State.Companions.Count > 0;
+                scene.Companions = _companions;
                 FillPlayer(scene, now);
                 scene.Hint = Hint(scene);
                 foreach (var notice in _notices.Where(item => item.Value.Until > now)) scene.Notices[notice.Key] = notice.Value.Text;
@@ -554,14 +631,26 @@ namespace DungeonGO2.Battle.View.Screen
                 };
             }).ToArray();
 
-            scene.Passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill => new PassiveView
+            scene.Passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill =>
             {
-                InstanceId = skill.InstanceId,
-                SkillId = skill.Def.Id,
-                FromPet = skill.SourceRef.Kind == SourceKind.Companion,
-                Lit = _passiveLitUntil.TryGetValue(skill.InstanceId, out var until) && until > now
+                var fromPet = skill.SourceRef.Kind == SourceKind.Companion;
+                return new PassiveView
+                {
+                    InstanceId = skill.InstanceId,
+                    SkillId = skill.Def.Id,
+                    FromPet = fromPet,
+                    PetSprite = fromPet && _companionSprites.TryGetValue(skill.SourceRef.Id, out var sprite) ? sprite : null,
+                    RoundsLeft = fromPet && skill.Def.Trigger == SkillTrigger.OnEveryNRounds ? RoundsLeft(scene.Hud.Round, skill.Def.TriggerParam.Value) : (int?)null,
+                    Lit = _passiveLitUntil.TryGetValue(skill.InstanceId, out var until) && until > now
+                };
             }).ToList();
         }
+
+        /// <summary>
+        /// N 라운드마다 라운드 끝에 발동하는 펫 스킬이 다음에 발동할 때까지 남은 라운드. 이번 라운드 끝이면 1 이다.
+        /// 첫 라운드 전(round 0)은 첫 라운드를 센다. 발동한 라운드가 끝나고 다음 라운드가 시작하면 다시 N 이다.
+        /// </summary>
+        internal static int RoundsLeft(int round, int period) => period - (Math.Max(round, 1) - 1) % period;
 
         /// <summary>아래 판의 안내 한 줄.</summary>
         private string Hint(HudScene scene)

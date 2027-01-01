@@ -106,7 +106,7 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(result.PlayerHp, Is.EqualTo(hp));
         }
 
-        /// <summary>회복 스킬이 없는 판에서 가장 비싼 스킬까지 모았다 쓰는 자동전투(highest)는 save 방식과 판마다 같은 결과다. 고른 주체만 다르다.</summary>
+        /// <summary>고르는 회복 스킬이 없는 판에서 가장 비싼 스킬까지 모았다 쓰는 자동전투(highest)는 save 방식과 판마다 같은 결과다. 고른 주체만 다르다. 펫의 회복처럼 저절로 나가는 스킬은 고르지 않으므로 세지 않는다.</summary>
         [Test]
         public void Highest_WithoutHealSkills_IsTheSaveStyle()
         {
@@ -115,7 +115,7 @@ namespace DungeonGO2.BattleLabTests
             foreach (var name in AllBattles)
             {
                 var simulation = BattleFiles.Load(Config, Statuses, Skills, BattleFile(name), 1);
-                if (simulation.State.Units[0].Skills.Any(skill => skill.Def.Heals)) healing.Add(name);
+                if (simulation.State.Units[0].Skills.Any(skill => skill.Def.Heals && skill.Def.Trigger == SkillTrigger.OnSelect)) healing.Add(name);
                 else options.Battles.Add(BattleFile(name));
             }
 
