@@ -23,6 +23,9 @@ namespace DungeonGO2.CardScreen
         /// <summary>다음 판부터 위 벽에 보일 유물(얻은 순서). 판을 그리지 않는 곳은 무시한다.</summary>
         public virtual void SetRelics(IReadOnlyList<RelicBadge> relics) { }
 
+        /// <summary>다음 판을 이기면 결과 창에 보일 코인. 판을 그리지 않는 곳은 무시한다.</summary>
+        public virtual void SetReward(int coins) { }
+
         /// <summary>다음 판부터 쓸 배속과 자동전투. 판을 그리지 않는 곳은 무시한다.</summary>
         public virtual void UseSettings(int speed, bool autoBattle) { }
 

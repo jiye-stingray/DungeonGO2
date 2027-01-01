@@ -43,6 +43,8 @@ namespace DungeonGO2.CardScreen
 
         public override void UseSettings(int speed, bool autoBattle) => screen.UseSettings(speed, autoBattle);
 
+        public override void SetReward(int coins) => screen.temporaryReward = coins;
+
         private void OnSettingsChanged() => ChangeSettings(screen.Speed, screen.AutoBattleSetting);
 
         private void OnClosed(ResultView result)

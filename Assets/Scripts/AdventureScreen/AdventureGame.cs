@@ -82,7 +82,7 @@ namespace DungeonGO2.AdventureScreen
         public AdventureViewBuilder Views => _views;
         /// <summary>진행 중인 모험. 시작 화면에서 이어할 것이 없으면 null.</summary>
         public AdventureSession Adventure { get; private set; }
-        /// <summary>마지막으로 저장에 성공한(또는 처음 만든) 런 밖 상태.</summary>
+        /// <summary>지금의 저장 내용(런 밖 상태와 모험). 저장이 실패해도 지금 상태를 들고 있어 다음 저장에 그대로 쓴다.</summary>
         public SaveData Saved { get; private set; }
         /// <summary>마지막 저장 결과. 저장하지 않았으면 null.</summary>
         public SaveResult LastSave { get; private set; }
@@ -99,6 +99,7 @@ namespace DungeonGO2.AdventureScreen
         public string Warning => _warningUntil > Clock() ? SaveFailedText : null;
 
         private float _warningUntil = float.NegativeInfinity;
+        private bool _flowSaved;
 
         /// <summary>판이 시작될 때.</summary>
         public event Action BattleStarted;
@@ -162,32 +163,52 @@ namespace DungeonGO2.AdventureScreen
             _load = _store.Load(null, _data);
             _notice = NoticeOf(_load.Notices);
             var saved = _load.Data ?? SaveData.Empty;
-            if (saved.Characters.SelectedId == null) saved = WithStartCollections(saved);
+            var fresh = saved.Characters.SelectedId == null;
+            if (fresh) saved = WithStartCollections(saved);
             Saved = saved;
             Adventure = _load.Adventure;
             if (Adventure != null && Adventure.Phase == AdventurePhase.Replace) Adventure.Submit(AdventureChoice.Cancel);
             battleHost.UseSettings(Saved.Settings.Speed, Saved.Settings.AutoBattle);
-            if (_load.Data == null || _load.Data.Characters.SelectedId == null) Save();
+            if (fresh) Save();
             ShowStart();
         }
 
-        /// <summary>시작 구성(지금은 기사와 펫 셋)을 가진 것으로 만든다.</summary>
+        /// <summary>
+        /// 고른 캐릭터가 없는 저장을 채운다. 가진 캐릭터가 없으면 시작 구성(지금은 기사)을 주고, 가진 것 가운데 시작 캐릭터(없으면 첫째)를 고른다.
+        /// 가진 펫이 없으면 시작 구성의 펫 셋을 주고 장착한다. 이미 가진 캐릭터와 펫은 그대로 둔다.
+        /// </summary>
         private SaveData WithStartCollections(SaveData saved)
         {
-            var owned = new[] { new KeyValuePair<string, int>(_planStart.CharacterId, _planStart.Level) };
+            var owned = saved.Characters.Owned.Count > 0
+                ? saved.Characters.Owned.ToList()
+                : new List<KeyValuePair<string, int>> { new KeyValuePair<string, int>(_planStart.CharacterId, _planStart.Level) };
+            var selected = owned.Any(pair => pair.Key == _planStart.CharacterId) ? _planStart.CharacterId : owned[0].Key;
+            saved = saved.WithCharacters(new CharacterCollection(owned, selected));
+            if (saved.Pets.Owned.Count > 0) return saved;
             var slots = _planStart.PetIds.Concat(Enumerable.Repeat<string>(null, BattleSetup.MaxCompanions)).Take(BattleSetup.MaxCompanions).ToArray();
-            return saved
-                .WithCharacters(new CharacterCollection(owned, _planStart.CharacterId))
-                .WithPets(new PetCollection(_planStart.PetIds.Select(id => new OwnedPet(id, 1, 0)), slots));
+            return saved.WithPets(new PetCollection(_planStart.PetIds.Select(id => new OwnedPet(id, 1, 0)), slots));
         }
 
-        /// <summary>런 밖 상태의 고른 캐릭터와 장착한 펫으로 새 모험의 시작 구성. 무기는 시작 구성 파일의 것이다.</summary>
+        /// <summary>
+        /// 런 밖 상태의 고른 캐릭터와 장착한 펫으로 새 모험의 시작 구성. 무기는 시작 구성 파일의 것이다.
+        /// 게임 데이터에 없는 캐릭터나 펫이 들어 있어 조립되지 않으면 시작 구성 파일의 구성으로 시작한다.
+        /// </summary>
         public AdventureStart StartOf(SaveData saved)
         {
             var id = saved.Characters.SelectedId;
             var weapon = id == _planStart.CharacterId ? _planStart.WeaponSkillId : null;
             var pets = saved.Pets.Slots.Select(petId => petId == null ? null : new StartPet(petId, saved.Pets.Owned.First(pet => pet.PetId == petId).Level));
-            return new AdventureStart(id, saved.Characters.Owned[id], weapon, pets);
+            var start = new AdventureStart(id, saved.Characters.Owned[id], weapon, pets);
+            try
+            {
+                _data.CheckStart(start);
+                return start;
+            }
+            catch (ArgumentException problem)
+            {
+                Debug.LogWarning("the saved party does not fit the game data, starting with the trial party: " + problem.Message);
+                return AdventureStart.Of(_planStart);
+            }
         }
 
         /// <summary>
@@ -260,6 +281,7 @@ namespace DungeonGO2.AdventureScreen
                 case AdventurePhase.Battle:
                     screen.Hide();
                     battleHost.SetRelics(_views.Relics(a));
+                    battleHost.SetReward(WinCoins(a));
                     battleHost.UseSettings(Saved.Settings.Speed, Saved.Settings.AutoBattle);
                     battleHost.Play(a.PrepareBattle);
                     BattleStarted?.Invoke();
@@ -270,6 +292,7 @@ namespace DungeonGO2.AdventureScreen
                     return;
                 case AdventurePhase.Offer:
                     screen.Hide();
+                    _flowSaved = false;
                     Flow = new CardFlow(new AdventureCardRun(a, PetsOf(a)), _texts, settings.ToTimings(), Clock());
                     break;
                 case AdventurePhase.Crossroad: screen.Show(_views.Crossroad(a)); break;
@@ -284,6 +307,14 @@ namespace DungeonGO2.AdventureScreen
             }
 
             TurnShown?.Invoke();
+        }
+
+        /// <summary>이 판을 이기면 모험이 주는 코인. 같은 상태의 모험 사본에 승리를 넣어 본 차이다(유물이 남지 않은 엘리트의 코인 포함).</summary>
+        private int WinCoins(AdventureSession a)
+        {
+            var copy = AdventureSession.Restore(_data, a.State);
+            copy.FinishBattle(Result.Win, Math.Max(1, a.Hp));
+            return copy.Coins - a.Coins;
         }
 
         private IReadOnlyDictionary<string, PetDef> PetsOf(AdventureSession a) =>
@@ -368,11 +399,17 @@ namespace DungeonGO2.AdventureScreen
             {
                 Flow.Update(Clock());
                 HandleInput();
+                // 고른 것은 연출을 기다리지 않고 바로 저장한다. 교체 화면은 3택의 한 걸음이라 고르기가 끝날 때 저장한다.
+                if (Flow.Stage == CardStage.Picked && !_flowSaved)
+                {
+                    _flowSaved = true;
+                    Save();
+                }
+
                 if (Flow.Done)
                 {
                     Flow = null;
                     _cards.Clear();
-                    Save();
                     Enter();
                     return;
                 }

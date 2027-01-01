@@ -41,6 +41,9 @@ namespace DungeonGO2.Battle.View.Screen
         /// </summary>
         public Material Tint { get; set; }
 
+        /// <summary>그리는 것의 순서(sortingOrder)에 더하는 값. 다른 화면 위에 띠 같은 것을 얹을 때 쓴다.</summary>
+        public int OrderOffset { get; set; }
+
         /// <summary>이번 프레임에 그린 렌더러 수.</summary>
         public int Used => _used;
 
@@ -142,7 +145,7 @@ namespace DungeonGO2.Battle.View.Screen
             _used++;
             r.enabled = true;
             r.sprite = sprite;
-            r.sortingOrder = order;
+            r.sortingOrder = order + OrderOffset;
             var wanted = material != null ? material : _material;
             if (wanted != null && r.sharedMaterial != wanted) r.sharedMaterial = wanted;
             return r;

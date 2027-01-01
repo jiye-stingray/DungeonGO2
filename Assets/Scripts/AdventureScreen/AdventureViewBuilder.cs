@@ -172,7 +172,7 @@ namespace DungeonGO2.AdventureScreen
                 var option = def.Options[outcome.OptionIndex];
                 view.Result = new EventResultView
                 {
-                    Headline = option.Text.Replace(EventOption.CostToken, option.Cost.ToString()),
+                    Headline = option.Text,
                     Change = ResultLine(outcome.View),
                     Chips = ResultChips(outcome.View),
                     Fights = outcome.Fights
@@ -182,7 +182,7 @@ namespace DungeonGO2.AdventureScreen
 
             view.Options = a.EventOptions().Select(option =>
             {
-                var label = option.Option.Text.Replace(EventOption.CostToken, option.Option.Cost.ToString());
+                var label = option.Option.Text;
                 if (option.Available) return new ChoiceView { Label = label, Chips = OptionChips(option) };
                 var reason = option.Block == EventBlock.NotEnoughHp ? "HP 가 모자라다" : "코인이 모자라다";
                 var loss = option.Branches.SelectMany(BranchPieces).Where(piece => piece.Tone == PieceTone.Warning).Select(piece => piece.Text).FirstOrDefault();
