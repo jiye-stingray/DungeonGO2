@@ -204,6 +204,37 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
             Assert.That(face.PickedTitle, Is.EqualTo(face.Name + " 획득!"));
         }
 
+        /// <summary>
+        /// 패시브 줄은 펫의 전투 스킬을 장착 칸 순서로 놓고, 그 뒤에 런 패시브를 얻은 순서로 놓는다(09 규칙 3-4, 증강 규칙 5-5).
+        /// 칸 순서가 펫 이름 순서나 파일 순서와 다르게 시작 구성을 짠다.
+        /// </summary>
+        [Test]
+        public void Passive_row_puts_pets_by_slot_then_run_passives_by_order([Values(1, 7, 42)] int seed)
+        {
+            var start = RunFixture.TrialStart.Replace("\"pets\":[]", "\"pets\":[\"pet_pebble\",\"pet_freya\",\"pet_moss\"]");
+            var data = new RunFixture { Run = RunFixture.Plan(start, 10, RunFixture.TrialBattles) }.Read();
+            var run = new RunSession(data, seed);
+            while (!run.IsOver && run.Owned.Count(card => data.Catalog[card.AugmentId].Kind == AugmentKind.Passive) < 2)
+            {
+                if (run.Phase == RunPhase.Battle)
+                {
+                    run.FinishBattle(Result.Win, run.State.Hp);
+                    continue;
+                }
+
+                var passive = run.Offer.AugmentIds.ToList().FindIndex(id => data.Catalog[id].Kind == AugmentKind.Passive);
+                run.Submit(passive >= 0 ? RunChoice.Pick(passive) : RunChoice.Skip);
+            }
+
+            Assume.That(run.IsOver, Is.False, "this seed offers two passive cards before the run ends");
+            var owned = run.Owned.Where(card => data.Catalog[card.AugmentId].Kind == AugmentKind.Passive).OrderBy(card => card.Order).Select(card => card.AugmentId);
+            var row = Loadout.Of(run).Passives;
+
+            Assert.That(row.Select(cell => cell.Pet?.Id ?? cell.Card.AugmentId),
+                Is.EqualTo(new[] { "pet_pebble", "pet_freya", "pet_moss" }.Concat(owned)));
+            Assert.That(row.Take(3).Select(cell => cell.Skill.Id), Is.EqualTo(new[] { "pet_pebble_battle", "pet_freya_battle", "pet_moss_battle" }));
+        }
+
         [Test]
         public void Slots_and_passives_match_the_battle([Values(1, 5, 42, 918273)] int seed)
         {

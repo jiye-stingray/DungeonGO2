@@ -51,6 +51,7 @@ namespace DungeonGO2.CardScreen
         private readonly BattleScreenArt _b;
         private readonly Material _dark;
         private readonly Material _stone;
+        private readonly SpriteBoxes _boxes;
         private readonly List<CardTarget> _targets = new List<CardTarget>();
 
         public CardScreenPainter(Transform canvasRoot, CardScreenArt art, Material spriteMaterial)
@@ -63,7 +64,16 @@ namespace DungeonGO2.CardScreen
             G11 = new PixelFont(_b.galmuri11.metrics, _b.galmuri11.atlas);
             G14 = new PixelFont(_b.galmuri14.metrics, _b.galmuri14.atlas);
             if (art.darkerShader != null) _dark = new Material(art.darkerShader) { name = "Sprite Darker", hideFlags = HideFlags.DontSave };
+            _boxes = new SpriteBoxes(_b.spriteBoxes);
             if (_b.stoneShader != null) _stone = new Material(_b.stoneShader) { name = "Sprite Stone", hideFlags = HideFlags.DontSave };
+        }
+
+        /// <summary>전투 화면이 그 펫을 세우는 그림의 첫 대기 프레임. 유닛 그림이 없으면 null 이라 칸에는 패시브 아이콘을 그린다.</summary>
+        private Sprite PetSprite(DungeonGO2.Hero.PetDef pet)
+        {
+            if (_art.units == null) return null;
+            var idle = _art.units.For(pet.SpriteKey ?? pet.Id, Side.Ally).idle;
+            return idle.Length > 0 ? idle[0] : null;
         }
 
         public PixelFont G7 { get; }
@@ -331,6 +341,13 @@ namespace DungeonGO2.CardScreen
                 _p.Rect(at.x, at.y, 18, 18, Palette.Outline, Order);
                 _p.Rect(at.x + 1, at.y + 1, 16, 16, light ? Palette.White : Palette.Stone2, Order);
                 _p.Rect(at.x + 2, at.y + 2, 14, 14, Palette.Stone1, Order);
+                var pet = cell.Pet == null ? null : PetSprite(cell.Pet);
+                if (pet != null)
+                {
+                    PixelShapes.PetIcon(_p, _boxes, pet, at, Order);
+                    continue;
+                }
+
                 var icon = _b.PassiveIcon(cell.Skill.Id);
                 _p.Sprite(icon, at.x + 1 + (16 - PixelSnap.Width(icon)) / 2, at.y + 1 + (16 - PixelSnap.Height(icon)) / 2, Order);
             }
