@@ -8,7 +8,7 @@ using DungeonGO2.Run;
 namespace DungeonGO2.Save
 {
     /// <summary>
-    /// 저장 파일이 놓이는 곳. 이름은 한 폴더 안의 파일 이름이다. 기기에서는 파일 시스템이고, 테스트는 메모리로 갈아 끼워 도중에 꺼지는 경우를 만든다.
+    /// 저장 파일이 놓이는 곳. 이름은 한 폴더 안의 파일 이름이다. 기기에서는 파일 시스템이고, 테스트는 메모리로 갈아 끼워 도중에 꺼지거나 실패하는 경우를 만든다.
     /// </summary>
     public interface ISaveStorage
     {
@@ -18,21 +18,19 @@ namespace DungeonGO2.Save
         /// <summary>새 파일을 만들거나 덮어써 끝까지 쓰고, 돌아오기 전에 디스크에 내린다.</summary>
         void WriteDurably(string name, byte[] bytes);
 
-        /// <summary>파일 이름을 바꾼다. to 는 없어야 한다.</summary>
-        void Move(string from, string to);
-
         /// <summary>파일을 지운다. 없으면 아무 일도 없다.</summary>
         void Delete(string name);
 
-        bool Exists(string name);
+        /// <summary>폴더 안 파일 이름들. 폴더가 없으면 비어 있다.</summary>
+        IReadOnlyList<string> Names();
     }
 
     /// <summary>플레이어에게 알릴 일.</summary>
     public enum SaveNoticeKind
     {
-        /// <summary>마지막 저장을 읽지 못했거나 그 런을 잇지 못해, 바로 앞 저장(의 런)으로 이어 간다.</summary>
+        /// <summary>읽지 못한 칸이 있거나 가장 새 저장의 런을 잇지 못해, 그 앞 저장(의 런)으로 이어 간다.</summary>
         RestoredPrevious,
-        /// <summary>저장을 하나도 읽지 못해 처음부터 시작한다. 읽지 못한 파일은 옆에 남겼다.</summary>
+        /// <summary>저장을 하나도 읽지 못해 처음부터 시작한다. 읽지 못한 칸은 그대로 있다.</summary>
         StartedOver,
         /// <summary>어느 저장의 런도 잇지 못해(게임 데이터가 바뀜, 손상) 진행 중이던 런을 버렸다. 런 밖 상태는 그대로다.</summary>
         RunDiscarded
@@ -53,30 +51,62 @@ namespace DungeonGO2.Save
         public override string ToString() => Kind + ": " + Detail;
     }
 
-    /// <summary>읽지 못한 파일 하나와 그 이유, 옆에 남긴 이름.</summary>
+    /// <summary>읽지 못한 칸(또는 런을 잇지 못한 칸) 하나와 그 이유.</summary>
     public sealed class UnreadableSave
     {
-        internal UnreadableSave(string name, SaveProblem problem, string detail, string keptAs)
+        internal UnreadableSave(string name, SaveProblem problem, string detail)
         {
             Name = name;
             Problem = problem;
             Detail = detail;
-            KeptAs = keptAs;
         }
 
         public string Name { get; }
         public SaveProblem Problem { get; }
         public string Detail { get; }
-        /// <summary>지우지 않고 옮겨 둔 이름.</summary>
-        public string KeptAs { get; }
     }
 
-    /// <summary>저장을 읽은 결과.</summary>
+    /// <summary>저장 한 번의 결과. 실패해도 앞의 저장은 그대로다.</summary>
+    public sealed class SaveResult
+    {
+        private SaveResult(string slot, string problem, IEnumerable<string> keptCopies)
+        {
+            Slot = slot;
+            Problem = problem;
+            KeptCopies = new ReadOnlyCollection<string>(keptCopies.ToList());
+        }
+
+        internal static SaveResult Saved(string slot, IEnumerable<string> keptCopies) => new SaveResult(slot, null, keptCopies);
+        internal static SaveResult Failed(string problem, IEnumerable<string> keptCopies) => new SaveResult(null, problem, keptCopies);
+
+        public bool Succeeded => Problem == null;
+        /// <summary>새 저장이 된 칸. 실패했으면 null 이다.</summary>
+        public string Slot { get; }
+        /// <summary>실패한 이유(디스크가 참, 권한 없음, 다시 읽히지 않음). 개발자용 영어 문장이다. 성공했으면 null 이다.</summary>
+        public string Problem { get; }
+        /// <summary>읽지 못하는 칸에 새로 쓰기 전에 옆에 남긴 파일.</summary>
+        public IReadOnlyList<string> KeptCopies { get; }
+    }
+
+    /// <summary>
+    /// 저장을 읽은 결과이고, 저장하는 유일한 창구다. 그래서 읽기 없이는 저장할 수 없다.
+    /// 지금 상태가 나온 칸(런 밖 상태를 읽은 칸, 런을 되살린 칸)과, 그 뒤로는 마지막으로 새 저장이 된 칸을 건드리지 않고 나머지 칸에 쓴다.
+    /// 앱이 켜져 있는 동안 이것 하나로 저장한다.
+    /// </summary>
     public sealed class SaveLoad
     {
-        internal SaveLoad(SaveData data, RunSession run, string source, IEnumerable<SaveNotice> notices, IEnumerable<UnreadableSave> unreadable, string repairProblem)
+        private readonly SaveStore _store;
+        private readonly int _ownFrom;
+        private HashSet<string> _keep;
+        private int _nextSeq;
+
+        internal SaveLoad(SaveStore store, SaveData data, RunSession run, string source, IEnumerable<string> keep, int nextSeq,
+            IEnumerable<SaveNotice> notices, IEnumerable<UnreadableSave> unreadable)
         {
-            RepairProblem = repairProblem;
+            _store = store;
+            _keep = new HashSet<string>(keep);
+            _nextSeq = nextSeq;
+            _ownFrom = nextSeq;
             Data = data;
             Run = run;
             Source = source;
@@ -88,35 +118,41 @@ namespace DungeonGO2.Save
         public SaveData Data { get; }
         /// <summary>이은 런. 저장에 런이 없었거나, 잇지 못했거나, 런 데이터 없이 읽었으면 null 이다.</summary>
         public RunSession Run { get; }
-        /// <summary>읽은 파일 이름. 없으면 null 이다.</summary>
+        /// <summary>런 밖 상태를 읽은 칸. 없으면 null 이다.</summary>
         public string Source { get; }
         /// <summary>플레이어에게 알릴 일. 없으면 비어 있다.</summary>
         public IReadOnlyList<SaveNotice> Notices { get; }
-        /// <summary>읽지 못했거나 런을 잇지 못해 옆에 옮긴 파일.</summary>
+        /// <summary>읽지 못한 칸과 런을 잇지 못한 칸. 어느 것도 지우거나 옮기지 않았다.</summary>
         public IReadOnlyList<UnreadableSave> Unreadable { get; }
+
         /// <summary>
-        /// 런을 잇지 못한 저장을 합친 결과로 고쳐 쓰지 못한 이유(디스크가 참 등). 고쳐 썼거나 고칠 것이 없었으면 null 이다.
-        /// 읽은 내용은 그대로 쓸 수 있다. 다음 저장 전에 고쳐지지 않았으면 그 저장이 런을 잇지 못하는 파일을 바로 앞 저장으로 밀어낸다.
+        /// 저장한다. 건드리지 않을 칸을 뺀 칸 가운데 빈칸, 읽지 못하는 칸, 가장 오래된 칸 순서로 하나를 골라 끝까지 쓰고 디스크에 내린 뒤 다시 읽어 확인한다.
+        /// 확인이 끝나야 그 칸이 새 저장이 된다. 어디서 실패해도 앞의 저장은 그대로이고 실패한 이유를 돌려준다.
         /// </summary>
-        public string RepairProblem { get; }
+        public SaveResult Save(SaveData data)
+        {
+            if (data == null) throw new ArgumentException("data is null");
+            var result = _store.Write(data, _keep, _ownFrom, ref _nextSeq);
+            if (result.Succeeded) _keep = new HashSet<string> { result.Slot };
+            return result;
+        }
     }
 
     /// <summary>
-    /// 저장 파일 하나(save.json)와 바로 앞 저장 한 벌(save.json.bak)을 다룬다. 엔진을 쓰지 않는다.
-    /// 쓰기는 임시 파일에 끝까지 쓴 뒤 이름을 바꾸므로, 어느 단계에서 꺼져도 새 저장이나 바로 앞 저장 중 하나는 온전하다.
-    /// 읽지 못한 파일은 지우지 않고 save.unreadable-번호.json 으로 옆에 남긴다.
+    /// 저장 칸 셋(save-0.json, save-1.json, save-2.json)을 돌려 쓴다. 엔진을 쓰지 않는다. 이름 바꾸기와 임시 파일을 쓰지 않는다.
+    /// 칸마다 늘어나는 순번이 있고, 온전히 읽히는 칸 가운데 순번이 가장 큰 것이 가장 새 저장이다.
+    /// 읽기는 읽기만 하고 아무것도 쓰지 않는다. 쓰기는 지금 상태가 나온 칸을 건드리지 않으므로, 쓰다 꺼지거나 실패해도 시도하기 전의 저장이 남는다.
     /// </summary>
     public sealed class SaveStore
     {
-        public const string MainName = "save.json";
-        public const string TempName = "save.json.tmp";
-        public const string PreviousName = "save.json.bak";
-        private const string UnreadablePrefix = "save.unreadable-";
+        public static readonly IReadOnlyList<string> SlotNames = new ReadOnlyCollection<string>(new[] { "save-0.json", "save-1.json", "save-2.json" });
+        public const string CopyPrefix = "save-unreadable-";
+        public const string CopySuffix = ".json";
+        /// <summary>옆에 남긴 파일은 가장 새 것부터 이만큼만 둔다.</summary>
+        public const int KeptCopies = 5;
 
         private readonly ISaveStorage _storage;
         private readonly SaveFormat _format;
-        /// <summary>읽을 때 런을 잇지 못한 지금 저장을 고쳐 쓰지 못했다. 다음 저장은 그 파일을 바로 앞 저장으로 밀지 않고 옆에 옮긴다.</summary>
-        private bool _mainDoesNotFit;
 
         public SaveStore(ISaveStorage storage) : this(storage, SaveFormat.Current) { }
 
@@ -127,206 +163,225 @@ namespace DungeonGO2.Save
         }
 
         /// <summary>
-        /// 저장한다. 1) 임시 파일에 끝까지 쓰고 디스크에 내린다. 2) 지금 저장을 바로 앞 저장으로 옮긴다. 3) 임시 파일을 지금 저장으로 옮긴다.
-        /// 디스크가 찼을 때처럼 쓰지 못하면 저장소의 예외가 그대로 나가고, 앞의 저장은 그대로다.
-        /// 이 저장소로 읽을 때 런을 잇지 못한 지금 저장을 고쳐 쓰지 못했으면(<see cref="SaveLoad.RepairProblem"/>), 2) 에서 그 파일을 바로 앞 저장으로 밀지 않고 옆에 옮겨
-        /// 좋은 바로 앞 저장을 그대로 둔다. 그래서 읽기와 저장은 같은 저장소로 한다.
-        /// </summary>
-        public void Save(SaveData data)
-        {
-            var bytes = _format.Write(data);
-            _storage.WriteDurably(TempName, bytes);
-            if (_storage.Exists(MainName))
-            {
-                if (_mainDoesNotFit)
-                {
-                    MoveAside(MainName, "the run did not fit and the load could not rewrite the save", null);
-                }
-                else
-                {
-                    _storage.Delete(PreviousName);
-                    _storage.Move(MainName, PreviousName);
-                }
-            }
-
-            _storage.Move(TempName, MainName);
-            _mainDoesNotFit = false;
-        }
-
-        /// <summary>
-        /// 저장을 읽고 런을 잇는다.
+        /// 저장을 읽고 런을 잇는다. 파일을 쓰거나 지우지 않으며, 저장소가 실패해도 예외를 내지 않는다(그 칸을 읽지 못한 것으로 본다).
         /// <list type="bullet">
-        /// <item>런 밖 상태(설정, 캐릭터, 펫)는 지금 저장 → 임시 파일 → 바로 앞 저장 순으로 처음 온전히 읽히는 것에서 온다.</item>
-        /// <item>임시 파일은 쓰기 1) 을 끝낸 뒤 3) 전에 꺼졌을 때만 온전히 남고, 그때는 지금 저장보다 새것이다. 지금 저장이 온전하면 그 쓰기는 없던 것으로 본다.
-        /// 남은 임시 파일은 다음 저장이 덮어쓰므로 옆에 남기지 않는다. 읽지 못하는 임시 파일은 쓰다 끊긴 것이라 알리지 않는다.</item>
-        /// <item>읽지 못한 지금 저장과 바로 앞 저장은 옆에 옮겨 남긴다. 그래야 다음 저장이 깨진 파일을 바로 앞 저장 자리에 밀어 넣지 않는다.</item>
-        /// <item>그 저장의 런을 잇지 못하면(손상, 게임 데이터 변경) 더 오래된 저장에서 같은 런(같은 런 순서, 같은 런 시드)을 찾아 이어지는 것을 쓴다.
-        /// 런만 한 걸음 앞으로 돌아가고 런 밖 상태는 새것 그대로다. 어느 것도 잇지 못하면 런만 버린다.
-        /// 그 합친 결과를 바로 지금 저장으로 고쳐 쓰고, 런을 잇지 못한 가장 새 파일은 옆에 옮긴다(<see cref="Repair"/>).</item>
+        /// <item>런 밖 상태(설정, 캐릭터, 펫)는 온전히 읽히는 칸 가운데 순번이 가장 큰 것에서 온다.</item>
+        /// <item>그 칸의 런을 잇지 못하면(손상, 게임 데이터 변경) 순번이 큰 것부터 같은 런(같은 런 순서, 같은 런 시드)을 찾아 이어지는 것을 쓴다.
+        /// 런만 앞으로 돌아가고 런 밖 상태는 새것 그대로다. 어느 것도 잇지 못하면 런만 버린다.</item>
         /// </list>
         /// runData 가 null 이면 런을 잇지 않고 저장한 런을 그대로 둔다.
         /// </summary>
         public SaveLoad Load(RunData runData)
         {
             var notices = new List<SaveNotice>();
-            var unreadable = new List<UnreadableSave>();
-            SaveData newest = null;
-            string newestName = null;
-            var lostNewer = false;
+            var slots = ReadSlots();
+            var unreadable = slots.Where(slot => slot.Unreadable != null).Select(slot => slot.Unreadable).ToList();
+            var readable = Newest(slots);
+            if (readable.Count == 0)
+            {
+                if (unreadable.Count > 0) notices.Add(new SaveNotice(SaveNoticeKind.StartedOver, Describe(unreadable)));
+                return new SaveLoad(this, null, null, null, Array.Empty<string>(), 1, notices, unreadable);
+            }
+
+            var newest = readable[0];
             RunSession session = null;
             SavedRun fitting = null;
             string runFrom = null;
-            var misfits = new List<string>();
-
-            foreach (var name in new[] { MainName, TempName, PreviousName })
+            string misfit = null;
+            var misfits = new List<UnreadableSave>();
+            if (runData != null && newest.File.Data.Run != null)
             {
-                if (!_storage.Exists(name)) continue;
-                var bytes = _storage.Read(name);
-                var data = name == TempName ? TryReadQuietly(bytes) : TryRead(name, bytes, unreadable);
-                if (data == null)
+                var run = newest.File.Data.Run;
+                foreach (var slot in readable)
                 {
-                    if (newest == null && name != TempName) lostNewer = true;
-                    continue;
-                }
-
-                if (newest == null)
-                {
-                    newest = data;
-                    newestName = name;
-                    if (runData == null || data.Run == null) break;
-                }
-                else if (data.Run == null || data.Run.RunId != newest.Run.RunId || data.Run.State.RunSeed != newest.Run.State.RunSeed)
-                {
-                    // 임시 파일은 끝나지 않은 쓰기라 건너뛰고 바로 앞 저장을 본다.
-                    if (name == TempName) continue;
+                    var candidate = slot.File.Data.Run;
                     // 더 오래된 저장에 같은 런이 없다. 다른 런(앞서 끝낸 런)을 되살리지 않는다.
-                    break;
+                    if (candidate == null || candidate.RunId != run.RunId || candidate.State.RunSeed != run.State.RunSeed) break;
+                    var resume = candidate.Resume(runData);
+                    if (resume.Succeeded)
+                    {
+                        session = resume.Session;
+                        fitting = candidate;
+                        runFrom = slot.Name;
+                        break;
+                    }
+
+                    misfit = misfit ?? resume.Problem;
+                    misfits.Add(new UnreadableSave(slot.Name, SaveProblem.RunDoesNotFit, resume.Problem));
                 }
-
-                var resume = data.Run.Resume(runData);
-                if (resume.Succeeded)
-                {
-                    session = resume.Session;
-                    fitting = data.Run;
-                    runFrom = name;
-                    break;
-                }
-
-                misfits.Add(resume.Problem);
             }
 
-            if (newest == null)
-            {
-                if (unreadable.Count > 0) notices.Add(new SaveNotice(SaveNoticeKind.StartedOver, Describe(unreadable)));
-                return new SaveLoad(null, null, null, notices, unreadable, null);
-            }
+            // 읽지 못한 칸은 순번을 모르므로, 그것이 더 새 저장이었을 수 있다.
+            if (unreadable.Count > 0 || (runFrom != null && runFrom != newest.Name))
+                notices.Add(new SaveNotice(SaveNoticeKind.RestoredPrevious, Describe(unreadable.Concat(misfits))));
+            if (misfit != null && session == null) notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, misfit));
 
-            var result = misfits.Count == 0 ? newest : newest.WithRun(fitting);
-            string repairProblem = null;
-            if (misfits.Count > 0)
-            {
-                repairProblem = Repair(result, newestName, misfits[0], unreadable);
-            }
-            else if (newestName == TempName)
-            {
-                // 지금 저장이 없거나 옆에 옮겨졌으므로 임시 파일이 지금 저장 자리로 간다.
-                _storage.Move(TempName, MainName);
-            }
-
-            // 임시 파일은 지금 저장보다 새것이라, 지금 저장을 읽지 못했어도 잃은 것이 없다.
-            var wentBack = (lostNewer && newestName != TempName) || (runFrom != null && runFrom != newestName);
-            if (wentBack) notices.Add(new SaveNotice(SaveNoticeKind.RestoredPrevious, Describe(unreadable)));
-            if (misfits.Count > 0 && session == null) notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, misfits[0]));
-
-            return new SaveLoad(result, session, newestName, notices, unreadable, repairProblem);
+            var data = misfit == null ? newest.File.Data : newest.File.Data.WithRun(fitting);
+            var keep = new List<string> { newest.Name };
+            if (runFrom != null) keep.Add(runFrom);
+            return new SaveLoad(this, data, session, newest.Name, keep, newest.File.Seq + 1, notices, unreadable.Concat(misfits));
         }
 
         /// <summary>
-        /// 가장 새 저장의 런을 잇지 못했을 때, 합친 결과(런 밖 상태는 가장 새 저장, 런은 이어진 더 오래된 저장 또는 없음)를 바로 지금 저장으로 쓴다.
-        /// 그래야 다음 저장이 런을 잇지 못하는 파일을 바로 앞 저장 자리로 밀어 넣어 좋은 바로 앞 저장을 지우지 않는다.
-        /// <list type="bullet">
-        /// <item>가장 새 것이 지금 저장: 임시 파일에 쓰고, 지금 저장을 옆에 옮기고, 임시 파일을 지금 저장으로 옮긴다.</item>
-        /// <item>가장 새 것이 임시 파일: 지금 저장 자리가 비어 있으므로 거기에 바로 쓰고, 임시 파일을 옆에 옮긴다.
-        /// 쓰다 끊긴 지금 저장은 다음에 읽을 때 옆에 옮겨지고 임시 파일이 그대로 남아 있다.</item>
-        /// <item>가장 새 것이 바로 앞 저장: 지금 저장 자리가 비어 있으므로 임시 파일에 쓰고 지금 저장으로 옮긴다.</item>
-        /// </list>
-        /// 바로 앞 저장은 건드리지 않는다. 어느 단계에서 꺼져도 다음에 읽으면 같은 결과가 나온다.
-        /// 디스크가 찼을 때처럼 쓰지 못하면 그 이유를 돌려주고, 읽은 내용은 그대로 쓴다. 파일은 다음 읽기나 이 저장소의 다음 저장이 고친다.
-        /// 가장 새 것이 임시 파일일 때 지금 저장 자리에 쓰다 만 파일이 남으면, 그 파일도 다음 저장이 바로 앞 저장으로 밀지 않는다.
+        /// 쓴다. keep 에 든 칸과 지금 디스크에서 가장 새 칸은 건드리지 않는다. 순번은 지금 디스크에서 읽히는 어느 칸보다 크다.
+        /// 가장 새 칸이 이 읽기 뒤에 쓴 것(순번이 ownFrom 이상)이면, 확인에서 실패했어도 온전히 읽히는 지금 상태이므로 그 칸 하나만 지킨다.
+        /// 어느 칸을 읽을 수조차 없으면(권한, 입출력 오류) 그 칸의 순번을 몰라 새 저장이 그 뒤에 묻힐 수 있으므로 쓰지 않는다.
         /// </summary>
-        private string Repair(SaveData result, string newestName, string problem, List<UnreadableSave> unreadable)
+        internal SaveResult Write(SaveData data, ICollection<string> keep, int ownFrom, ref int nextSeq)
         {
-            var bytes = _format.Write(result);
-            // 지금 저장 자리에 합친 결과가 놓이기 전까지는, 그 자리의 파일(런을 잇지 못한 것, 쓰다 만 것)이 바로 앞 저장이 되면 안 된다.
-            _mainDoesNotFit = true;
+            var kept = new List<string>();
+            var slots = ReadSlots();
+            var cannotRead = slots.FirstOrDefault(slot => slot.Unreadable != null && slot.Unreadable.Problem == SaveProblem.CannotRead);
+            if (cannotRead != null) return SaveResult.Failed("cannot read " + cannotRead.Name + ": " + cannotRead.Unreadable.Detail, kept);
+
+            var readable = Newest(slots);
+            var seq = Math.Max(nextSeq, readable.Count == 0 ? 1 : readable[0].File.Seq + 1);
+            // 실패한 시도도 순번을 하나 쓴다. 다 쓰고 확인에서 실패한 칸과 다음 시도가 같은 순번을 갖지 않게 한다.
+            nextSeq = seq + 1;
+
+            byte[] bytes;
             try
             {
-                if (newestName == TempName)
-                {
-                    _storage.WriteDurably(MainName, bytes);
-                    _mainDoesNotFit = false;
-                    MoveAside(TempName, problem, unreadable);
-                    return null;
-                }
-
-                _storage.WriteDurably(TempName, bytes);
-                if (newestName == MainName) MoveAside(MainName, problem, unreadable);
-                _storage.Move(TempName, MainName);
-                _mainDoesNotFit = false;
-                return null;
-            }
-            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
-            {
-                return e.Message;
-            }
-        }
-
-        /// <summary>런을 잇지 못한 파일을 지우지 않고 옆에 옮긴다.</summary>
-        private void MoveAside(string name, string problem, List<UnreadableSave> unreadable)
-        {
-            var keptAs = FreeUnreadableName();
-            _storage.Move(name, keptAs);
-            unreadable?.Add(new UnreadableSave(name, SaveProblem.RunDoesNotFit, problem, keptAs));
-        }
-
-        /// <summary>읽는다. 읽지 못하면 옆에 옮겨 남기고 null 이다.</summary>
-        private SaveData TryRead(string name, byte[] bytes, List<UnreadableSave> unreadable)
-        {
-            try
-            {
-                return _format.Read(bytes);
+                bytes = _format.Write(data, seq);
+                var back = _format.ReadFile(bytes);
+                if (!bytes.SequenceEqual(_format.Write(back.Data, back.Seq))) return SaveResult.Failed("the save does not read back the same", kept);
             }
             catch (SaveFormatException e)
             {
-                var keptAs = FreeUnreadableName();
-                _storage.Move(name, keptAs);
-                unreadable.Add(new UnreadableSave(name, e.Problem, e.Message, keptAs));
-                return null;
+                return SaveResult.Failed("the save cannot be read back: " + e.Message, kept);
             }
+            catch (ArgumentException e)
+            {
+                return SaveResult.Failed("the save cannot be written: " + e.Message, kept);
+            }
+
+            var untouchable = readable.Count > 0 && readable[0].File.Seq >= ownFrom ? new HashSet<string>() : new HashSet<string>(keep);
+            if (readable.Count > 0) untouchable.Add(readable[0].Name);
+            var candidates = slots.Where(slot => !untouchable.Contains(slot.Name))
+                .OrderBy(slot => IsEmpty(slot) ? 0 : slot.File == null ? 1 : 2)
+                .ThenBy(slot => slot.File?.Seq ?? 0)
+                .ToList();
+
+            foreach (var slot in candidates)
+            {
+                if (!IsEmpty(slot) && slot.File == null)
+                {
+                    var copy = KeepCopy(slot.Bytes);
+                    // 남기지 못한 칸에는 쓰지 않고 다른 칸을 본다.
+                    if (copy == null) continue;
+                    kept.Add(copy);
+                }
+
+                try
+                {
+                    _storage.WriteDurably(slot.Name, bytes);
+                    var written = _storage.Read(slot.Name);
+                    if (written == null || !written.SequenceEqual(bytes)) return SaveResult.Failed(slot.Name + " does not read back what was written", kept);
+                }
+                catch (Exception e) when (IsStorageFailure(e))
+                {
+                    return SaveResult.Failed("cannot write " + slot.Name + ": " + e.Message, kept);
+                }
+
+                return SaveResult.Saved(slot.Name, kept);
+            }
+
+            return SaveResult.Failed("no slot can be written: every other slot is in use or could not be kept aside", kept);
         }
 
-        private SaveData TryReadQuietly(byte[] bytes)
+        private sealed class Slot
+        {
+            public string Name;
+            public byte[] Bytes;
+            public SavedFile File;
+            public UnreadableSave Unreadable;
+        }
+
+        private static bool IsEmpty(Slot slot) => slot.Bytes == null || slot.Bytes.Length == 0;
+
+        private List<Slot> ReadSlots()
+        {
+            var slots = new List<Slot>();
+            foreach (var name in SlotNames)
+            {
+                var slot = new Slot { Name = name };
+                slots.Add(slot);
+                try
+                {
+                    slot.Bytes = _storage.Read(name);
+                }
+                catch (Exception e) when (IsStorageFailure(e))
+                {
+                    slot.Unreadable = new UnreadableSave(name, SaveProblem.CannotRead, e.Message);
+                    continue;
+                }
+
+                if (slot.Bytes == null) continue;
+                try
+                {
+                    slot.File = _format.ReadFile(slot.Bytes);
+                }
+                catch (SaveFormatException e)
+                {
+                    slot.Unreadable = new UnreadableSave(name, e.Problem, e.Message);
+                }
+            }
+
+            return slots;
+        }
+
+        /// <summary>온전히 읽힌 칸을 순번이 큰 것부터. 순번이 같으면 칸 이름 순서다.</summary>
+        private static List<Slot> Newest(IEnumerable<Slot> slots) =>
+            slots.Where(slot => slot.File != null).OrderByDescending(slot => slot.File.Seq).ThenBy(slot => slot.Name, StringComparer.Ordinal).ToList();
+
+        /// <summary>읽지 못하는 칸의 내용을 옆에 한 벌 남기고, 남긴 것은 가장 새 <see cref="KeptCopies"/> 벌만 둔다. 남기지 못하면 null 이다.</summary>
+        private string KeepCopy(byte[] bytes)
         {
             try
             {
-                return _format.Read(bytes);
+                var numbers = Copies();
+                var name = CopyName((numbers.Count == 0 ? 0 : numbers.Max()) + 1);
+                _storage.WriteDurably(name, bytes);
+                var written = _storage.Read(name);
+                if (written == null || !written.SequenceEqual(bytes)) return null;
+                foreach (var old in Copies().OrderByDescending(n => n).Skip(KeptCopies))
+                {
+                    try
+                    {
+                        _storage.Delete(CopyName(old));
+                    }
+                    catch (Exception e) when (IsStorageFailure(e))
+                    {
+                        // 오래된 것을 지우지 못해도 남기기는 끝났다.
+                    }
+                }
+
+                return name;
             }
-            catch (SaveFormatException)
+            catch (Exception e) when (IsStorageFailure(e))
             {
                 return null;
             }
         }
 
-        private string FreeUnreadableName()
+        private List<int> Copies()
         {
-            for (var n = 1; ; n++)
+            var numbers = new List<int>();
+            foreach (var name in _storage.Names())
             {
-                var name = UnreadablePrefix + n.ToString(CultureInfo.InvariantCulture) + ".json";
-                if (!_storage.Exists(name)) return name;
+                if (!name.StartsWith(CopyPrefix, StringComparison.Ordinal) || !name.EndsWith(CopySuffix, StringComparison.Ordinal)) continue;
+                var number = name.Substring(CopyPrefix.Length, name.Length - CopyPrefix.Length - CopySuffix.Length);
+                if (int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var n)) numbers.Add(n);
             }
+
+            return numbers;
         }
 
+        private static string CopyName(int number) => CopyPrefix + number.ToString(CultureInfo.InvariantCulture) + CopySuffix;
+
+        private static bool IsStorageFailure(Exception e) => e is System.IO.IOException || e is UnauthorizedAccessException;
+
         private static string Describe(IEnumerable<UnreadableSave> unreadable) =>
-            string.Join("; ", unreadable.Select(file => file.Name + " (" + file.Problem + ": " + file.Detail + ") kept as " + file.KeptAs));
+            string.Join("; ", unreadable.Select(file => file.Name + " (" + file.Problem + ": " + file.Detail + ")"));
     }
 }

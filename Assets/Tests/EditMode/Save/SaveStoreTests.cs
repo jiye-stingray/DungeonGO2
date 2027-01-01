@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using DungeonGO2.Run;
-using DungeonGO2.Battle;
 using DungeonGO2.Save;
 using DungeonGO2.Tests.EditMode.Run;
 using NUnit.Framework;
@@ -11,457 +13,407 @@ using static DungeonGO2.Tests.EditMode.Save.SaveTestKit;
 
 namespace DungeonGO2.Tests.EditMode.Save
 {
-    /// <summary>저장 파일과 바로 앞 저장, 쓰다 꺼짐, 읽지 못한 파일 남기기.</summary>
+    /// <summary>저장 칸 셋을 돌려 쓰기, 쓰다 꺼짐·실패·일부만 쓰임, 읽지 못한 칸 남기기.</summary>
     public sealed class SaveStoreTests
     {
+        private static readonly string[] Slots = SaveStore.SlotNames.ToArray();
+
         private static SaveData First => Meta();
         private static SaveData Second => Meta().WithSettings(new GameSettings(1, false));
         private static SaveData Third => Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 3, untilBattle: 2)));
 
+        private static string Key(SaveLoad load) => (load.Data == null ? "null" : Json(load.Data)) + "|" + (load.Run == null ? "none" : Snapshot(load.Run));
+
+        private static SaveLoad LoadTrial(ISaveStorage storage) => new SaveStore(storage).Load(RunFixture.Trial);
+
         [Test]
         public void NothingSaved_LoadsNothingWithoutNotice()
         {
-            var load = new SaveStore(new MemoryStorage()).Load(RunFixture.Trial);
+            var load = LoadTrial(new MemoryStorage());
             Assert.IsNull(load.Data);
+            Assert.IsNull(load.Run);
+            Assert.IsNull(load.Source);
             CollectionAssert.IsEmpty(load.Notices);
             CollectionAssert.IsEmpty(load.Unreadable);
-            Assert.IsNull(load.Run);
         }
 
+        /// <summary>한 번 읽은 것으로 계속 저장하면 빈칸부터 채우고, 그다음은 가장 오래된 칸에 쓴다. 순번이 하나씩 는다.</summary>
         [Test]
-        public void Save_KeepsTheSaveBefore()
+        public void Saves_RotateThroughThreeSlots()
         {
             var storage = new MemoryStorage();
-            var store = new SaveStore(storage);
-            store.Save(First);
-            store.Save(Second);
-            store.Save(Third);
-            CollectionAssert.AreEquivalent(new[] { SaveStore.MainName, SaveStore.PreviousName }, storage.Files.Keys);
-            Assert.AreEqual(Json(Third), storage.Text(SaveStore.MainName));
-            Assert.AreEqual(Json(Second), storage.Text(SaveStore.PreviousName));
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(Third), Json(load.Data));
-            Assert.AreEqual(SaveStore.MainName, load.Source);
-            CollectionAssert.IsEmpty(load.Notices);
-        }
+            var load = LoadTrial(storage);
+            var saved = new[] { First, Second, Third, First.WithSettings(new GameSettings(4, true)) }.Select(data => load.Save(data)).ToList();
+            Assert.IsTrue(saved.All(result => result.Succeeded));
+            CollectionAssert.AreEqual(new[] { Slots[0], Slots[1], Slots[2], Slots[0] }, saved.Select(result => result.Slot));
+            CollectionAssert.AreEquivalent(Slots, storage.Files.Keys);
+            Assert.AreEqual(4, SaveFormat.Current.ReadFile(storage.Files[Slots[0]]).Seq);
 
-        /// <summary>
-        /// 저장의 모든 동작마다 그 동작에서 꺼져 본다. 다음에 켜면 새 저장이나 바로 앞 저장이 알림 없이 읽히고,
-        /// 그 뒤의 저장과 읽기도 제대로 된다.
-        /// </summary>
-        [Test]
-        public void CrashAtEveryOperation_LeavesTheNewOrTheOldSave()
-        {
-            var probe = new MemoryStorage();
-            new SaveStore(probe).Save(First);
-            new SaveStore(probe).Save(Second);
-            var before = probe.Operations;
-            new SaveStore(probe).Save(Third);
-            var count = probe.Operations - before;
-            Assert.AreEqual(4, count, "write the temp, delete the previous, move the main, move the temp");
-
-            for (var crashAt = 1; crashAt <= count; crashAt++)
-            {
-                var storage = new MemoryStorage();
-                new SaveStore(storage).Save(First);
-                new SaveStore(storage).Save(Second);
-                storage.CrashAt = storage.Operations + crashAt;
-                Assert.Throws<Crash>(() => new SaveStore(storage).Save(Third), "crash at " + crashAt);
-                storage.CrashAt = null;
-
-                var load = new SaveStore(storage).Load(RunFixture.Trial);
-                Assert.That(Json(load.Data), Is.EqualTo(Json(Second)).Or.EqualTo(Json(Third)), "crash at " + crashAt);
-                CollectionAssert.IsEmpty(load.Notices, "crash at " + crashAt);
-                // 지금 저장이 그대로 있는 동안 꺼지면 그 쓰기는 없던 것이다. 지금 저장을 옮긴 뒤에 꺼지면 다 쓴 임시 파일이 새 저장이다.
-                Assert.AreEqual(crashAt == count ? Json(Third) : Json(Second), Json(load.Data), "crash at " + crashAt);
-
-                new SaveStore(storage).Save(First);
-                Assert.AreEqual(Json(First), Json(new SaveStore(storage).Load(RunFixture.Trial).Data), "save after crash at " + crashAt);
-                Assert.IsFalse(storage.Exists(SaveStore.TempName));
-            }
-        }
-
-        /// <summary>처음 저장이 꺼지면 바로 앞 저장이 없어도 파일이 없는 것과 같다.</summary>
-        [Test]
-        public void CrashInTheFirstSave_LoadsNothing()
-        {
-            var storage = new MemoryStorage { CrashAt = 1 };
-            Assert.Throws<Crash>(() => new SaveStore(storage).Save(First));
-            storage.CrashAt = null;
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.IsNull(load.Data);
-            CollectionAssert.IsEmpty(load.Notices);
-        }
-
-        [TestCase("", SaveProblem.Empty)]
-        [TestCase("{\"format\": \"dungeongo2-save\", \"vers", SaveProblem.NotJson)]
-        [TestCase("{\"format\": \"other\"}", SaveProblem.NotASave)]
-        [TestCase("{\"format\": \"dungeongo2-save\", \"version\": 99}", SaveProblem.NewerVersion)]
-        [TestCase("{\"format\": \"dungeongo2-save\", \"version\": 0}", SaveProblem.UnsupportedVersion)]
-        [TestCase("{\"format\": \"dungeongo2-save\", \"version\": 1}", SaveProblem.BadShape)]
-        public void UnreadableMain_GoesBackToThePreviousAndKeepsTheFile(string main, SaveProblem problem)
-        {
-            var storage = new MemoryStorage();
-            new SaveStore(storage).Save(First);
-            new SaveStore(storage).Save(Second);
-            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(main);
-
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(First), Json(load.Data));
-            Assert.AreEqual(SaveStore.PreviousName, load.Source);
-            Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
-            var kept = load.Unreadable.Single();
-            Assert.AreEqual(problem, kept.Problem);
-            Assert.AreEqual("save.unreadable-1.json", kept.KeptAs);
-            Assert.AreEqual(main, storage.Text(kept.KeptAs));
-            Assert.IsFalse(storage.Exists(SaveStore.MainName));
-
-            // 다음 저장은 깨진 파일을 바로 앞 저장 자리에 밀어 넣지 않는다.
-            new SaveStore(storage).Save(Third);
-            Assert.AreEqual(Json(First), storage.Text(SaveStore.PreviousName));
-            Assert.AreEqual(Json(Third), Json(new SaveStore(storage).Load(RunFixture.Trial).Data));
-        }
-
-        [Test]
-        public void BothUnreadable_StartsOverAndKeepsBothFiles()
-        {
-            var storage = new MemoryStorage();
-            storage.Files["save.unreadable-1.json"] = Encoding.UTF8.GetBytes("older");
-            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes("{broken");
-            storage.Files[SaveStore.PreviousName] = new byte[0];
-
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.IsNull(load.Data);
-            Assert.AreEqual(SaveNoticeKind.StartedOver, load.Notices.Single().Kind);
-            CollectionAssert.AreEqual(new[] { "save.unreadable-2.json", "save.unreadable-3.json" }, load.Unreadable.Select(file => file.KeptAs));
-            Assert.AreEqual("older", storage.Text("save.unreadable-1.json"));
-            Assert.AreEqual("{broken", storage.Text("save.unreadable-2.json"));
-            Assert.AreEqual(0, storage.Files["save.unreadable-3.json"].Length);
-            StringAssert.Contains("save.unreadable-2.json", load.Notices.Single().Detail);
-
-            new SaveStore(storage).Save(First);
-            Assert.AreEqual(Json(First), Json(new SaveStore(storage).Load(RunFixture.Trial).Data));
-        }
-
-        [Test]
-        public void OnlyAnUnreadablePrevious_StartsOver()
-        {
-            var storage = new MemoryStorage();
-            storage.Files[SaveStore.PreviousName] = Encoding.UTF8.GetBytes("[1, 2");
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.IsNull(load.Data);
-            Assert.AreEqual(SaveNoticeKind.StartedOver, load.Notices.Single().Kind);
-            Assert.AreEqual(SaveProblem.NotJson, load.Unreadable.Single().Problem);
-        }
-
-        /// <summary>지금 저장을 읽지 못해도 온전한 임시 파일이 있으면 그것이 가장 새 저장이다. 잃은 것이 없어 알리지 않는다.</summary>
-        [Test]
-        public void UnreadableMainWithAWholeTemp_UsesTheTemp()
-        {
-            var storage = new MemoryStorage();
-            new SaveStore(storage).Save(First);
-            storage.Files[SaveStore.TempName] = SaveFormat.Current.Write(Second);
-            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes("{");
-
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(Second), Json(load.Data));
-            CollectionAssert.IsEmpty(load.Notices);
-            Assert.AreEqual(Json(Second), storage.Text(SaveStore.MainName));
-            Assert.IsFalse(storage.Exists(SaveStore.TempName));
-            Assert.AreEqual("{", storage.Text(load.Unreadable.Single().KeptAs));
-        }
-
-        /// <summary>더 새 버전의 파일은 지우거나 덮어쓰지 않고 남긴 뒤 바로 앞 저장으로 잇는다.</summary>
-        [Test]
-        public void NewerMain_IsKeptAndThePreviousIsUsed()
-        {
-            var storage = new MemoryStorage();
-            new SaveStore(storage).Save(First);
-            new SaveStore(storage).Save(Second);
-            var newer = storage.Text(SaveStore.MainName).Replace("\"version\": 1,", "\"version\": 2,");
-            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(newer);
-
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(First), Json(load.Data));
-            Assert.AreEqual(SaveProblem.NewerVersion, load.Unreadable.Single().Problem);
-            Assert.AreEqual(newer, storage.Text(load.Unreadable.Single().KeptAs));
-        }
-
-        /// <summary>옛 버전의 저장은 옮겨 읽고, 다음 저장이 새 형식으로 쓰며 옛 파일은 바로 앞 저장으로 남는다.</summary>
-        [Test]
-        public void OldMain_IsMigratedAndKeptAsThePrevious()
-        {
-            var storage = new MemoryStorage();
-            var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"settings\": {\"speed\": 2, \"autoBattle\": false}, " +
-                      "\"characters\": {\"owned\": [], \"selectedId\": null}, \"pets\": {\"owned\": [], \"slots\": [null, null, null]}, \"run\": null}";
-            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(old);
-            var format = new SaveFormat(1, new[] { new SaveMigration(0, root => root) });
-
-            var load = new SaveStore(storage, format).Load(RunFixture.Trial);
-            Assert.AreEqual(2, load.Data.Settings.Speed);
-            CollectionAssert.IsEmpty(load.Notices);
-            new SaveStore(storage, format).Save(load.Data);
-            Assert.AreEqual(old, storage.Text(SaveStore.PreviousName));
-            StringAssert.Contains("\"version\": 1,", storage.Text(SaveStore.MainName));
-        }
-
-        /// <summary>런을 버려도 캐릭터·펫·설정은 남고, 다음 저장에는 런이 없다.</summary>
-        [Test]
-        public void DiscardedRun_IsGoneFromTheNextSave()
-        {
-            var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Third.WithRun(new SavedRun("old_run", Third.Run.State)));
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.IsNull(load.Run);
-            new SaveStore(storage).Save(load.Data);
-            Assert.AreEqual(Json(Meta()), Json(new SaveStore(storage).Load(RunFixture.Trial).Data));
-        }
-
-        /// <summary>
-        /// 지금 저장은 읽히지만 그 런이 런 규칙에 맞지 않고(HP -1, 손상) 바로 앞 저장의 같은 런은 이어지면, 런만 바로 앞 것으로 돌아간다.
-        /// 런 밖 상태는 지금 저장의 것이다. 읽으면서 그 합친 결과를 지금 저장으로 고쳐 쓰고, 깨진 지금 저장은 옆에 옮기며, 바로 앞 저장은 그대로 둔다.
-        /// </summary>
-        [Test]
-        public void RunThatDoesNotFitInMain_TakesTheRunFromThePrevious()
-        {
-            var storage = BrokenMainWithAGoodPrevious(out var broken);
-
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.IsNotNull(load.Run);
-            Assert.AreEqual(Json(Merged), Json(load.Data));
-            Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
-            Assert.IsNull(load.RepairProblem);
-            var kept = load.Unreadable.Single();
-            Assert.AreEqual(SaveProblem.RunDoesNotFit, kept.Problem);
-            Assert.AreEqual(SaveStore.MainName, kept.Name);
-            Assert.AreEqual(broken, storage.Text(kept.KeptAs));
-            Assert.AreEqual(Json(Merged), storage.Text(SaveStore.MainName));
-            Assert.AreEqual(Json(Third), storage.Text(SaveStore.PreviousName));
-            Assert.IsFalse(storage.Exists(SaveStore.TempName));
-
-            var again = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(Merged), Json(again.Data));
+            var again = LoadTrial(storage);
+            Assert.AreEqual(Json(First.WithSettings(new GameSettings(4, true))), Json(again.Data));
+            Assert.AreEqual(Slots[0], again.Source);
             CollectionAssert.IsEmpty(again.Notices);
-            CollectionAssert.IsEmpty(again.Unreadable);
         }
 
-        /// <summary>바로 앞 저장이 없을 때 런이 깨진 저장은 런만 버리고, 원래 파일을 옆에 옮긴다. 다음 저장들이 돌아도 그 파일은 남는다.</summary>
+        /// <summary>읽기는 읽기만 한다. 깨진 칸, 런이 안 맞는 칸이 있어도 파일을 하나도 바꾸지 않는다.</summary>
         [Test]
-        public void RunThatDoesNotFitWithoutAPrevious_IsDiscardedAndKept()
+        public void Load_WritesNothing()
         {
-            var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Third);
-            var broken = WithHpMinusOne(storage.Text(SaveStore.MainName));
-            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(broken);
-
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.IsNull(load.Run);
-            Assert.AreEqual(Json(Meta()), Json(load.Data));
-            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
-            Assert.AreEqual(Json(Meta()), storage.Text(SaveStore.MainName));
-            var kept = load.Unreadable.Single().KeptAs;
-            Assert.AreEqual(broken, storage.Text(kept));
-            new SaveStore(storage).Save(load.Data);
-            new SaveStore(storage).Save(load.Data);
-            Assert.AreEqual(broken, storage.Text(kept));
-            Assert.AreEqual(1, UnreadableFiles(storage));
+            var storage = Prepared(new[] { State.RunBroken, State.Broken, State.Whole }, 0);
+            var before = storage.Dump();
+            var load = LoadTrial(storage);
+            Assert.IsNotNull(load.Data);
+            Assert.AreEqual(before, storage.Dump());
         }
 
-        private static SaveData Merged => Third.WithSettings(new GameSettings(2, false));
+        // ---- 세 칸의 모든 조합 ----
+
+        internal enum State { None, Whole, Broken, RunBroken }
+
+        private static readonly State[] States = { State.None, State.Whole, State.Broken, State.RunBroken };
+
+        /// <summary>순번 k 의 저장: 배속 k, 같은 런(시드 7)을 k-1 차례 나아간 것. 순번이 클수록 새 상태다.</summary>
+        private static readonly Dictionary<int, string> ByOrder = new Dictionary<int, string>();
+
+        private static string SaveJson(int seq)
+        {
+            if (ByOrder.TryGetValue(seq, out var json)) return json;
+            var run = new RunSession(RunFixture.Trial, 7);
+            for (var i = 1; i < seq; i++) Step(run);
+            var data = Meta().WithSettings(new GameSettings(seq, false)).WithRun(SavedRun.Of(run));
+            json = Encoding.UTF8.GetString(SaveFormat.Current.Write(data, seq));
+            ByOrder[seq] = json;
+            return json;
+        }
 
         private static string WithHpMinusOne(string json)
         {
-            var broken = json.Replace("\"hp\": " + Third.Run.State.Hp + ",", "\"hp\": -1,");
+            var broken = new Regex("\"hp\": [0-9]+,").Replace(json, "\"hp\": -1,", 1);
             Assert.AreNotEqual(json, broken);
             return broken;
         }
 
-        private static int UnreadableFiles(MemoryStorage storage) => storage.Files.Keys.Count(name => name.StartsWith("save.unreadable-", StringComparison.Ordinal));
-
-        /// <summary>바로 앞 저장은 Third, 지금 저장은 설정만 바꾼 같은 런인데 HP 가 -1 이다.</summary>
-        private static MemoryStorage BrokenMainWithAGoodPrevious(out string broken)
+        /// <summary>칸 i 에 순번 (i + shift) % 3 + 1 의 저장을 그 상태로 둔다.</summary>
+        private static MemoryStorage Prepared(IReadOnlyList<State> states, int shift)
         {
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Third);
-            new SaveStore(storage).Save(Merged);
-            broken = WithHpMinusOne(storage.Text(SaveStore.MainName));
-            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(broken);
+            for (var i = 0; i < Slots.Length; i++)
+            {
+                var json = SaveJson((i + shift) % Slots.Length + 1);
+                var bytes = Encoding.UTF8.GetBytes(json);
+                switch (states[i])
+                {
+                    case State.Whole:
+                        storage.Files[Slots[i]] = bytes;
+                        break;
+                    case State.Broken:
+                        storage.Files[Slots[i]] = bytes.Take(bytes.Length / 2).ToArray();
+                        break;
+                    case State.RunBroken:
+                        storage.Files[Slots[i]] = Encoding.UTF8.GetBytes(WithHpMinusOne(json));
+                        break;
+                }
+            }
+
             return storage;
         }
 
-        /// <summary>런을 잇지 못해 읽기가 고쳐 쓰는 경우들. 가장 새 파일이 지금 저장·임시 파일·바로 앞 저장인 것, 런을 되살리는 것과 버리는 것.</summary>
-        private static readonly string[] RepairCases = { "main-revived", "temp-revived", "main-discarded", "previous-discarded", "fits-nowhere" };
+        private static IEnumerable<(State[] States, int Shift)> Combinations()
+        {
+            foreach (var shift in new[] { 0, 1, 2 })
+            foreach (var a in States)
+            foreach (var b in States)
+            foreach (var c in States)
+                yield return (new[] { a, b, c }, shift);
+        }
 
-        /// <summary>그 경우의 저장소, 읽은 뒤 나와야 할 결과, 옆에 옮겨질 깨진 내용(없으면 null).</summary>
-        private static (MemoryStorage Storage, SaveData Expected, string Broken) RepairCase(string name)
+        /// <summary>
+        /// 완료조건의 중심: 저장을 시도한 뒤 어떤 일이 있어도 시도하기 전보다 오래된 상태로 돌아가지 않는다.
+        /// 세 칸의 상태(없음, 온전, 깨짐, 런만 깨짐)와 순번 배치의 모든 조합에서, 저장의 모든 동작마다 꺼짐·실패·일부만 쓰임을 넣는다.
+        /// 다시 읽으면 시도하기 전 상태이거나 새 상태이고, 그 뒤 저장 두 번도 제대로 된다.
+        /// </summary>
+        [Test]
+        public void SaveAttempt_NeverGoesBackToAnOlderState()
+        {
+            var scenarios = 0;
+            foreach (var (states, shift) in Combinations())
+            {
+                var name = string.Join(",", states) + " shift " + shift;
+                var beforeLoad = LoadTrial(Prepared(states, shift));
+                var before = Key(beforeLoad);
+                var next = (beforeLoad.Data ?? Meta()).WithSettings(new GameSettings(9, true));
+
+                var baseline = Prepared(states, shift);
+                var baselineLoad = LoadTrial(baseline);
+                var start = baseline.Operations;
+                Assert.IsTrue(baselineLoad.Save(next).Succeeded, name);
+                var count = baseline.Operations - start;
+                var after = Key(LoadTrial(baseline));
+                Assert.AreNotEqual(before, after, name);
+
+                foreach (var fault in new[] { Fault.Crash, Fault.Fail, Fault.Torn })
+                {
+                    for (var at = 1; at <= count; at++)
+                    {
+                        var where = name + " " + fault + " at " + at;
+                        var storage = Prepared(states, shift);
+                        var load = LoadTrial(storage);
+                        storage.FaultAt = storage.Operations + at;
+                        storage.FaultKind = fault;
+                        SaveResult result = null;
+                        try
+                        {
+                            result = load.Save(next);
+                        }
+                        catch (Crash)
+                        {
+                            load = null;
+                        }
+
+                        storage.FaultAt = null;
+                        var reloaded = Key(LoadTrial(storage));
+                        Assert.That(reloaded, Is.EqualTo(before).Or.EqualTo(after), where);
+                        if (result != null && result.Succeeded) Assert.AreEqual(after, reloaded, where);
+
+                        // 다시 켰거나 실패 뒤 같은 것으로, 저장을 두 번 더 한다.
+                        var saver = load ?? LoadTrial(storage);
+                        var once = next.WithSettings(new GameSettings(8, false));
+                        Assert.IsTrue(saver.Save(once).Succeeded, where + " then once");
+                        Assert.AreEqual(Json(once), Json(LoadTrial(storage).Data), where + " then once");
+                        var twice = next.WithSettings(new GameSettings(7, true));
+                        Assert.IsTrue(saver.Save(twice).Succeeded, where + " then twice");
+                        var last = LoadTrial(storage);
+                        Assert.AreEqual(Json(twice), Json(last.Data), where + " then twice");
+                        Assert.AreEqual(after.Split('|')[1], Key(last).Split('|')[1], where + " keeps the run");
+                        Assert.LessOrEqual(storage.Files.Keys.Count(file => file.StartsWith(SaveStore.CopyPrefix, StringComparison.Ordinal)), SaveStore.KeptCopies, where);
+                        scenarios++;
+                    }
+                }
+            }
+
+            Assert.Greater(scenarios, 1000);
+        }
+
+        /// <summary>읽기의 모든 동작에서 저장소가 실패해도 읽기는 예외를 내지 않고, 읽지 못한 칸을 알린다.</summary>
+        [Test]
+        public void LoadWithAFailingStorage_NeverThrows()
+        {
+            foreach (var (states, shift) in Combinations())
+            {
+                for (var at = 1; at <= Slots.Length; at++)
+                {
+                    var storage = Prepared(states, shift);
+                    storage.FaultAt = at;
+                    storage.FaultKind = Fault.Fail;
+                    var load = LoadTrial(storage);
+                    Assert.IsTrue(load.Unreadable.Any(file => file.Problem == SaveProblem.CannotRead), string.Join(",", states) + " at " + at);
+                    Assert.IsNotEmpty(load.Notices, string.Join(",", states) + " at " + at);
+                }
+            }
+        }
+
+        // ---- 읽지 못하는 칸 ----
+
+        /// <summary>읽지 못하는 칸은 읽을 때 건드리지 않고, 그 칸에 새로 쓰기 직전에만 옆에 한 벌 남긴다. 여러 번 읽어도 쌓이지 않는다.</summary>
+        [Test]
+        public void UnreadableSlot_IsKeptOnlyWhenOverwritten()
         {
             var storage = new MemoryStorage();
-            switch (name)
+            Put(storage, Slots[0], First, 1);
+            Put(storage, Slots[1], Second, 2);
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{broken");
+
+            for (var i = 0; i < 3; i++)
             {
-                case "main-revived":
-                {
-                    storage = BrokenMainWithAGoodPrevious(out var broken);
-                    return (storage, Merged, broken);
-                }
-                case "temp-revived":
-                {
-                    storage = BrokenMainWithAGoodPrevious(out var broken);
-                    storage.Files[SaveStore.TempName] = storage.Files[SaveStore.MainName];
-                    storage.Files.Remove(SaveStore.MainName);
-                    return (storage, Merged, broken);
-                }
-                case "main-discarded":
-                {
-                    new SaveStore(storage).Save(Third);
-                    var broken = WithHpMinusOne(storage.Text(SaveStore.MainName));
-                    storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(broken);
-                    return (storage, Meta(), broken);
-                }
-                case "previous-discarded":
-                {
-                    new SaveStore(storage).Save(Third);
-                    storage.Files[SaveStore.PreviousName] = Encoding.UTF8.GetBytes(WithHpMinusOne(storage.Text(SaveStore.MainName)));
-                    storage.Files.Remove(SaveStore.MainName);
-                    return (storage, Meta(), null);
-                }
-                default:
-                {
-                    var old = Third.WithRun(new SavedRun("old_run", Third.Run.State));
-                    new SaveStore(storage).Save(old);
-                    new SaveStore(storage).Save(old.WithSettings(new GameSettings(2, false)));
-                    return (storage, Merged.WithRun(null), storage.Text(SaveStore.MainName));
-                }
+                var load = LoadTrial(storage);
+                Assert.AreEqual(Json(Second), Json(load.Data));
+                Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
+                Assert.AreEqual(SaveProblem.NotJson, load.Unreadable.Single().Problem);
             }
+
+            Assert.AreEqual(3, storage.Files.Count);
+            var result = LoadTrial(storage).Save(Third);
+            Assert.AreEqual(Slots[2], result.Slot);
+            Assert.AreEqual("{broken", storage.Text(result.KeptCopies.Single()));
+            var again = LoadTrial(storage);
+            Assert.AreEqual(Json(Third), Json(again.Data));
+            CollectionAssert.IsEmpty(again.Notices);
         }
 
-        /// <summary>
-        /// 깨진 내용이 한 벌 있는가. 가장 새 것이 임시 파일이면 끝나지 않은 쓰기라, 지금 저장을 고쳐 쓴 뒤 옆에 옮기기 전에 꺼졌거나
-        /// 디스크가 찼으면 다음 저장이 덮어쓴다(임시 파일은 옆에 남기지 않는다). 그때는 없을 수 있다.
-        /// </summary>
-        private static void AssertKeptOnce(MemoryStorage storage, string name, string broken, string at)
-        {
-            if (broken == null) return;
-            var copies = storage.Files.Values.Count(bytes => Encoding.UTF8.GetString(bytes) == broken);
-            if (name == "temp-revived") Assert.LessOrEqual(copies, 1, at);
-            else Assert.AreEqual(1, copies, at);
-        }
-
-        private static string RunOf(SaveLoad load) => load.Run == null ? "none" : Snapshot(load.Run);
-
-        /// <summary>
-        /// 읽기의 고쳐 쓰기를 동작마다 그 동작에서 꺼 본다. 다시 켜면 꺼지지 않았을 때와 같은 런 밖 상태와 런이 읽히고,
-        /// 깨진 파일은 옆에 한 벌만 있다. 그 뒤 저장을 한 번, 두 번 더 하고 다시 켜도 좋은 저장이 남는다.
-        /// </summary>
+        /// <summary>옆에 남긴 파일은 가장 새 다섯 벌까지만 둔다.</summary>
         [Test]
-        public void CrashAtEveryRepairOperation_KeepsTheGoodSave([ValueSource(nameof(RepairCases))] string name)
+        public void KeptCopies_AreTheNewestFive()
         {
-            var baseline = RepairCase(name);
-            var expectedLoad = new SaveStore(baseline.Storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(baseline.Expected), Json(expectedLoad.Data));
-            var expectedRun = RunOf(expectedLoad);
-            var count = baseline.Storage.Operations - RepairCase(name).Storage.Operations;
-            Assert.GreaterOrEqual(count, 2, "the load rewrites the save");
-
-            for (var crashAt = 0; crashAt <= count; crashAt++)
+            var storage = new MemoryStorage();
+            for (var i = 0; i < 8; i++)
             {
-                var at = name + " crash at " + crashAt;
-                var (storage, expected, broken) = RepairCase(name);
-                if (crashAt > 0)
-                {
-                    storage.CrashAt = storage.Operations + crashAt;
-                    Assert.Throws<Crash>(() => new SaveStore(storage).Load(RunFixture.Trial), at);
-                    storage.CrashAt = null;
-                }
-
-                var load = new SaveStore(storage).Load(RunFixture.Trial);
-                Assert.AreEqual(Json(expected), Json(load.Data), at);
-                Assert.AreEqual(expectedRun, RunOf(load), at);
-                Assert.IsNull(load.RepairProblem, at);
-                Assert.AreEqual(Json(expected), storage.Text(SaveStore.MainName), at);
-                AssertKeptOnce(storage, name, broken, at);
-
-                // 다시 켜도 같은 것이 읽히고, 더 옮기는 파일이 없다.
-                var files = storage.Files.Count;
-                var again = new SaveStore(storage).Load(RunFixture.Trial);
-                Assert.AreEqual(Json(expected), Json(again.Data), at);
-                Assert.AreEqual(expectedRun, RunOf(again), at);
-                CollectionAssert.IsEmpty(again.Notices, at);
-                Assert.AreEqual(files, storage.Files.Count, at);
-
-                var once = expected.WithSettings(new GameSettings(4, true));
-                new SaveStore(storage).Save(once);
-                Assert.AreEqual(Json(expected), storage.Text(SaveStore.PreviousName), at);
-                Assert.AreEqual(Json(once), Json(new SaveStore(storage).Load(RunFixture.Trial).Data), at);
-
-                var twice = expected.WithSettings(new GameSettings(5, false));
-                new SaveStore(storage).Save(twice);
-                Assert.AreEqual(Json(once), storage.Text(SaveStore.PreviousName), at);
-                var last = new SaveStore(storage).Load(RunFixture.Trial);
-                Assert.AreEqual(Json(twice), Json(last.Data), at);
-                Assert.AreEqual(expectedRun, RunOf(last), at);
-                CollectionAssert.IsEmpty(last.Notices, at);
-                AssertKeptOnce(storage, name, broken, at);
+                foreach (var slot in Slots) storage.Files[slot] = Encoding.UTF8.GetBytes("broken " + i + " " + slot);
+                Put(storage, Slots[0], First, 1);
+                Assert.IsTrue(LoadTrial(storage).Save(Second).Succeeded);
             }
+
+            var copies = storage.Files.Keys.Where(name => name.StartsWith(SaveStore.CopyPrefix, StringComparison.Ordinal)).ToList();
+            CollectionAssert.AreEquivalent(new[] { 4, 5, 6, 7, 8 }.Select(n => SaveStore.CopyPrefix + n + SaveStore.CopySuffix), copies);
+            Assert.AreEqual("broken 7 " + Slots[1], storage.Text(SaveStore.CopyPrefix + "8" + SaveStore.CopySuffix));
         }
 
+        /// <summary>옆에 남기지 못한 칸에는 쓰지 않고 다른 칸을 찾는다. 쓸 칸이 없으면 저장 실패이고 파일은 그대로다.</summary>
+        [Test]
+        public void SlotThatCannotBeKept_IsNotOverwritten()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes("{one");
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{two");
+            var load = LoadTrial(storage);
+            var before = storage.Dump();
+            storage.WritesFail = true;
+            var failed = load.Save(Second);
+            Assert.IsFalse(failed.Succeeded);
+            StringAssert.Contains("no slot", failed.Problem);
+            Assert.AreEqual(before, storage.Dump());
+
+            storage.WritesFail = false;
+            Assert.IsTrue(load.Save(Second).Succeeded);
+            Assert.AreEqual(Json(Second), Json(LoadTrial(storage).Data));
+        }
+
+        /// <summary>어느 칸을 읽을 수조차 없으면(권한) 그 칸의 순번을 몰라 저장하지 않는다. 읽기는 나머지로 된다.</summary>
+        [Test]
+        public void SlotThatCannotBeRead_StopsSaving()
+        {
+            var storage = new MemoryStorage();
+            SaveOnce(storage, First);
+            SaveOnce(storage, Second);
+            storage.CannotRead.Add(Slots[1]);
+            var load = LoadTrial(storage);
+            Assert.AreEqual(Json(First), Json(load.Data));
+            Assert.AreEqual(SaveProblem.CannotRead, load.Unreadable.Single().Problem);
+            var before = storage.Dump();
+            var result = load.Save(Third);
+            Assert.IsFalse(result.Succeeded);
+            Assert.AreEqual(before, storage.Dump());
+
+            storage.CannotRead.Clear();
+            Assert.AreEqual(Json(Second), Json(LoadTrial(storage).Data));
+        }
+
+        /// <summary>쓰기 전에 만든 글을 메모리에서 다시 읽어 보고, 읽히지 않거나 같은 것이 아니면 저장을 거절한다(짝 없는 서로게이트).</summary>
+        /// <remarks>짝 없는 서로게이트는 특성의 문자열에 담으면 U+FFFD 로 바뀌므로 글자 번호로 받는다. 0 이면 그 캐릭터가 없다.</remarks>
+        [TestCase(0xD800, 0xD801)]
+        [TestCase(0xD800, 0)]
+        [TestCase(0xDC00, 0)]
+        public void TextThatDoesNotReadBack_IsRefused(int first, int second)
+        {
+            var storage = new MemoryStorage();
+            SaveOnce(storage, First);
+            var owned = new Dictionary<string, int> { ["a" + (char)first + "b"] = 1 };
+            if (second != 0) owned["a" + (char)second + "b"] = 1;
+            var data = Meta().WithCharacters(new CharacterCollection(owned, null));
+            var before = storage.Dump();
+            var result = LoadTrial(storage).Save(data);
+            Assert.IsFalse(result.Succeeded);
+            Assert.AreEqual(before, storage.Dump());
+            Assert.AreEqual(Json(First), Json(LoadTrial(storage).Data));
+        }
+
+        /// <summary>더 새 버전의 칸은 읽지 못하는 칸이다. 지우지 않고, 그 칸에 쓰기 전에 옆에 남긴다.</summary>
+        [Test]
+        public void NewerVersionSlot_IsKeptBeforeItIsOverwritten()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            Put(storage, Slots[1], Second, 2);
+            var newer = Encoding.UTF8.GetString(SaveFormat.Current.Write(Third, 3)).Replace("\"version\": 1,", "\"version\": 2,");
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes(newer);
+
+            var load = LoadTrial(storage);
+            Assert.AreEqual(Json(Second), Json(load.Data));
+            Assert.AreEqual(SaveProblem.NewerVersion, load.Unreadable.Single().Problem);
+            var result = load.Save(First);
+            Assert.AreEqual(Slots[2], result.Slot);
+            Assert.AreEqual(newer, storage.Text(result.KeptCopies.Single()));
+        }
+
+        /// <summary>옛 버전의 칸은 옮겨 읽고, 저장은 새 형식으로 다른 칸에 쓴다. 옛 칸은 그대로 남는다.</summary>
+        [Test]
+        public void OldVersionSlot_IsMigratedAndLeftInPlace()
+        {
+            var storage = new MemoryStorage();
+            var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"settings\": {\"speed\": 2, \"autoBattle\": false}, " +
+                      "\"characters\": {\"owned\": [], \"selectedId\": null}, \"pets\": {\"owned\": [], \"slots\": [null, null, null]}, \"run\": null}";
+            storage.Files[Slots[0]] = Encoding.UTF8.GetBytes(old);
+            var format = new SaveFormat(1, new[]
+            {
+                new SaveMigration(0, root =>
+                {
+                    root.Add(new System.Xml.Linq.XElement("seq", new System.Xml.Linq.XAttribute("type", "number"), "0"));
+                    return root;
+                })
+            });
+
+            var load = new SaveStore(storage, format).Load(RunFixture.Trial);
+            Assert.AreEqual(2, load.Data.Settings.Speed);
+            CollectionAssert.IsEmpty(load.Notices);
+            var result = load.Save(load.Data);
+            Assert.AreEqual(Slots[1], result.Slot);
+            Assert.AreEqual(old, storage.Text(Slots[0]));
+            StringAssert.Contains("\"version\": 1,", storage.Text(Slots[1]));
+        }
+
+        // ---- 런을 잇지 못하는 칸 ----
+
         /// <summary>
-        /// 디스크가 차서 읽기가 고쳐 쓰지 못해도 읽은 내용으로 시작한다. 같은 저장소의 다음 저장은 런을 잇지 못한 지금 저장을
-        /// 바로 앞 저장으로 밀지 않고 옆에 옮기므로 좋은 바로 앞 저장이 남는다. 다시 켜면 그때 고쳐 쓴다.
+        /// 가장 새 칸은 읽히지만 그 런이 런 규칙에 맞지 않고(HP -1) 그 앞 칸의 같은 런은 이어지면, 런만 앞 것으로 돌아간다.
+        /// 런 밖 상태는 가장 새 칸의 것이다. 두 칸 모두 건드리지 않고 남은 칸에 쓴다.
         /// </summary>
         [Test]
-        public void RepairThatCannotWrite_StillStartsAndKeepsTheGoodSave([ValueSource(nameof(RepairCases))] string name)
+        public void RunThatDoesNotFitInTheNewest_TakesTheRunFromAnOlderSlot()
         {
-            var (storage, expected, broken) = RepairCase(name);
-            var previous = storage.Exists(SaveStore.PreviousName) ? storage.Text(SaveStore.PreviousName) : null;
-            var expectedRun = RunOf(new SaveStore(RepairCase(name).Storage).Load(RunFixture.Trial));
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], Third, 1);
+            var merged = Third.WithSettings(new GameSettings(2, false));
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes(WithHpMinusOne(Encoding.UTF8.GetString(SaveFormat.Current.Write(merged, 2))));
+            var broken = storage.Text(Slots[1]);
 
-            storage.FullFromWrite = 1;
-            var store = new SaveStore(storage);
-            var load = store.Load(RunFixture.Trial);
-            Assert.AreEqual(Json(expected), Json(load.Data), name);
-            Assert.AreEqual(expectedRun, RunOf(load), name);
-            Assert.IsNotNull(load.RepairProblem, name);
-            if (previous != null) Assert.AreEqual(previous, storage.Text(SaveStore.PreviousName), name);
+            var load = LoadTrial(storage);
+            Assert.IsNotNull(load.Run);
+            Assert.AreEqual(Json(merged), Json(load.Data));
+            Assert.AreEqual(Slots[1], load.Source);
+            Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
+            Assert.AreEqual(SaveProblem.RunDoesNotFit, load.Unreadable.Single().Problem);
 
-            // 다시 켜면(디스크는 여전히 참) 같은 것이 읽힌다.
-            var restarted = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(expected), Json(restarted.Data), name);
-            Assert.AreEqual(expectedRun, RunOf(restarted), name);
-
-            storage.FullFromWrite = null;
-            var once = expected.WithSettings(new GameSettings(4, true));
-            store.Save(once);
-            if (previous != null && name != "previous-discarded") Assert.AreEqual(previous, storage.Text(SaveStore.PreviousName), name);
-            Assert.AreEqual(Json(once), Json(new SaveStore(storage).Load(RunFixture.Trial).Data), name);
-            AssertKeptOnce(storage, name, broken, name);
-
-            var twice = expected.WithSettings(new GameSettings(5, false));
-            new SaveStore(storage).Save(twice);
-            Assert.AreEqual(Json(once), storage.Text(SaveStore.PreviousName), name);
-            var last = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(twice), Json(last.Data), name);
-            Assert.AreEqual(expectedRun, RunOf(last), name);
+            Assert.AreEqual(Slots[2], load.Save(load.Data).Slot);
+            Assert.AreEqual(broken, storage.Text(Slots[1]));
+            Assert.AreEqual(Json(merged), Json(LoadTrial(storage).Data));
+            CollectionAssert.IsEmpty(LoadTrial(storage).Notices);
         }
 
-        /// <summary>디스크가 찬 채로 꺼졌다가 다시 켜면 그 읽기가 고쳐 쓴다.</summary>
+        /// <summary>어느 칸의 런도 잇지 못하면 가장 새 칸의 런 밖 상태만 쓰고 런을 버린다. 다음 저장에는 런이 없다.</summary>
         [Test]
-        public void RepairThatCannotWrite_IsDoneOnTheNextStart([ValueSource(nameof(RepairCases))] string name)
+        public void RunThatFitsNowhere_IsDiscarded()
         {
-            var (storage, expected, broken) = RepairCase(name);
-            storage.FullFromWrite = 1;
-            new SaveStore(storage).Load(RunFixture.Trial);
-            storage.FullFromWrite = null;
+            var storage = new MemoryStorage();
+            var old = Third.WithRun(new SavedRun("old_run", Third.Run.State));
+            Put(storage, Slots[0], old, 1);
+            Put(storage, Slots[1], old.WithSettings(new GameSettings(2, false)), 2);
 
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(Json(expected), Json(load.Data), name);
-            Assert.IsNull(load.RepairProblem, name);
-            Assert.AreEqual(Json(expected), storage.Text(SaveStore.MainName), name);
-            AssertKeptOnce(storage, name, broken, name);
+            var load = LoadTrial(storage);
+            Assert.IsNull(load.Run);
+            Assert.IsNull(load.Data.Run);
+            Assert.AreEqual(2, load.Data.Settings.Speed);
+            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
+            Assert.IsTrue(load.Unreadable.All(file => file.Problem == SaveProblem.RunDoesNotFit));
+
+            Assert.IsTrue(load.Save(load.Data).Succeeded);
+            var again = LoadTrial(storage);
+            Assert.IsNull(again.Data.Run);
+            CollectionAssert.IsEmpty(again.Notices);
         }
 
         /// <summary>
-        /// 지금 저장의 런이 데이터에서 빠진 카드를 가졌고 바로 앞 저장(첫 전투 전)의 런은 이어지면, 런만 바로 앞 것으로 돌아가고
-        /// 지금 저장의 캐릭터·펫·설정은 그대로다.
+        /// 가장 새 칸의 런이 데이터에서 빠진 카드를 가졌고 그 앞 칸(첫 전투 전)의 런은 이어지면, 런만 앞 것으로 돌아가고
+        /// 가장 새 칸의 캐릭터·펫·설정은 그대로다.
         /// </summary>
         [Test]
         public void RemovedCardInTheLatestRun_KeepsTheLatestMeta()
@@ -472,8 +424,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             Step(run);
             var picked = run.Owned.Single().AugmentId;
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(SaveData.Empty.WithRun(before));
-            new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+            SaveOnce(storage, SaveData.Empty.WithRun(before));
+            SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
 
             var fewer = new RunFixture { Augments = new RunFixture().Augments.Replace("\"id\": \"" + picked + "\"", "\"id\": \"" + picked + "_gone\"") }.Read();
             var load = new SaveStore(storage).Load(fewer);
@@ -484,38 +436,17 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
         }
 
-        /// <summary>더 오래된 저장의 런이 다른 런(앞서 끝낸 런)이면 되살리지 않고 런을 버린다.</summary>
+        /// <summary>더 오래된 칸의 런이 다른 런(앞서 끝낸 런)이면 되살리지 않고 런을 버린다.</summary>
         [Test]
         public void OlderSaveOfAnotherRun_IsNotRevived()
         {
             var storage = new MemoryStorage();
-            var other = Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1)));
-            new SaveStore(storage).Save(other);
-            new SaveStore(storage).Save(Third.WithRun(new SavedRun("old_run", Third.Run.State)));
+            SaveOnce(storage, Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 11, untilBattle: 1))));
+            SaveOnce(storage, Third.WithRun(new SavedRun("old_run", Third.Run.State)));
 
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            var load = LoadTrial(storage);
             Assert.IsNull(load.Run);
             Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
-        }
-
-        /// <summary>지금 저장과 바로 앞 저장의 런을 모두 잇지 못하면(게임 데이터가 바뀜) 지금 저장에서 런만 비운다. 깨진 지금 저장은 옆에, 바로 앞 저장은 자리에 있다.</summary>
-        [Test]
-        public void RunThatFitsNowhere_IsDiscardedFromTheLatestSave()
-        {
-            var storage = new MemoryStorage();
-            var old = Third.WithRun(new SavedRun("old_run", Third.Run.State));
-            new SaveStore(storage).Save(old);
-            new SaveStore(storage).Save(old.WithSettings(new GameSettings(2, false)));
-
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
-            Assert.AreEqual(SaveStore.MainName, load.Source);
-            Assert.IsNull(load.Run);
-            Assert.IsNull(load.Data.Run);
-            Assert.AreEqual(2, load.Data.Settings.Speed);
-            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
-            Assert.AreEqual(SaveProblem.RunDoesNotFit, load.Unreadable.Single().Problem);
-            Assert.AreEqual(Json(load.Data), storage.Text(SaveStore.MainName));
-            Assert.AreEqual(Json(old), storage.Text(SaveStore.PreviousName));
         }
 
         /// <summary>런 데이터 없이 읽으면 런을 잇지 않고 저장한 그대로 둔다.</summary>
@@ -523,37 +454,124 @@ namespace DungeonGO2.Tests.EditMode.Save
         public void WithoutRunData_KeepsTheSavedRun()
         {
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Third);
+            SaveOnce(storage, Third);
             var load = new SaveStore(storage).Load(null);
             Assert.IsNull(load.Run);
             Assert.AreEqual(Json(Third), Json(load.Data));
             CollectionAssert.IsEmpty(load.Notices);
         }
 
+        // ---- 실제 폴더 ----
+
         /// <summary>기기에서 쓰는 파일 저장소로 실제 폴더에 쓰고 읽는다.</summary>
         [Test]
         public void FileStorage_SavesAndLoadsInAFolder()
         {
-            var folder = Path.Combine(Path.GetTempPath(), "dungeongo2-save-" + Guid.NewGuid().ToString("N"));
+            var folder = NewFolder();
             try
             {
-                var store = new SaveStore(new FileSaveStorage(folder));
-                store.Save(First);
-                store.Save(Third);
-                CollectionAssert.AreEquivalent(new[] { SaveStore.MainName, SaveStore.PreviousName }, Directory.GetFiles(folder).Select(Path.GetFileName));
                 var load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
-                Assert.AreEqual(Json(Third), Json(load.Data));
-                Assert.IsNotNull(load.Run);
+                Assert.IsTrue(load.Save(First).Succeeded);
+                Assert.IsTrue(load.Save(Second).Succeeded);
+                Assert.IsTrue(load.Save(Third).Succeeded);
+                CollectionAssert.AreEquivalent(Slots, Directory.GetFiles(folder).Select(Path.GetFileName));
+                var again = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
+                Assert.AreEqual(Json(Third), Json(again.Data));
+                Assert.IsNotNull(again.Run);
 
-                File.WriteAllText(Path.Combine(folder, SaveStore.MainName), "{\"format\"");
-                load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
-                Assert.AreEqual(Json(First), Json(load.Data));
-                Assert.IsTrue(File.Exists(Path.Combine(folder, "save.unreadable-1.json")));
+                File.WriteAllText(Path.Combine(folder, Slots[2]), "{\"format\"");
+                again = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
+                Assert.AreEqual(Json(Second), Json(again.Data));
+                var result = again.Save(First);
+                Assert.AreEqual(Slots[2], result.Slot);
+                Assert.AreEqual("{\"format\"", File.ReadAllText(Path.Combine(folder, result.KeptCopies.Single())));
                 Assert.Throws<ArgumentException>(() => new FileSaveStorage(folder).Read("../outside.json"));
             }
             finally
             {
-                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                DeleteFolder(folder);
+            }
+        }
+
+        /// <summary>쓸 수 없는 폴더(권한)에서는 저장이 실패를 돌려주고 파일은 그대로다. 읽기는 된다.</summary>
+        [Test]
+        public void FileStorage_ReadOnlyFolder_FailsToSaveAndStillLoads()
+        {
+            if (Environment.OSVersion.Platform != PlatformID.Unix && Environment.OSVersion.Platform != PlatformID.MacOSX) Assert.Ignore("uses chmod");
+            var folder = NewFolder();
+            try
+            {
+                SaveOnce(new FileSaveStorage(folder), First);
+                var before = File.ReadAllText(Path.Combine(folder, Slots[0]));
+                Chmod("555", folder);
+                if (CanWrite(folder)) Assert.Ignore("this user can write to a read-only folder (root)");
+
+                var load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
+                Assert.AreEqual(Json(First), Json(load.Data));
+                var result = load.Save(Second);
+                Assert.IsFalse(result.Succeeded);
+                Assert.AreEqual(before, File.ReadAllText(Path.Combine(folder, Slots[0])));
+                CollectionAssert.AreEqual(new[] { Slots[0] }, Directory.GetFiles(folder).Select(Path.GetFileName));
+            }
+            finally
+            {
+                Chmod("755", folder);
+                DeleteFolder(folder);
+            }
+        }
+
+        /// <summary>저장 자리가 폴더가 아니라 파일이면 읽기는 빈 것으로, 저장은 실패로 돌아온다. 예외가 나가지 않는다.</summary>
+        [Test]
+        public void FileStorage_FolderThatIsAFile_FailsToSave()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "dungeongo2-save-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(path, "not a folder");
+            try
+            {
+                var load = new SaveStore(new FileSaveStorage(path)).Load(RunFixture.Trial);
+                Assert.IsNull(load.Data);
+                Assert.IsFalse(load.Save(First).Succeeded);
+                Assert.AreEqual("not a folder", File.ReadAllText(path));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private static string NewFolder()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "dungeongo2-save-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            return folder;
+        }
+
+        private static void DeleteFolder(string folder)
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+
+        private static bool CanWrite(string folder)
+        {
+            try
+            {
+                var probe = Path.Combine(folder, "probe");
+                File.WriteAllText(probe, "x");
+                File.Delete(probe);
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        private static void Chmod(string mode, string folder)
+        {
+            using (var process = Process.Start(new ProcessStartInfo("/bin/chmod", mode + " \"" + folder + "\"") { UseShellExecute = false }))
+            {
+                process.WaitForExit();
+                Assert.AreEqual(0, process.ExitCode, "chmod " + mode);
             }
         }
     }

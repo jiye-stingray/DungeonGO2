@@ -41,7 +41,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                 for (var i = 0; i < k; i++) steps.Add(Step(run));
 
                 var storage = new MemoryStorage();
-                new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+                SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
                 var load = new SaveStore(storage).Load(RunFixture.Trial);
                 var resumed = load.Run;
                 Assert.IsNotNull(resumed, "seed " + seed + " step " + k + ": " + string.Join(", ", load.Notices));
@@ -72,7 +72,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             Step(run);
             Assert.AreEqual(RunPhase.Battle, run.Phase);
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+            SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
             var expected = Fight(run.PrepareBattle());
 
             // 전투를 반쯤 하다 꺼진다. 전투 중에는 저장하지 않으므로 저장소에는 전투 전 상태가 남아 있다.
@@ -99,7 +99,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                 if (run.Phase != RunPhase.Replace) continue;
 
                 var storage = new MemoryStorage();
-                new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+                SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
                 var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
                 Assert.IsTrue(resumed.Submit(RunChoice.Cancel));
                 Assert.AreEqual(RunPhase.Offer, resumed.Phase);
@@ -116,7 +116,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var run = RunFixture.WinAll(RunFixture.Trial, 7, untilBattle: 2);
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Meta().WithRun(new SavedRun("chapter_1", run.State)));
+            SaveOnce(storage, Meta().WithRun(new SavedRun("chapter_1", run.State)));
 
             var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.IsNull(load.Run);
@@ -133,7 +133,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var run = RunFixture.WinAll(RunFixture.Trial, 7, untilBattle: 3);
             var owned = run.Owned.First().AugmentId;
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+            SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
 
             var fewer = new RunFixture { Augments = WithoutCard(owned) }.Read();
             var load = new SaveStore(storage).Load(fewer);
@@ -149,7 +149,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var run = RunFixture.WinAll(RunFixture.Trial, 7, untilBattle: 4);
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+            SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
 
             var shorter = new RunFixture { Run = RunFixture.Plan(5, "trial-1-battle.json", "trial-2-battle.json", "trial-3-battle.json").Replace("\"test\"", "\"trial\"") }.Read();
             var load = new SaveStore(storage).Load(shorter);
@@ -164,7 +164,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var run = new RunSession(RunFixture.Trial, 42);
             while (run.Phase != RunPhase.Offer) Step(run);
             var storage = new MemoryStorage();
-            new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
+            SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
 
             var cards = new RunFixture().Augments;
             var fewerCommons = cards.Replace("\"Common\": 70", "\"Common\": 10");
@@ -186,7 +186,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                 var run = new RunSession(RunFixture.Trial, seed);
                 while (!run.IsOver) Step(run);
                 var storage = new MemoryStorage();
-                new SaveStore(storage).Save(SaveData.Empty.WithRun(SavedRun.Of(run)));
+                SaveOnce(storage, SaveData.Empty.WithRun(SavedRun.Of(run)));
                 var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
                 Assert.AreEqual(run.Phase, resumed.Phase);
                 Assert.AreEqual(Snapshot(run), Snapshot(resumed));

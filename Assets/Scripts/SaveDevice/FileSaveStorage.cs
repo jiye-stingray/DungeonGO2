@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace DungeonGO2.Save
 {
@@ -30,12 +32,10 @@ namespace DungeonGO2.Save
             using (var stream = new FileStream(PathOf(name), FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
-                // 운영체제 버퍼에 남기지 않고 디스크까지 내린 뒤에 이름을 바꿔야, 그 사이에 꺼져도 바꾼 파일이 비어 있지 않다.
+                // 운영체제 버퍼에 남기지 않고 디스크까지 내린 뒤에 돌아가야, 저장소가 이 칸을 새 저장으로 친 뒤에 꺼져도 칸이 비어 있지 않다.
                 stream.Flush(true);
             }
         }
-
-        public void Move(string from, string to) => File.Move(PathOf(from), PathOf(to));
 
         public void Delete(string name)
         {
@@ -43,7 +43,8 @@ namespace DungeonGO2.Save
             if (File.Exists(path)) File.Delete(path);
         }
 
-        public bool Exists(string name) => File.Exists(PathOf(name));
+        public IReadOnlyList<string> Names() =>
+            Directory.Exists(_folder) ? Directory.GetFiles(_folder).Select(Path.GetFileName).ToList() : new List<string>();
 
         private string PathOf(string name)
         {

@@ -1,6 +1,7 @@
 {
   "format": "dungeongo2-save",
   "version": 1,
+  "seq": 1,
   "settings": {
     "speed": 2,
     "autoBattle": false

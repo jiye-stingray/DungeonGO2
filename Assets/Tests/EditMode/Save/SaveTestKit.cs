@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using DungeonGO2.Battle;
@@ -8,61 +9,87 @@ using DungeonGO2.Save;
 
 namespace DungeonGO2.Tests.EditMode.Save
 {
-    /// <summary>쓰다가 꺼지는 것을 흉내 내는 메모리 저장소. 정한 번째 동작에서 <see cref="Crash"/> 를 던진다.</summary>
+    /// <summary>저장소 동작 하나에 넣는 탈.</summary>
+    internal enum Fault
+    {
+        /// <summary>앱이 꺼진다(<see cref="Crash"/>). 쓰기였으면 앞 절반만 남는다.</summary>
+        Crash,
+        /// <summary>디스크가 차거나 권한이 없어 <see cref="IOException"/>. 쓰기였으면 앞 절반만 남는다.</summary>
+        Fail,
+        /// <summary>쓰기가 앞 절반만 쓰고도 성공한 것처럼 돌아온다. 쓰기가 아닌 동작에는 아무 일도 없다.</summary>
+        Torn
+    }
+
+    /// <summary>메모리 저장소. 정한 번째 동작(읽기, 쓰기, 지우기, 이름 목록 모두 센다)에 탈을 넣는다.</summary>
     internal sealed class MemoryStorage : ISaveStorage
     {
         public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>();
         private int _operations;
 
-        /// <summary>이 번째(1 부터) 동작에서 꺼진다. null 이면 꺼지지 않는다. 쓰기에서 꺼지면 앞 절반만 남는다.</summary>
-        public int? CrashAt { get; set; }
-
-        /// <summary>쓰기가 이 번째(1 부터)부터 디스크가 찬 것처럼 앞 절반만 쓰고 <see cref="System.IO.IOException"/> 을 던진다. null 이면 실패하지 않는다.</summary>
-        public int? FullFromWrite { get; set; }
-
-        private int _writes;
+        /// <summary>이 번째(1 부터) 동작에 <see cref="FaultKind"/> 를 넣는다. null 이면 탈이 없다.</summary>
+        public int? FaultAt { get; set; }
+        public Fault FaultKind { get; set; }
+        /// <summary>읽을 때마다 <see cref="IOException"/> 을 던지는 파일(권한 없음).</summary>
+        public readonly HashSet<string> CannotRead = new HashSet<string>();
+        /// <summary>켜면 모든 쓰기가 <see cref="IOException"/> 이다(디스크 가득, 읽기 전용 폴더). 파일은 바뀌지 않는다.</summary>
+        public bool WritesFail { get; set; }
 
         public int Operations => _operations;
 
-        public byte[] Read(string name) => Files.TryGetValue(name, out var bytes) ? bytes.ToArray() : null;
+        public byte[] Read(string name)
+        {
+            var fault = Tick();
+            if (fault == Fault.Crash) throw new Crash();
+            if (fault == Fault.Fail || CannotRead.Contains(name)) throw new IOException("cannot read " + name);
+            return Files.TryGetValue(name, out var bytes) ? bytes.ToArray() : null;
+        }
 
         public void WriteDurably(string name, byte[] bytes)
         {
-            if (Tick())
+            var fault = Tick();
+            if (WritesFail) throw new IOException("disk full");
+            var half = bytes.Take(bytes.Length / 2).ToArray();
+            switch (fault)
             {
-                Files[name] = bytes.Take(bytes.Length / 2).ToArray();
-                throw new Crash();
+                case Fault.Crash:
+                    Files[name] = half;
+                    throw new Crash();
+                case Fault.Fail:
+                    Files[name] = half;
+                    throw new IOException("disk full");
+                case Fault.Torn:
+                    Files[name] = half;
+                    return;
+                default:
+                    Files[name] = bytes.ToArray();
+                    return;
             }
-
-            if (++_writes >= FullFromWrite)
-            {
-                Files[name] = bytes.Take(bytes.Length / 2).ToArray();
-                throw new System.IO.IOException("disk full");
-            }
-
-            Files[name] = bytes.ToArray();
-        }
-
-        public void Move(string from, string to)
-        {
-            if (Tick()) throw new Crash();
-            if (!Files.ContainsKey(from)) throw new InvalidOperationException(from + " is missing");
-            if (Files.ContainsKey(to)) throw new InvalidOperationException(to + " exists");
-            Files[to] = Files[from];
-            Files.Remove(from);
         }
 
         public void Delete(string name)
         {
-            if (Tick()) throw new Crash();
+            var fault = Tick();
+            if (fault == Fault.Crash) throw new Crash();
+            if (fault == Fault.Fail) throw new IOException("cannot delete " + name);
             Files.Remove(name);
+        }
+
+        public IReadOnlyList<string> Names()
+        {
+            var fault = Tick();
+            if (fault == Fault.Crash) throw new Crash();
+            if (fault == Fault.Fail) throw new IOException("cannot list");
+            return Files.Keys.ToList();
         }
 
         public bool Exists(string name) => Files.ContainsKey(name);
 
         public string Text(string name) => Encoding.UTF8.GetString(Files[name]);
 
-        private bool Tick() => ++_operations == CrashAt;
+        /// <summary>파일 이름과 내용을 그대로 적은 것. 저장소가 바뀌었는지 견줄 때 쓴다.</summary>
+        public string Dump() => string.Join("\n", Files.OrderBy(file => file.Key, StringComparer.Ordinal).Select(file => file.Key + "=" + Convert.ToBase64String(file.Value)));
+
+        private Fault? Tick() => ++_operations == FaultAt ? FaultKind : (Fault?)null;
     }
 
     internal sealed class Crash : Exception { }
@@ -77,6 +104,17 @@ namespace DungeonGO2.Tests.EditMode.Save
                 new[] { "pet_moss", null, "pet_freya" }));
 
         public static string Json(SaveData data) => Encoding.UTF8.GetString(SaveFormat.Current.Write(data));
+
+        /// <summary>그 저장소를 읽고 한 번 저장한다. 성공해야 한다.</summary>
+        public static SaveResult SaveOnce(ISaveStorage storage, SaveData data)
+        {
+            var result = new SaveStore(storage).Load(null).Save(data);
+            NUnit.Framework.Assert.IsTrue(result.Succeeded, result.Problem);
+            return result;
+        }
+
+        /// <summary>그 칸에 순번과 함께 바로 써 둔다. 시험의 처음 상태를 만들 때 쓴다.</summary>
+        public static void Put(MemoryStorage storage, string slot, SaveData data, int seq) => storage.Files[slot] = SaveFormat.Current.Write(data, seq);
 
         /// <summary>판 하나를 자동전투로 끝까지 싸운다. 결과, 남은 HP, 전투 로그다.</summary>
         public static (Result Result, int Hp, string Log) Fight(BattleSetup setup)

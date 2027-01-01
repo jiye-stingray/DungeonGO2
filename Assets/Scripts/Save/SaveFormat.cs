@@ -23,8 +23,25 @@ namespace DungeonGO2.Save
         UnsupportedVersion,
         /// <summary>칸이 모자라거나, 모르는 칸이 있거나, 값이 규칙 밖이다.</summary>
         BadShape,
-        /// <summary>읽혔지만 그 런을 지금 데이터로 잇지 못한다. 저장소가 읽을 때만 붙이고, 합친 결과를 지금 저장으로 고쳐 쓴 뒤 그 파일을 옆에 옮긴다.</summary>
-        RunDoesNotFit
+        /// <summary>읽혔지만 그 런을 지금 데이터로 잇지 못한다. 저장소가 읽을 때만 붙인다. 그 칸은 건드리지 않는다.</summary>
+        RunDoesNotFit,
+        /// <summary>저장소가 파일을 읽지 못했다(권한, 입출력 오류). 파일의 내용은 모른다.</summary>
+        CannotRead
+    }
+
+    /// <summary>저장 칸 하나에 든 것: 순번과 저장 자료.</summary>
+    public sealed class SavedFile
+    {
+        public SavedFile(int seq, SaveData data)
+        {
+            if (seq < 0) throw new ArgumentException("seq must be 0 or more");
+            Seq = seq;
+            Data = data ?? throw new ArgumentException("data is null");
+        }
+
+        /// <summary>저장할 때마다 늘어나는 순번. 칸 셋 중 가장 큰 것이 가장 새 저장이다.</summary>
+        public int Seq { get; }
+        public SaveData Data { get; }
     }
 
     public sealed class SaveFormatException : Exception
@@ -75,24 +92,32 @@ namespace DungeonGO2.Save
         public int Version { get; }
         public IEnumerable<SaveMigration> Migrations => _migrations.Values.OrderBy(step => step.From);
 
-        /// <summary>저장 파일의 바이트. UTF-8(BOM 없음), 두 칸 들여쓰기의 JSON 이다.</summary>
-        public byte[] Write(SaveData data)
+        /// <summary>
+        /// 저장 파일의 바이트. UTF-8(BOM 없음), 두 칸 들여쓰기의 JSON 이다.
+        /// UTF-8 로 옮길 수 없는 글자(짝 없는 서로게이트)가 있으면 바꿔 적지 않고 <see cref="ArgumentException"/> 을 던진다.
+        /// </summary>
+        public byte[] Write(SaveData data, int seq = 0)
         {
             if (data == null) throw new ArgumentException("data is null");
+            if (seq < 0) throw new ArgumentException("seq must be 0 or more");
             var root = new JsonObject()
                 .Add("format", JsonNode.Of(FormatName))
                 .Add("version", JsonNode.Of(Version))
+                .Add("seq", JsonNode.Of(seq))
                 .Add("settings", new JsonObject()
                     .Add("speed", JsonNode.Of(data.Settings.Speed))
                     .Add("autoBattle", JsonNode.Of(data.Settings.AutoBattle)))
                 .Add("characters", Characters(data.Characters))
                 .Add("pets", Pets(data.Pets))
                 .Add("run", data.Run == null ? JsonLiteral.Null : Run(data.Run));
-            return new UTF8Encoding(false).GetBytes(root.ToJson());
+            return new UTF8Encoding(false, true).GetBytes(root.ToJson());
         }
 
-        /// <summary>바이트를 읽는다. 읽지 못하면 이유를 담은 <see cref="SaveFormatException"/> 이다.</summary>
-        public SaveData Read(byte[] bytes)
+        /// <summary>바이트를 읽어 저장 자료만 돌려준다. 읽지 못하면 이유를 담은 <see cref="SaveFormatException"/> 이다.</summary>
+        public SaveData Read(byte[] bytes) => ReadFile(bytes).Data;
+
+        /// <summary>바이트를 읽어 순번과 저장 자료를 돌려준다. 읽지 못하면 이유를 담은 <see cref="SaveFormatException"/> 이다.</summary>
+        public SavedFile ReadFile(byte[] bytes)
         {
             if (bytes == null || bytes.Length == 0) throw new SaveFormatException(SaveProblem.Empty, "the file is empty");
             var root = Parse(bytes);
@@ -134,16 +159,16 @@ namespace DungeonGO2.Save
             }
         }
 
-        private static SaveData ReadLatest(XElement root)
+        private static SavedFile ReadLatest(XElement root)
         {
-            Object(root, "save", "format", "version", "settings", "characters", "pets", "run");
+            Object(root, "save", "format", "version", "seq", "settings", "characters", "pets", "run");
             var settings = Object(Field(root, "settings"), "settings", "speed", "autoBattle");
             var run = Field(root, "run");
-            return new SaveData(
+            return new SavedFile(Whole(Field(root, "seq"), "seq"), new SaveData(
                 new GameSettings(Whole(Field(settings, "speed"), "settings.speed"), Bool(Field(settings, "autoBattle"), "settings.autoBattle")),
                 ReadCharacters(Field(root, "characters")),
                 ReadPets(Field(root, "pets")),
-                IsNull(run) ? null : ReadRun(run));
+                IsNull(run) ? null : ReadRun(run)));
         }
 
         /// <summary>

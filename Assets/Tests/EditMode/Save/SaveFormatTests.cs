@@ -260,7 +260,9 @@ namespace DungeonGO2.Tests.EditMode.Save
         public void FrozenVersion1File_IsStillRead()
         {
             var bytes = File.ReadAllBytes(RunFixture.Find("Tests", "EditMode", "Save", "Fixtures", "save-v1.json"));
-            var data = SaveFormat.Current.Read(bytes);
+            var file = SaveFormat.Current.ReadFile(bytes);
+            Assert.AreEqual(1, file.Seq);
+            var data = file.Data;
             Assert.AreEqual(2, data.Settings.Speed);
             Assert.AreEqual(3, data.Characters.Owned["char_knight"]);
             CollectionAssert.AreEqual(new[] { "pet_freya", null, "pet_pebble" }, data.Pets.Slots);
@@ -295,7 +297,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(SaveProblem.BadShape, Assert.Throws<SaveFormatException>(() => format.Read(Encoding.UTF8.GetBytes(old))).Problem);
         }
 
-        /// <summary>테스트용 버전 0 → 1: 맨 위의 speed, autoBattle 을 settings 로 묶고, 없던 pets 를 비워 더한다.</summary>
+        /// <summary>테스트용 버전 0 → 1: 맨 위의 speed, autoBattle 을 settings 로 묶고, 없던 pets 를 비워 더하고, 없던 순번을 0 으로 더한다.</summary>
         private static XElement VersionZeroToOne(XElement root)
         {
             var speed = root.Element("speed") ?? throw new ArgumentException("speed is missing");
@@ -308,6 +310,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             settings.Add(speed, auto);
             root.Element("characters").AddAfterSelf(converted.Element("pets"));
             root.Element("characters").AddBeforeSelf(settings);
+            root.Element("settings").AddBeforeSelf(new XElement("seq", new XAttribute("type", "number"), "0"));
             return root;
         }
     }
