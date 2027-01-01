@@ -631,7 +631,7 @@ namespace DungeonGO2.Battle
 
             _action = (unit, rule);
             Fire(TriggerType.BeforeAction, unit);
-            if (skill == null || skill.Def.DealsDamage) _passives.Fire(SkillTrigger.OnAttack, unit, LivingOpponents(unit, targets));
+            if (skill == null || skill.Def.DealsDamage) _passives.Fire(SkillTrigger.OnAttack, unit, LivingOpponents(unit, targets), action);
 
             var kills = 0;
             if (!IsOver && unit.IsAlive)
@@ -644,8 +644,8 @@ namespace DungeonGO2.Battle
             if (skill == null) ChangeEnergy(unit, unit.Stats[StatType.EnergyGainPerBasic].Whole, unit);
 
             Fire(TriggerType.AfterAction, unit);
-            _passives.Fire(SkillTrigger.OnAfterAction, unit, LivingOpponents(unit, targets));
-            for (var kill = 0; kill < kills; kill++) _passives.Fire(SkillTrigger.OnKill, unit);
+            _passives.Fire(SkillTrigger.OnAfterAction, unit, LivingOpponents(unit, targets), action);
+            for (var kill = 0; kill < kills; kill++) _passives.Fire(SkillTrigger.OnKill, unit, null, action);
             _action = null;
 
             if (!IsOver) CheckVictory();

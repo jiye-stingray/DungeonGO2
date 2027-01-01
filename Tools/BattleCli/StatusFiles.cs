@@ -6,14 +6,20 @@ using DungeonGO2.Battle;
 /// <summary>상태 정의 파일의 모양과 StatusDef 로 옮기는 방법. 잘못된 값은 상태의 이름을 댄 ArgumentException 이다.</summary>
 internal static class StatusFiles
 {
-    public static Dictionary<string, StatusDef> Load(string path)
+    public static Dictionary<string, StatusDef> Load(string path) => Load(new[] { path });
+
+    /// <summary>여러 파일의 상태를 한 표로 읽는다. 파일을 건너 같은 id 가 있어도 거절한다.</summary>
+    public static Dictionary<string, StatusDef> Load(IEnumerable<string> paths)
     {
         var statuses = new Dictionary<string, StatusDef>();
-        foreach (var file in BattleFiles.Read<List<StatusFile>>(path))
+        foreach (var path in paths)
         {
-            if (file == null) throw new ArgumentException(path + ": statuses has a null value");
-            var status = BattleFiles.At("status " + file.Id, () => ToStatus(file));
-            if (!statuses.TryAdd(status.Id, status)) throw new ArgumentException("status " + status.Id + " is defined twice");
+            foreach (var file in BattleFiles.Read<List<StatusFile>>(path))
+            {
+                if (file == null) throw new ArgumentException(path + ": statuses has a null value");
+                var status = BattleFiles.At("status " + file.Id, () => ToStatus(file));
+                if (!statuses.TryAdd(status.Id, status)) throw new ArgumentException("status " + status.Id + " is defined twice");
+            }
         }
 
         return statuses;
@@ -21,6 +27,7 @@ internal static class StatusFiles
 
     private static StatusDef ToStatus(StatusFile status)
     {
+        if (status.Name == null) throw new ArgumentException("name is missing");
         NotYet("failChance", status.FailChance != null);
         NotYet("thawPerTurn", status.ThawPerTurn != null);
         NotYet("healTakenPercent", status.HealTakenPercent != null);
