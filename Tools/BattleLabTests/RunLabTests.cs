@@ -278,7 +278,7 @@ namespace DungeonGO2.BattleLabTests
             RunResult Run(int seed, bool won, params (int Index, string[] Ids, int Picked)[] offers)
             {
                 var run = new RunResult { Seed = seed, Outcome = won ? Outcome.Win : Outcome.Lose, LostAt = won ? (int?)null : 5 };
-                foreach (var offer in offers) run.Offers.Add(new OfferRecord { Ids = offer.Ids, Picked = offer.Picked, Result = new RunPick(offer.Index, offer.Ids[offer.Picked], 1, null) });
+                foreach (var offer in offers) run.Offers.Add(new OfferRecord(offer.Ids, new RunPick(offer.Index, offer.Ids[offer.Picked], 1, null)));
                 if (offer(run, "aug_heal")) run.Uses["aug_heal"] = 3;
                 return run;
             }
@@ -323,7 +323,7 @@ namespace DungeonGO2.BattleLabTests
             var runs = Enumerable.Range(1, 5).Select(seed =>
             {
                 var run = new RunResult { Seed = seed, Outcome = Outcome.Win };
-                run.Offers.Add(new OfferRecord { Ids = new[] { "aug_cleave", "aug_heal", "aug_venom" }, Picked = 0, Result = new RunPick(0, "aug_cleave", 1, null) });
+                run.Offers.Add(new OfferRecord(new[] { "aug_cleave", "aug_heal", "aug_venom" }, new RunPick(0, "aug_cleave", 1, null)));
                 return run;
             }).ToList();
             var card = new CardSummary(Data().Catalog["aug_cleave"], runs);

@@ -125,10 +125,11 @@ namespace DungeonGO2.Run
                     .ToArray();
                 return new RunData(battles, catalog, plan, battleFiles);
             }
-            catch (KeyNotFoundException e)
+            catch (Exception e) when (e is KeyNotFoundException || e is FormatException || e is OverflowException || e is InvalidCastException ||
+                                      e is NullReferenceException || e is XmlException)
             {
-                // 전투 데이터 읽기는 없는 스킬·상태를 가리키면 이 예외를 던진다.
-                throw new ArgumentException(e.Message);
+                // 전투 데이터 읽기(BattleDataReader)는 잘못된 내용을 이 예외들로 알린다. 부르는 쪽은 ArgumentException 하나만 받는다.
+                throw new ArgumentException(e.GetType().Name + ": " + e.Message);
             }
         }
 
@@ -192,10 +193,11 @@ namespace DungeonGO2.Run
             var root = Parse(json);
             Keys(root, "augments file", "choices", "gradeWeights", "maxLevel", "augments");
             var weights = Need(root, "gradeWeights");
+            if ((string)weights.Attribute("type") != "object") throw new ArgumentException("gradeWeights must be an object");
             var config = new AugmentConfig(Whole(root, "choices"),
                 weights.Elements().ToDictionary(weight => Named<AugmentGrade>("gradeWeights", Name(weight)), weight => Whole(weight.Value)),
                 Whole(root, "maxLevel"));
-            var augments = Need(root, "augments").Elements().Select((augment, i) =>
+            var augments = Items(root, "augments").Select((augment, i) =>
             {
                 var id = (string)augment.Element("id");
                 try
@@ -214,7 +216,11 @@ namespace DungeonGO2.Run
         {
             var root = Parse(json);
             Keys(root, "run file", "runId", "battles", "winHealPercent");
-            return new RunPlan(Text(root, "runId"), Need(root, "battles").Elements().Select(name => name.Value), Whole(root, "winHealPercent"));
+            return new RunPlan(Text(root, "runId"), Items(root, "battles").Select(name =>
+            {
+                if ((string)name.Attribute("type") != "string") throw new ArgumentException("battles must hold strings");
+                return name.Value;
+            }), Whole(root, "winHealPercent"));
         }
 
         private static AugmentDef ToAugment(XElement augment, IReadOnlyDictionary<string, SkillDef> skills)
@@ -227,14 +233,14 @@ namespace DungeonGO2.Run
                 return skills.TryGetValue(id, out var skill) ? skill : throw new ArgumentException(key + " is unknown: " + id);
             }
 
-            var modifiers = augment.Element("modifiers")?.Elements().Select(modifier =>
+            var modifiers = (augment.Element("modifiers") == null ? null : Items(augment, "modifiers"))?.Select(modifier =>
             {
                 Keys(modifier, "modifier", "stat", "kind", "value");
                 return new StatChange(Named<StatType>("stat", Text(modifier, "stat")), Named<ModifierKind>("kind", Text(modifier, "kind")),
                     BattleDataReader.Number(NumberText(modifier, "value")));
             });
             return new AugmentDef(Text(augment, "id"), Named<AugmentKind>("kind", Text(augment, "kind")), Named<AugmentGrade>("grade", Text(augment, "grade")),
-                Need(augment, "tags").Elements().Select(tag => Named<AugmentTag>("tags", tag.Value)), Skill("skillId"), Skill("evolvedSkillId"), modifiers,
+                Items(augment, "tags").Select(tag => Named<AugmentTag>("tags", tag.Value)), Skill("skillId"), Skill("evolvedSkillId"), modifiers,
                 augment.Element("name") == null ? null : Text(augment, "name"));
         }
 
@@ -265,6 +271,13 @@ namespace DungeonGO2.Run
             var element = parent.Element(key);
             if (element == null || (string)element.Attribute("type") == "null") throw new ArgumentException(key + " is required");
             return element;
+        }
+
+        private static IEnumerable<XElement> Items(XElement parent, string key)
+        {
+            var element = Need(parent, key);
+            if ((string)element.Attribute("type") != "array") throw new ArgumentException(key + " must be an array");
+            return element.Elements();
         }
 
         private static string Text(XElement parent, string key)

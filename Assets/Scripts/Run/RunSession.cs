@@ -88,7 +88,7 @@ namespace DungeonGO2.Run
             var s = _state;
             if (result == Result.Lose)
             {
-                _state = With(RunPhase.Lost, hp: 0);
+                End(RunPhase.Lost, 0);
                 return;
             }
 
@@ -96,7 +96,7 @@ namespace DungeonGO2.Run
             var hp = (int)Math.Min(s.MaxHp, (long)Math.Min(hpLeft, s.MaxHp) + (long)s.MaxHp * _data.Plan.WinHealPercent / 100);
             if (s.BattleIndex == _data.BattleCount - 1)
             {
-                _state = With(RunPhase.Won, hp: hp);
+                End(RunPhase.Won, hp);
                 return;
             }
 
@@ -111,8 +111,16 @@ namespace DungeonGO2.Run
         public bool Abandon()
         {
             if (IsOver) return false;
-            _state = With(RunPhase.Lost, hp: 0);
+            End(RunPhase.Lost, 0);
             return true;
+        }
+
+        /// <summary>런을 끝낸다. 런에서 얻은 카드와 그 보정은 모두 사라지고, 얻은 기록(Picks)만 남는다(규칙 9).</summary>
+        private void End(RunPhase phase, int hp)
+        {
+            var s = _state;
+            var maxHp = MaxHpOf(Enumerable.Empty<OwnedAugment>());
+            _state = new RunState(s.RunSeed, phase, s.BattleIndex, Math.Min(hp, maxHp), maxHp, s.NextOrder, Enumerable.Empty<OwnedAugment>(), null, null, s.Picks);
         }
 
         /// <summary>선택을 넣는다. 지금 낼 수 없는 선택이면 아무것도 바꾸지 않고 false 다.</summary>
@@ -265,6 +273,31 @@ namespace DungeonGO2.Run
             if ((state.Phase == RunPhase.Replace) != state.PendingPick.HasValue) throw new ArgumentException("pendingPick is only for Replace");
             if (state.Offer != null && state.Offer.AugmentIds.Any(id => !data.Catalog.Contains(id))) throw new ArgumentException("offer has an unknown augment");
             if (state.PendingPick < 0 || state.PendingPick >= state.Offer?.AugmentIds.Count) throw new ArgumentException("pendingPick is out of range");
+            if (state.Phase == RunPhase.Won || state.Phase == RunPhase.Lost)
+            {
+                if (state.Owned.Count > 0) throw new ArgumentException("an ended run has no owned augment");
+            }
+
+            if (state.Offer != null)
+            {
+                // 마지막 판 뒤에는 3택이 뜨지 않는다(규칙 1-1). 떠 있는 카드는 뽑기 후보였어야 한다(규칙 4-1).
+                if (state.BattleIndex == data.BattleCount - 1) throw new ArgumentException("the last battle has no offer");
+                foreach (var id in state.Offer.AugmentIds)
+                {
+                    var card = data.Catalog[id];
+                    var mine = state.Owned.FirstOrDefault(owned => owned.AugmentId == id);
+                    if (card.IsSkill && mine != null && mine.Level >= data.Catalog.Config.MaxLevel) throw new ArgumentException("offer has the evolved augment " + id);
+                    if (card.IsSkill && (data.OwnSkillIds.Contains(card.Skill.Id) || data.OwnSkillIds.Contains(card.EvolvedSkill.Id)))
+                    {
+                        throw new ArgumentException("offer has " + id + " whose skill the player already has");
+                    }
+                }
+
+                if (state.Offer.GuaranteeRare && state.Offer.AugmentIds.All(id => data.Catalog[id].Grade == AugmentGrade.Common))
+                {
+                    throw new ArgumentException("offer guarantees a rare augment but has none");
+                }
+            }
 
             var firstRunSlot = SkillSlots.Count - data.RunSlotCount;
             foreach (var owned in state.Owned)

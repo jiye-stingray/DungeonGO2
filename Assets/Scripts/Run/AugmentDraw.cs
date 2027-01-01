@@ -22,7 +22,9 @@ namespace DungeonGO2.Run
         public int OfferIndex { get; }
         /// <summary>보여 주는 자리 순서.</summary>
         public IReadOnlyList<string> AugmentIds { get; }
-        /// <summary>엘리트·보스를 이긴 뒤라 희귀 이상 한 장을 보장했는가.</summary>
+        /// <summary>
+        /// 엘리트·보스를 이긴 뒤의 3택이라 희귀 이상이 한 장 이상 들어 있는가(규칙 4-5). 후보에 희귀 이상이 하나도 없으면 보장할 수 없어 false 다.
+        /// </summary>
         public bool GuaranteeRare { get; }
     }
 
@@ -31,7 +33,7 @@ namespace DungeonGO2.Run
     {
         /// <param name="candidates">뽑을 수 있는 카드. 카드 묶음의 순서다(규칙 4-1 을 거친 것).</param>
         /// <param name="needActive">런 칸이 비어 있어 첫 장을 능동 스킬에서 뽑는다(규칙 4-4).</param>
-        /// <param name="guaranteeRare">모두 일반이면 마지막 장을 희귀 이상에서 다시 뽑는다(규칙 4-5).</param>
+        /// <param name="guaranteeRare">모두 일반이면 마지막 장을 희귀 이상에서 다시 뽑는다(규칙 4-5). 희귀 이상 후보가 없으면 그대로 둔다.</param>
         public static AugmentOffer Draw(AugmentConfig config, IReadOnlyList<AugmentDef> candidates, int offerIndex, BattleRandom random, bool needActive, bool guaranteeRare)
         {
             if (candidates.Count < config.Choices) throw new InvalidOperationException("there are fewer candidates than choices");
@@ -64,7 +66,8 @@ namespace DungeonGO2.Run
                 picks[j] = swap;
             }
 
-            return new AugmentOffer(offerIndex, picks.Select(card => card.Id), guaranteeRare);
+            var guaranteed = guaranteeRare && picks.Any(card => card.Grade != AugmentGrade.Common);
+            return new AugmentOffer(offerIndex, picks.Select(card => card.Id), guaranteed);
         }
 
         /// <summary>가중치로 등급을 고르고 그 등급 안에서 같은 확률로 고른다. 후보가 없는 등급은 뺀다(규칙 4-2).</summary>

@@ -181,6 +181,8 @@ namespace DungeonGO2.Tests.EditMode.Run
         [TestCase("\"Legendary\":5", "\"Legendary\":0", "gradeWeights must be 1 or more")]
         [TestCase(",\"Legendary\":5", "", "gradeWeights needs")]
         [TestCase("\"id\":\"aug_hp\"", "\"id\":\"aug_atk\"", "aug_atk is defined twice")]
+        [TestCase("\"tags\":[]", "\"tags\":\"Heal\"", "tags must be an array")]
+        [TestCase("\"gradeWeights\":{", "\"gradeWeights\":{\"x\":{}},\"unused\":{", "unknown key")]
         public void Read_WrongCard_IsRejected(string from, string to, string message)
         {
             var cards = RunFixture.Cards();
@@ -188,6 +190,19 @@ namespace DungeonGO2.Tests.EditMode.Run
             var fixture = new RunFixture { Augments = ReplaceFirst(cards, from, to) };
 
             Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains(message));
+        }
+
+        /// <summary>전투 설정 파일이 잘못돼도 읽기는 ArgumentException 하나로 알린다.</summary>
+        [TestCase("\"autoBattlePolicy\": {", "\"autoBattlePolicy\": null, \"unused\": {")]
+        [TestCase("\"maxRounds\": 50", "\"maxRounds\": 1e2")]
+        public void Read_WrongConfig_IsAnArgumentException(string from, string to)
+        {
+            var config = System.IO.File.ReadAllText(RunFixture.Find("Data", "Battle", "battle-config.json"));
+            Assert.That(config, Does.Contain(from));
+            var files = new RunFixture().Files();
+            files.Config = System.Text.Encoding.UTF8.GetBytes(config.Replace(from, to));
+
+            Assert.That(() => RunData.Read(files), Throws.ArgumentException);
         }
 
         [Test]

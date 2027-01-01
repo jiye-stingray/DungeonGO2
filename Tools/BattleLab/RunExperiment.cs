@@ -33,24 +33,33 @@ namespace DungeonGO2.BattleLab
         public int BattleIndex { get; set; }
         public int Seed { get; set; }
         public Outcome Outcome { get; set; }
+        public EndReason Reason { get; set; }
         public int Rounds { get; set; }
         public int StartHp { get; set; }
         public int HpLeft { get; set; }
         public int MaxHp { get; set; }
     }
 
-    /// <summary>런 안의 3택 하나와 그때 한 일. 고른 결과(레벨, 버린 카드)는 런이 확정한 <see cref="RunPick"/> 이다.</summary>
+    /// <summary>런 안의 3택 하나와 그때 고른 것. 고른 카드·레벨·버린 카드는 런이 확정한 <see cref="RunPick"/> 하나에서 읽는다.</summary>
     internal sealed class OfferRecord
     {
-        public IReadOnlyList<string> Ids { get; set; }
+        public OfferRecord(IReadOnlyList<string> ids, RunPick result)
+        {
+            Ids = ids;
+            Result = result;
+            Picked = ids.ToList().IndexOf(result.AugmentId);
+            if (Picked < 0) throw new ArgumentException("the pick " + result.AugmentId + " is not on the offer");
+        }
+
+        public IReadOnlyList<string> Ids { get; }
+        public RunPick Result { get; }
         /// <summary>고른 자리.</summary>
-        public int Picked { get; set; }
-        public RunPick Result { get; set; }
+        public int Picked { get; }
         public int OfferIndex => Result.OfferIndex;
         public int LevelAfter => Result.Level;
         /// <summary>칸을 비우려고 버린 카드. 없으면 null 이다.</summary>
         public string Replaced => Result.ReplacedAugmentId;
-        public string PickedId => Ids[Picked];
+        public string PickedId => Result.AugmentId;
     }
 
     /// <summary>런 하나가 끝난 모습. Outcome 이 Unfinished 나 Error 면 기록은 멈춘 때까지다.</summary>
@@ -73,7 +82,7 @@ namespace DungeonGO2.BattleLab
         {
             Seed = Seed,
             Outcome = Outcome,
-            Reason = Outcome == Outcome.Win ? EndReason.EnemiesDefeated : Outcome == Outcome.Lose ? EndReason.PlayerDied : EndReason.None,
+            Reason = Battles.LastOrDefault()?.Reason ?? EndReason.None,
             Rounds = Battles.Sum(battle => battle.Rounds),
             PlayerHp = Battles.LastOrDefault()?.HpLeft ?? 0,
             PlayerMaxHp = Math.Max(1, Battles.LastOrDefault()?.MaxHp ?? 1),
@@ -110,11 +119,13 @@ namespace DungeonGO2.BattleLab
                         throw new InvalidOperationException("the run did not accept the replace of the picker");
                     }
 
-                    result.Offers.Add(new OfferRecord { Ids = offer.AugmentIds, Picked = at, Result = run.Picks[run.Picks.Count - 1] });
+                    result.Offers.Add(new OfferRecord(offer.AugmentIds, run.Picks[run.Picks.Count - 1]));
                 }
 
                 result.Outcome = run.Phase == RunPhase.Won ? Outcome.Win : Outcome.Lose;
-                result.Evolved = run.Owned.Count(run.IsEvolved);
+                // 끝난 런은 카드를 비우므로, 진화는 고른 기록에서 센다. 진화는 카드마다 한 번이다.
+                var maxLevel = data.Catalog.Config.MaxLevel;
+                result.Evolved = run.Picks.Count(pick => pick.AugmentId != null && data.Catalog[pick.AugmentId].IsSkill && pick.Level >= maxLevel);
             }
             catch (Exception e) when (!(e is OutOfMemoryException))
             {
@@ -134,7 +145,7 @@ namespace DungeonGO2.BattleLab
             var game = GameRunner.Play(_ => battle, play(setup.AutoBattlePolicy, battle.State), setup.Seed, stepLimit);
             result.Battles.Add(new BattleRecord
             {
-                BattleIndex = run.State.BattleIndex, Seed = setup.Seed, Outcome = game.Outcome, Rounds = game.Rounds,
+                BattleIndex = run.State.BattleIndex, Seed = setup.Seed, Outcome = game.Outcome, Reason = game.Reason, Rounds = game.Rounds,
                 StartHp = startHp, HpLeft = game.PlayerHp, MaxHp = game.PlayerMaxHp
             });
             CountUses(run, battle, result.Uses);
