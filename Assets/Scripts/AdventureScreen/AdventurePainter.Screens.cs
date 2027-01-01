@@ -658,6 +658,13 @@ namespace DungeonGO2.AdventureScreen
             return h;
         }
 
+        /// <summary>저장 실패 띠. 저장 알림 띠와 같은 모양으로 보이는 화면의 아래쪽에 띄우고, 막지 않아 누를 자리가 없다.</summary>
+        private void WarningBand(string text, RectInt visible)
+        {
+            var h = 10 + 12 * TextWrap.Lines(G9, text, 150).Count;
+            NoticeBand(text, Math.Min(ScreenLayout.Height, visible.yMax) - h - 6);
+        }
+
         /// <summary>포기 확인 창. 뒤는 팩 색표 안에서 한 단계 어둡게 그린 뒤다.</summary>
         private void Confirm(string place)
         {

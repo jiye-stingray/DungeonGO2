@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using DungeonGO2.Battle;
+using DungeonGO2.Battle.View.Screen;
 using UnityEngine;
 
 namespace DungeonGO2.CardScreen
@@ -17,6 +19,17 @@ namespace DungeonGO2.CardScreen
 
         /// <summary>판을 감춘다. 카드 화면이나 런 결과가 뜰 때 부른다. 감춘 동안은 입력을 받지 않는다.</summary>
         public abstract void Hide();
+
+        /// <summary>다음 판부터 위 벽에 보일 유물(얻은 순서). 판을 그리지 않는 곳은 무시한다.</summary>
+        public virtual void SetRelics(IReadOnlyList<RelicBadge> relics) { }
+
+        /// <summary>다음 판부터 쓸 배속과 자동전투. 판을 그리지 않는 곳은 무시한다.</summary>
+        public virtual void UseSettings(int speed, bool autoBattle) { }
+
+        /// <summary>플레이어가 판 안에서 배속이나 자동전투를 바꿨다(배속, 자동전투).</summary>
+        public event Action<int, bool> SettingsChanged;
+
+        protected void ChangeSettings(int speed, bool autoBattle) => SettingsChanged?.Invoke(speed, autoBattle);
 
         protected void Finish(Result result, int hpLeft) => Finished?.Invoke(result, hpLeft);
     }

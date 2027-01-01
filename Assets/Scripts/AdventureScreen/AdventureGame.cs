@@ -1,0 +1,426 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DungeonGO2.Adventure;
+using DungeonGO2.Battle;
+using DungeonGO2.Battle.View;
+using DungeonGO2.Battle.View.Screen;
+using DungeonGO2.CardScreen;
+using DungeonGO2.Hero;
+using DungeonGO2.Run;
+using DungeonGO2.Save;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using ScreenNotice = DungeonGO2.AdventureScreen.SaveNotice;
+
+namespace DungeonGO2.AdventureScreen
+{
+    /// <summary>
+    /// 게임 한 판: 시작 화면 → 갈림길과 방들 → 결과 → 시작 화면. 모험 규칙은 <see cref="AdventureSession"/> 의 창구로만 부르고,
+    /// 전투는 <see cref="RunBattleHost"/>, 카드 3택과 칸 교체는 카드 화면(<see cref="CardFlow"/>), 나머지 방은 <see cref="AdventureScreen"/> 이 보인다.
+    /// 차례가 바뀔 때마다 저장하고, 저장이 실패하면 막지 않고 띠로 알린다. 같은 런 시드와 같은 선택이면 화면 없이 돌린 모험과 결과가 같다.
+    /// </summary>
+    public sealed class AdventureGame : MonoBehaviour
+    {
+        public AdventureScreen screen;
+        public CardScreenSettings settings;
+        public RunBattleHost battleHost;
+        [Tooltip("그림 렌더러의 재질. 전투 화면과 같은 것")]
+        public Material spriteMaterial;
+
+        [Header("데이터")]
+        public TextAsset skills;
+        public TextAsset statuses;
+        public TextAsset battleConfig;
+        public TextAsset characters;
+        public TextAsset pets;
+        public TextAsset augments;
+        public TextAsset augmentTexts;
+        [Tooltip("시작 구성(trial-run.json). 저장이 처음이면 이 구성을 가진 것으로 만들고, 무기도 여기서 정한다")]
+        public TextAsset runPlan;
+        public TextAsset monsters;
+        public TextAsset patterns;
+        public TextAsset encounters;
+        public TextAsset traits;
+        public TextAsset relics;
+        public TextAsset chapter;
+        public TextAsset events;
+        [Tooltip("모험 전투의 틀(adventure-battle.json)")]
+        public TextAsset adventureBattle;
+
+        /// <summary>저장 실패 띠를 보이는 시간(초).</summary>
+        public float warningSeconds = 4f;
+
+        /// <summary>저장 실패 띠의 글.</summary>
+        public const string SaveFailedText = "저장하지 못했습니다. 게임은 이어지고 다음 차례에 다시 저장합니다.";
+
+        private AdventureData _data;
+        private RunStart _planStart;
+        private AugmentTexts _texts;
+        private AdventureViewBuilder _views;
+        private SaveStore _store;
+        private SaveLoad _load;
+        private ScreenNotice _notice;
+        private CardScreenPainter _cards;
+        private CardTarget? _down;
+        private bool _started;
+
+        /// <summary>연출 시간(초). 모험 화면의 시계를 따른다.</summary>
+        public Func<float> Clock => screen.Clock;
+
+        /// <summary>저장소. 시작하기 전에 바꾸면 기기 폴더 대신 그것을 쓴다(시험).</summary>
+        public ISaveStorage Storage { get; set; }
+
+        /// <summary>새 모험의 런 시드. 시작하기 전에 바꾸면 그것을 쓴다(시험).</summary>
+        public Func<int> NewSeed { get; set; } = () => Environment.TickCount & int.MaxValue;
+
+        /// <summary>데이터를 읽은 뒤 손볼 곳(시험용 데이터). 시작하기 전에 정한다.</summary>
+        public Func<AdventureFiles, AdventureFiles> EditFiles { get; set; }
+
+        public AdventureData Data => _data;
+        public AugmentTexts Texts => _texts;
+        public AdventureViewBuilder Views => _views;
+        /// <summary>진행 중인 모험. 시작 화면에서 이어할 것이 없으면 null.</summary>
+        public AdventureSession Adventure { get; private set; }
+        /// <summary>마지막으로 저장에 성공한(또는 처음 만든) 런 밖 상태.</summary>
+        public SaveData Saved { get; private set; }
+        /// <summary>마지막 저장 결과. 저장하지 않았으면 null.</summary>
+        public SaveResult LastSave { get; private set; }
+        /// <summary>저장한 횟수(성공과 실패 모두).</summary>
+        public int SaveCount { get; private set; }
+        /// <summary>떠 있는 카드 화면. 없으면 null.</summary>
+        public CardFlow Flow { get; private set; }
+        public CardScreenPainter CardPainter => _cards;
+        /// <summary>판을 싸우는 중이다.</summary>
+        public bool InBattle => Adventure != null && Adventure.Phase == AdventurePhase.Battle && Flow == null && !ShowingStart;
+        /// <summary>시작 화면이 떠 있다.</summary>
+        public bool ShowingStart { get; private set; }
+        /// <summary>저장 실패 띠의 글. 보이지 않으면 null.</summary>
+        public string Warning => _warningUntil > Clock() ? SaveFailedText : null;
+
+        private float _warningUntil = float.NegativeInfinity;
+
+        /// <summary>판이 시작될 때.</summary>
+        public event Action BattleStarted;
+        /// <summary>모험 화면이든 카드 화면이든 새 차례가 뜰 때.</summary>
+        public event Action TurnShown;
+
+        private void Start()
+        {
+            if (_started) return;
+            _started = true;
+            var files = new AdventureFiles
+            {
+                Config = battleConfig.bytes,
+                Statuses = statuses.bytes,
+                Characters = characters.bytes,
+                Pets = pets.bytes,
+                Skills = new[] { skills.bytes },
+                Augments = augments.bytes,
+                Monsters = monsters.bytes,
+                Patterns = patterns.bytes,
+                Encounters = encounters.bytes,
+                Traits = traits.bytes,
+                Relics = relics.bytes,
+                Chapter = chapter.bytes,
+                Events = events.bytes,
+                Battle = adventureBattle.bytes
+            };
+            if (EditFiles != null) files = EditFiles(files);
+            _data = AdventureData.Read(files);
+            _planStart = RunPlan.Read(runPlan.bytes).Start;
+            _texts = AugmentTexts.Read(augmentTexts.bytes, _data.Catalog);
+            _views = new AdventureViewBuilder(screen.art, _texts);
+            var root = new GameObject("Card Canvas");
+            root.transform.SetParent(transform, false);
+            root.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(-ScreenLayout.Width / 2, ScreenLayout.Height / 2));
+            _cards = new CardScreenPainter(root.transform, screen.art.card, spriteMaterial);
+            screen.Picked += OnPicked;
+            battleHost.Finished += OnBattleFinished;
+            battleHost.SettingsChanged += OnSettingsChanged;
+            _store = Storage == null ? DeviceSave.Open() : new SaveStore(Storage);
+            Load();
+        }
+
+        private void OnDestroy()
+        {
+            if (!_started) return;
+            if (screen != null) screen.Picked -= OnPicked;
+            if (battleHost != null)
+            {
+                battleHost.Finished -= OnBattleFinished;
+                battleHost.SettingsChanged -= OnSettingsChanged;
+            }
+
+            _cards?.Dispose();
+        }
+
+        // ---------------------------------------------------------------- 저장
+
+        private void Load()
+        {
+            _load = _store.Load(null, _data);
+            _notice = NoticeOf(_load.Notices);
+            var saved = _load.Data ?? SaveData.Empty;
+            if (saved.Characters.SelectedId == null) saved = WithStartCollections(saved);
+            Saved = saved;
+            Adventure = _load.Adventure;
+            if (Adventure != null && Adventure.Phase == AdventurePhase.Replace) Adventure.Submit(AdventureChoice.Cancel);
+            battleHost.UseSettings(Saved.Settings.Speed, Saved.Settings.AutoBattle);
+            if (_load.Data == null || _load.Data.Characters.SelectedId == null) Save();
+            ShowStart();
+        }
+
+        /// <summary>시작 구성(지금은 기사와 펫 셋)을 가진 것으로 만든다.</summary>
+        private SaveData WithStartCollections(SaveData saved)
+        {
+            var owned = new[] { new KeyValuePair<string, int>(_planStart.CharacterId, _planStart.Level) };
+            var slots = _planStart.PetIds.Concat(Enumerable.Repeat<string>(null, BattleSetup.MaxCompanions)).Take(BattleSetup.MaxCompanions).ToArray();
+            return saved
+                .WithCharacters(new CharacterCollection(owned, _planStart.CharacterId))
+                .WithPets(new PetCollection(_planStart.PetIds.Select(id => new OwnedPet(id, 1, 0)), slots));
+        }
+
+        /// <summary>런 밖 상태의 고른 캐릭터와 장착한 펫으로 새 모험의 시작 구성. 무기는 시작 구성 파일의 것이다.</summary>
+        public AdventureStart StartOf(SaveData saved)
+        {
+            var id = saved.Characters.SelectedId;
+            var weapon = id == _planStart.CharacterId ? _planStart.WeaponSkillId : null;
+            var pets = saved.Pets.Slots.Select(petId => petId == null ? null : new StartPet(petId, saved.Pets.Owned.First(pet => pet.PetId == petId).Level));
+            return new AdventureStart(id, saved.Characters.Owned[id], weapon, pets);
+        }
+
+        /// <summary>
+        /// 지금 상태를 저장한다. 교체 화면은 3택의 한 걸음이라 저장하지 않는다(이으면 3택부터). 실패하면 띠를 띄우고 게임은 이어 간다.
+        /// </summary>
+        private void Save()
+        {
+            if (Adventure != null && Adventure.Phase == AdventurePhase.Replace) return;
+            var data = Saved.WithRun(Adventure == null ? null : SavedRun.Of(Adventure));
+            SaveCount++;
+            try
+            {
+                LastSave = _load.Save(data);
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                LastSave = null;
+            }
+
+            if (LastSave != null && LastSave.Succeeded)
+            {
+                Saved = data;
+                return;
+            }
+
+            if (LastSave != null) Debug.LogWarning("save failed: " + LastSave.Problem);
+            Saved = data;
+            _warningUntil = Clock() + warningSeconds;
+        }
+
+        private void OnSettingsChanged(int speed, bool autoBattle)
+        {
+            Saved = Saved.WithSettings(new GameSettings(speed, autoBattle));
+            Save();
+        }
+
+        private static ScreenNotice NoticeOf(IReadOnlyList<DungeonGO2.Save.SaveNotice> notices)
+        {
+            if (notices.Any(n => n.Kind == SaveNoticeKind.StartedOver)) return ScreenNotice.StartedOver;
+            if (notices.Any(n => n.Kind == SaveNoticeKind.RunDiscarded)) return ScreenNotice.RunDiscarded;
+            if (notices.Any(n => n.Kind == SaveNoticeKind.RestoredPrevious)) return ScreenNotice.RestoredPrevious;
+            return ScreenNotice.None;
+        }
+
+        // ---------------------------------------------------------------- 차례
+
+        private void ShowStart()
+        {
+            Flow = null;
+            _cards.Clear();
+            battleHost.Hide();
+            ShowingStart = true;
+            var start = StartOf(Saved);
+            var petDefs = _data.Loadout(start).Pets.Where(pet => pet != null).Select(pet => pet.Def);
+            screen.Show(_views.Start(Adventure, _notice, start.CharacterId, petDefs));
+            TurnShown?.Invoke();
+        }
+
+        /// <summary>모험의 지금 차례를 띄운다.</summary>
+        private void Enter()
+        {
+            Flow = null;
+            _down = null;
+            _cards.Clear();
+            ShowingStart = false;
+            var a = Adventure;
+            switch (a.Phase)
+            {
+                case AdventurePhase.Battle:
+                    screen.Hide();
+                    battleHost.SetRelics(_views.Relics(a));
+                    battleHost.UseSettings(Saved.Settings.Speed, Saved.Settings.AutoBattle);
+                    battleHost.Play(a.PrepareBattle);
+                    BattleStarted?.Invoke();
+                    return;
+                case AdventurePhase.Replace:
+                    a.Submit(AdventureChoice.Cancel);
+                    Enter();
+                    return;
+                case AdventurePhase.Offer:
+                    screen.Hide();
+                    Flow = new CardFlow(new AdventureCardRun(a, PetsOf(a)), _texts, settings.ToTimings(), Clock());
+                    break;
+                case AdventurePhase.Crossroad: screen.Show(_views.Crossroad(a)); break;
+                case AdventurePhase.Relic: screen.Show(_views.RelicPick(a)); break;
+                case AdventurePhase.Event:
+                case AdventurePhase.EventResult: screen.Show(_views.Event(a)); break;
+                case AdventurePhase.Treasure:
+                case AdventurePhase.Rest: screen.Show(_views.Camp(a)); break;
+                case AdventurePhase.Won:
+                case AdventurePhase.Lost: screen.Show(_views.Result(a)); break;
+                default: throw new InvalidOperationException("no screen for " + a.Phase);
+            }
+
+            TurnShown?.Invoke();
+        }
+
+        private IReadOnlyDictionary<string, PetDef> PetsOf(AdventureSession a) =>
+            _data.Loadout(a.State.Start).Pets.Where(pet => pet != null).ToDictionary(pet => pet.Def.Id, pet => pet.Def);
+
+        /// <summary>새 모험을 시작한다. 진행 중인 모험은 포기(패배)로 끝낸다.</summary>
+        private void NewRun()
+        {
+            Adventure?.Abandon();
+            Adventure = new AdventureSession(_data, StartOf(Saved), NewSeed());
+            _notice = ScreenNotice.None;
+            Save();
+            Enter();
+        }
+
+        private void OnPicked(AdventurePick pick)
+        {
+            switch (pick.Kind)
+            {
+                case PickKind.NewRun:
+                    NewRun();
+                    return;
+                case PickKind.ContinueRun:
+                    if (Adventure == null) return;
+                    _notice = ScreenNotice.None;
+                    Enter();
+                    return;
+                case PickKind.Home:
+                    Adventure = null;
+                    _notice = ScreenNotice.None;
+                    Save();
+                    ShowStart();
+                    return;
+            }
+
+            if (Adventure == null) return;
+            var choice = ChoiceOf(pick);
+            if (!Adventure.Submit(choice))
+            {
+                Debug.LogWarning("the adventure refused " + choice + " in " + Adventure.Phase);
+                Enter();
+                return;
+            }
+
+            Save();
+            Enter();
+        }
+
+        /// <summary>화면의 고르기를 모험의 선택으로. 단련 줄은 그 줄 카드의 얻은 순서로 바꾼다.</summary>
+        public AdventureChoice ChoiceOf(AdventurePick pick)
+        {
+            switch (pick.Kind)
+            {
+                case PickKind.Door: return AdventureChoice.Door(pick.Index);
+                case PickKind.Option: return AdventureChoice.EventOption(pick.Index);
+                case PickKind.Continue: return AdventureChoice.Continue;
+                case PickKind.RestHeal: return AdventureChoice.RestHeal;
+                case PickKind.TakeCoins: return AdventureChoice.TakeCoins;
+                case PickKind.TakeHeal: return AdventureChoice.TakeHeal;
+                case PickKind.Train: return AdventureChoice.Train(AdventureViewBuilder.TrainOrder(Adventure)[pick.Index].Order);
+                case PickKind.Relic: return AdventureChoice.Relic(pick.Index);
+                case PickKind.SkipRelic: return AdventureChoice.SkipRelic;
+                default: throw new ArgumentException("not an adventure choice: " + pick);
+            }
+        }
+
+        private void OnBattleFinished(Result result, int hpLeft)
+        {
+            if (!InBattle) return;
+            Adventure.FinishBattle(result, hpLeft);
+            battleHost.Hide();
+            Save();
+            Enter();
+        }
+
+        // ---------------------------------------------------------------- 카드 화면
+
+        private void Update()
+        {
+            if (!_started) return;
+            if (Flow != null)
+            {
+                Flow.Update(Clock());
+                HandleInput();
+                if (Flow.Done)
+                {
+                    Flow = null;
+                    _cards.Clear();
+                    Save();
+                    Enter();
+                    return;
+                }
+            }
+
+            DrawCards();
+        }
+
+        private void DrawCards()
+        {
+            var fit = screen.Fit.Zoom > 0 ? screen.Fit : ScreenFit.For(ScreenLayout.Width, ScreenLayout.Height, new Rect(0, 0, ScreenLayout.Width, ScreenLayout.Height));
+            if (Flow != null) _cards.Draw(Flow, fit, _down?.Button ?? CardButton.None);
+            else _cards.Clear();
+            screen.Warning = Warning;
+        }
+
+        private void HandleInput()
+        {
+            var pointer = Pointer.current;
+            if (pointer == null) return;
+            if (pointer.press.wasPressedThisFrame) CardDown(screen.ToCanvas(pointer.position.ReadValue()));
+            if (pointer.press.wasReleasedThisFrame) CardUp(screen.ToCanvas(pointer.position.ReadValue()));
+        }
+
+        /// <summary>카드 화면의 누름. 입력 막기 동안 누른 것은 기억하지 않아, 막기가 끝난 뒤 떼어도 눌리지 않는다.</summary>
+        public void CardDown(Vector2Int canvas) => _down = Flow != null && Flow.AcceptsInput ? _cards.HitTest(canvas) : null;
+
+        public void CardUp(Vector2Int canvas)
+        {
+            var down = _down;
+            _down = null;
+            var up = _cards.HitTest(canvas);
+            if (Flow == null || !down.HasValue || !up.HasValue || down.Value.Button != up.Value.Button || down.Value.Index != up.Value.Index) return;
+            switch (up.Value.Button)
+            {
+                case CardButton.Card: Flow.TapCard(up.Value.Index); break;
+                case CardButton.Skip: Flow.TapSkip(); break;
+                case CardButton.Slot: Flow.TapSlot(up.Value.Index); break;
+                case CardButton.Cancel: Flow.TapCancel(); break;
+                case CardButton.Replace: Flow.TapReplace(); break;
+            }
+        }
+
+        /// <summary>카드 화면의 한 점을 눌렀다 뗀다.</summary>
+        public void CardTap(Vector2Int canvas)
+        {
+            CardDown(canvas);
+            CardUp(canvas);
+        }
+    }
+}

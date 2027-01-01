@@ -28,6 +28,7 @@ namespace DungeonGO2.AdventureScreen
         private Vector2Int _lastScreen;
         private Rect _lastSafe;
         private AdventureTarget? _down;
+        private string _warning;
 
         /// <summary>연출 시간(초). 기본은 Time.unscaledTime 이고, 캡처처럼 한 순간을 멈춰 볼 때 바꾼다.</summary>
         public Func<float> Clock { get; set; } = () => Time.unscaledTime;
@@ -36,6 +37,22 @@ namespace DungeonGO2.AdventureScreen
         public AdventureUi Ui => _ui;
         public ScreenFit Fit => _fit;
         public AdventureView View => _ui?.View;
+
+        /// <summary>
+        /// 저장 실패 띠의 글. 없으면 null. 화면을 감춘 동안(전투, 카드 화면)에도 띠만 그린다. 띠는 누름을 막지 않는다.
+        /// </summary>
+        public string Warning
+        {
+            get => _warning;
+            set
+            {
+                if (_warning == value) return;
+                _warning = value;
+                Prepare();
+                if (enabled) Draw();
+                else _painter.DrawWarning(value, CurrentFit);
+            }
+        }
 
         /// <summary>고른 것. 누른 칸을 한 프레임 밝힌 뒤(문은 열린 뒤, 유물은 "획득!" 뒤) 알린다.</summary>
         public event Action<AdventurePick> Picked;
@@ -72,7 +89,7 @@ namespace DungeonGO2.AdventureScreen
         {
             Prepare();
             _down = null;
-            _painter.Clear();
+            _painter.DrawWarning(_warning, CurrentFit);
             enabled = false;
         }
 
@@ -99,10 +116,11 @@ namespace DungeonGO2.AdventureScreen
         private void Draw()
         {
             if (_ui?.View == null) return;
-            var fit = _fit.Zoom > 0 ? _fit : ScreenFit.For(ScreenLayout.Width, ScreenLayout.Height, new Rect(0, 0, ScreenLayout.Width, ScreenLayout.Height));
-            _painter.Draw(_ui, fit, _down, Clock());
+            _painter.Draw(_ui, CurrentFit, _down, Clock(), _warning);
             _ui.MarkDrawn();
         }
+
+        private ScreenFit CurrentFit => _fit.Zoom > 0 ? _fit : ScreenFit.For(ScreenLayout.Width, ScreenLayout.Height, new Rect(0, 0, ScreenLayout.Width, ScreenLayout.Height));
 
         // ---------------------------------------------------------------- 입력
 
@@ -160,7 +178,8 @@ namespace DungeonGO2.AdventureScreen
         {
             _fitPinned = true;
             ApplyFit(new Vector2Int(width, height), safeArea);
-            Draw();
+            if (enabled) Draw();
+            else _painter.DrawWarning(_warning, CurrentFit);
         }
 
         private void ApplyFit()

@@ -105,6 +105,10 @@ namespace DungeonGO2.Battle.View.Screen
         public string[] Toast => _toast;
         public int Speed => _speed;
         public bool AutoBattle => _live != null && _live.State.AutoBattle;
+        /// <summary>다음 판이 이어받을 자동전투. 판 안에서 켜고 끈 것이 남는다.</summary>
+        public bool AutoBattleSetting => _autoBattle;
+        /// <summary>플레이어가 배속이나 자동전투를 바꿨다. 저장하는 쪽이 듣는다.</summary>
+        public event Action SettingsChanged;
         /// <summary>마지막으로 그린 장면. 테스트와 캡처가 읽는다.</summary>
         public HudScene LastScene { get; private set; }
         /// <summary>위 막대 아래 벽 위에 보이는 유물(얻은 순서).</summary>
@@ -310,6 +314,18 @@ namespace DungeonGO2.Battle.View.Screen
             if (_live == null || _live.IsOver) return;
             _autoBattle = !_live.State.AutoBattle;
             _live.SetAutoBattle(_autoBattle);
+            SettingsChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 저장해 둔 배속과 자동전투를 다음 판부터 쓴다. 배속이 그 판의 배속 목록에 없으면 판의 기본 배속이다.
+        /// 지금 떠 있는 판에는 넣지 않는다. 바꿨다고 <see cref="SettingsChanged"/> 를 알리지 않는다.
+        /// </summary>
+        public void UseSettings(int speed, bool autoBattle)
+        {
+            Prepare();
+            _speed = speed;
+            _autoBattle = autoBattle;
         }
 
         /// <summary>배속 목록의 다음 칸. 재생 시간만 바뀌고 결과는 같다.</summary>
@@ -321,6 +337,7 @@ namespace DungeonGO2.Battle.View.Screen
             _speed = options[_speedAt];
             _live.SetSpeed(_speed);
             director.SetSpeed(_speed);
+            SettingsChanged?.Invoke();
             return _speed;
         }
 

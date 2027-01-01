@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.View.Screen;
 using UnityEngine;
@@ -19,12 +20,15 @@ namespace DungeonGO2.CardScreen
         {
             screen.AllowRetry = false;
             screen.Closed += OnClosed;
+            screen.SettingsChanged += OnSettingsChanged;
             _subscribed = true;
         }
 
         private void OnDestroy()
         {
-            if (_subscribed && screen != null) screen.Closed -= OnClosed;
+            if (!_subscribed || screen == null) return;
+            screen.Closed -= OnClosed;
+            screen.SettingsChanged -= OnSettingsChanged;
         }
 
         public override void Play(Func<BattleSetup> makeSetup)
@@ -34,6 +38,12 @@ namespace DungeonGO2.CardScreen
         }
 
         public override void Hide() => screen.enabled = false;
+
+        public override void SetRelics(IReadOnlyList<RelicBadge> relics) => screen.SetRelics(relics);
+
+        public override void UseSettings(int speed, bool autoBattle) => screen.UseSettings(speed, autoBattle);
+
+        private void OnSettingsChanged() => ChangeSettings(screen.Speed, screen.AutoBattleSetting);
 
         private void OnClosed(ResultView result)
         {
