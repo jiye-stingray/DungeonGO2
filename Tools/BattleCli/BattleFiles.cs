@@ -24,11 +24,20 @@ internal static class BattleFiles
     public static BattleSimulation Load(string configPath, string statusesPath, string skillsPath, string battlePath, int seed) =>
         Start(LoadSetup(configPath, statusesPath, skillsPath, battlePath, seed));
 
-    /// <summary>파일이 말하는 전투의 준비물. 돌리기 전에 바꿔 볼 수 있게 전투를 만들지 않고 돌려준다. 값의 범위는 전투를 만들 때 확인한다.</summary>
-    public static BattleSetup LoadSetup(string configPath, string statusesPath, string skillsPath, string battlePath, int seed)
+    public static BattleSimulation Load(string configPath, IReadOnlyList<string> statusesPaths, IReadOnlyList<string> skillsPaths, string battlePath, int seed) =>
+        Start(LoadSetup(configPath, statusesPaths, skillsPaths, battlePath, seed));
+
+    public static BattleSetup LoadSetup(string configPath, string statusesPath, string skillsPath, string battlePath, int seed) =>
+        LoadSetup(configPath, new[] { statusesPath }, new[] { skillsPath }, battlePath, seed);
+
+    /// <summary>
+    /// 파일이 말하는 전투의 준비물. 돌리기 전에 바꿔 볼 수 있게 전투를 만들지 않고 돌려준다. 값의 범위는 전투를 만들 때 확인한다.
+    /// 상태와 스킬은 파일 여러 개를 한 표로 읽는다. id 가 파일을 건너 겹치면 거절한다.
+    /// </summary>
+    public static BattleSetup LoadSetup(string configPath, IReadOnlyList<string> statusesPaths, IReadOnlyList<string> skillsPaths, string battlePath, int seed)
     {
         var config = Read<ConfigFile>(configPath);
-        var skills = SkillFiles.Load(skillsPath, StatusFiles.Load(statusesPath));
+        var skills = SkillFiles.Load(skillsPaths, StatusFiles.Load(statusesPaths));
         var battle = Read<SetupFile>(battlePath);
         var setup = new BattleSetup
         {
@@ -86,6 +95,7 @@ internal static class BattleFiles
             BaseStats = unit.Stats == null ? null : new StatBlock(PerStat("stats", unit.Stats, (_, value) => value)),
             Modifiers = unit.Modifiers?.Select(ToModifier).ToList(),
             InitialEnergy = unit.InitialEnergy,
+            StartHp = unit.StartHp,
             Skills = unit.Skills?.Select(skill => ToSkill(skill, skills)).ToList(),
             ImmuneCategories = unit.ImmuneCategories?.Select(name => Named<StatusCategory>("immuneCategories", name)).ToList()
         };
@@ -119,7 +129,7 @@ internal static class BattleFiles
 
     private static SkillSetup ToSkill(OwnedSkillFile skill, Dictionary<string, SkillDef> skills)
     {
-        return skill == null ? null : new SkillSetup(Find(skill.Id, skills), Named<SkillSource>("skill source", skill.Source));
+        return skill == null ? null : new SkillSetup(Find(skill.Id, skills), Named<SkillSource>("skill source", skill.Source), skill.Level);
     }
 
     private static CompanionSetup ToCompanion(CompanionFile companion, Dictionary<string, SkillDef> skills)
@@ -234,6 +244,7 @@ internal static class BattleFiles
         public required Dictionary<string, StatNumber> Stats { get; set; }
         public List<ModifierFile> Modifiers { get; set; } = new List<ModifierFile>();
         public int? InitialEnergy { get; set; }
+        public int? StartHp { get; set; }
         public List<OwnedSkillFile> Skills { get; set; } = new List<OwnedSkillFile>();
         public List<string> ImmuneCategories { get; set; } = new List<string>();
     }
@@ -257,6 +268,7 @@ internal static class BattleFiles
     {
         public required string Id { get; set; }
         public required string Source { get; set; }
+        public int? Level { get; set; }
     }
 
     private sealed class CompanionFile

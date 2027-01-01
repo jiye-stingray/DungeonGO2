@@ -7,14 +7,20 @@ using DungeonGO2.Battle;
 /// <summary>스킬 정의 파일의 모양과 SkillDef 로 옮기는 방법. 잘못된 값은 스킬과 효과의 자리를 댄 ArgumentException 이다.</summary>
 internal static class SkillFiles
 {
-    public static Dictionary<string, SkillDef> Load(string path, IReadOnlyDictionary<string, StatusDef> statuses)
+    public static Dictionary<string, SkillDef> Load(string path, IReadOnlyDictionary<string, StatusDef> statuses) => Load(new[] { path }, statuses);
+
+    /// <summary>여러 파일의 스킬을 한 표로 읽는다. 상태는 모든 파일이 같은 표를 쓴다. 파일을 건너 같은 id 가 있어도 거절한다.</summary>
+    public static Dictionary<string, SkillDef> Load(IEnumerable<string> paths, IReadOnlyDictionary<string, StatusDef> statuses)
     {
         var skills = new Dictionary<string, SkillDef>();
-        foreach (var file in BattleFiles.Read<List<SkillFile>>(path))
+        foreach (var path in paths)
         {
-            if (file == null) throw new ArgumentException(path + ": skills has a null value");
-            var skill = BattleFiles.At("skill " + file.Id, () => ToSkill(file, statuses));
-            if (!skills.TryAdd(skill.Id, skill)) throw new ArgumentException("skill " + skill.Id + " is defined twice");
+            foreach (var file in BattleFiles.Read<List<SkillFile>>(path))
+            {
+                if (file == null) throw new ArgumentException(path + ": skills has a null value");
+                var skill = BattleFiles.At("skill " + file.Id, () => ToSkill(file, statuses));
+                if (!skills.TryAdd(skill.Id, skill)) throw new ArgumentException("skill " + skill.Id + " is defined twice");
+            }
         }
 
         return skills;
@@ -22,12 +28,15 @@ internal static class SkillFiles
 
     private static SkillDef ToSkill(SkillFile skill, IReadOnlyDictionary<string, StatusDef> statuses)
     {
+        if (skill.Name == null) throw new ArgumentException("name is missing");
         if (skill.Effects == null) throw new ArgumentException("effects is null");
         if (skill.CooldownTurns != 0) throw new ArgumentException("cooldownTurns is not supported, it must be 0");
 
         var def = new SkillDef(skill.Id, BattleFiles.Named<SkillTrigger>("trigger", skill.Trigger), BattleFiles.Named<TargetType>("targetType", skill.TargetType),
             skill.Effects.Select((effect, i) => BattleFiles.At("effects[" + i + "]", () => ToEffect(effect, statuses))).ToList(),
-            skill.Cost, skill.TriggerParam, skill.Chance, skill.MaxTriggersPerTurn, skill.Name, skill.VfxKey, ToLevels(skill.LevelTable));
+            skill.Cost, skill.TriggerParam, skill.Chance, skill.MaxTriggersPerTurn, skill.Name, skill.VfxKey, ToLevels(skill.LevelTable),
+            skill.ConditionalDamage == null ? null : BattleFiles.At("conditionalDamage", () => ToConditional(skill.ConditionalDamage, statuses)),
+            skill.TriggerAction == null ? (ActionType?)null : BattleFiles.Named<ActionType>("triggerAction", skill.TriggerAction));
         if (def.Kind != BattleFiles.Named<SkillKind>("kind", skill.Kind)) throw new ArgumentException("kind of " + def.Trigger + " must be " + def.Kind);
         return def;
     }
@@ -85,10 +94,19 @@ internal static class SkillFiles
         return def;
     }
 
+    private static ConditionalDamage ToConditional(ConditionalDamageFile conditional, IReadOnlyDictionary<string, StatusDef> statuses)
+    {
+        if (!statuses.TryGetValue(conditional.StatusId, out var status)) throw new ArgumentException("statusId is unknown: " + conditional.StatusId);
+        return new ConditionalDamage(status, conditional.MinStacks, BattleFiles.Named<DamageKind>("damageKind", conditional.DamageKind), conditional.BonusPercent);
+    }
+
     private static Dictionary<int, SkillLevel> ToLevels(Dictionary<int, LevelFile> levels)
     {
         return levels?.ToDictionary(level => level.Key,
-            level => level.Value == null ? null : new SkillLevel(level.Value.CoefPercent, level.Value.MaxHpPercent, level.Value.Chance));
+            level => level.Value == null ? null : new SkillLevel(level.Value.CoefPercent, level.Value.MaxHpPercent, level.Value.Chance, level.Value.BonusPercent,
+                level.Value.Effects?.ToDictionary(effect => effect.Key,
+                    effect => effect.Value == null ? null : new EffectLevel(effect.Value.CoefPercent, effect.Value.MaxHpPercent, effect.Value.Hits,
+                        effect.Value.Chance, effect.Value.Stacks, effect.Value.EnergyAmount))));
     }
 
     private sealed class SkillFile
@@ -105,7 +123,17 @@ internal static class SkillFiles
         public int? MaxTriggersPerTurn { get; set; }
         public int CooldownTurns { get; set; }
         public Dictionary<int, LevelFile> LevelTable { get; set; }
+        public ConditionalDamageFile ConditionalDamage { get; set; }
+        public string TriggerAction { get; set; }
         public string VfxKey { get; set; }
+    }
+
+    private sealed class ConditionalDamageFile
+    {
+        public required string StatusId { get; set; }
+        public required int MinStacks { get; set; }
+        public required string DamageKind { get; set; }
+        public required StatNumber BonusPercent { get; set; }
     }
 
     /// <summary>종류마다 쓰는 값이 다르다. 적지 않은 값은 null 이다.</summary>
@@ -148,5 +176,18 @@ internal static class SkillFiles
         public StatNumber? CoefPercent { get; set; }
         public StatNumber? MaxHpPercent { get; set; }
         public int? Chance { get; set; }
+        public StatNumber? BonusPercent { get; set; }
+        /// <summary>효과 목록의 자리마다 바뀌는 값.</summary>
+        public Dictionary<int, EffectLevelFile> Effects { get; set; }
+    }
+
+    private sealed class EffectLevelFile
+    {
+        public StatNumber? CoefPercent { get; set; }
+        public StatNumber? MaxHpPercent { get; set; }
+        public int? Hits { get; set; }
+        public int? Chance { get; set; }
+        public int? Stacks { get; set; }
+        public int? EnergyAmount { get; set; }
     }
 }

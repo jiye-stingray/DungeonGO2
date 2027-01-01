@@ -65,7 +65,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("ActionTarget is only", () => Def(target: TargetType.ActionTarget));
 
             yield return Wrong("levelTable 1 has another coefPercent", () => Def(levels: Levels(1, new SkillLevel(coefPercent: 101))));
-            yield return Wrong("levelTable 1 has another maxHpPercent", () => Def(levels: Levels(1, new SkillLevel(maxHpPercent: 10))));
+            yield return Wrong("levelTable 1: no effect has maxHpPercent", () => Def(levels: Levels(1, new SkillLevel(maxHpPercent: 10))));
             yield return Wrong("levelTable 1 has another chance", () => Def(SkillTrigger.OnKill, chance: 30, levels: Levels(1, new SkillLevel(chance: 31))));
             yield return Wrong("levelTable 1 has another chance than", () => Def(SkillTrigger.OnKill, chance: 30, levels: Levels(1, new SkillLevel(chance: 29))));
             yield return Wrong("levelTable 1 has another maxHpPercent than", () => Def(SkillTrigger.OnKill, TargetType.Self, new HealEffect(maxHpPercent: 1), levels: Levels(1, new SkillLevel(maxHpPercent: Tenths(15)))));
@@ -143,16 +143,18 @@ namespace DungeonGO2.Tests.EditMode.Battle
             foreach (SkillTrigger trigger in Enum.GetValues(typeof(SkillTrigger)))
             {
                 var needsParam = trigger == SkillTrigger.OnHpBelow || trigger == SkillTrigger.OnEveryNRounds;
-                var def = Def(trigger, param: needsParam ? 2 : (int?)null);
+                var def = trigger == SkillTrigger.Always
+                    ? new SkillDef("s", trigger, TargetType.Self, new EffectDef[0], conditionalDamage: new ConditionalDamage(Burn, 1, DamageKind.Skill, 50))
+                    : Def(trigger, param: needsParam ? 2 : (int?)null);
 
                 Assert.AreEqual(trigger == SkillTrigger.OnSelect ? SkillKind.Active : SkillKind.Passive, def.Kind);
             }
         }
 
         [Test]
-        public void HigherLevels_AreKeptButNotUsed()
+        public void LevelOne_UsesTheBaseValues()
         {
-            var levels = new Dictionary<int, SkillLevel> { { 1, new SkillLevel(coefPercent: 100) }, { 2, new SkillLevel(coefPercent: 300, chance: 50) } };
+            var levels = new Dictionary<int, SkillLevel> { { 1, new SkillLevel(coefPercent: 100) }, { 2, new SkillLevel(coefPercent: 300) } };
             var kit = UseFirstSkill(Setup(Player(atk: 100, energy: new EnergySetup(3, 1, 0, 0), skills: Def(levels: levels)), Enemy(0)));
             levels.Clear();
 

@@ -41,8 +41,11 @@ namespace DungeonGO2.Battle
     /// <summary>Active 는 골라서 쓰고 Passive 는 조건이 맞으면 스스로 발동한다.</summary>
     public enum SkillKind { Active, Passive }
 
-    /// <summary>스킬이 발동하는 때. OnSelect 만 능동이다. 행동 뒤에는 OnAfterAction 이 OnKill 보다, 피해 뒤에는 OnHpBelow 가 OnHitTaken 보다 먼저다.</summary>
-    public enum SkillTrigger { OnSelect, OnBattleStart, OnRoundStart, OnTurnStart, OnAttack, OnAfterAction, OnHitTaken, OnKill, OnHpBelow, OnEveryNRounds, OnTurnEnd }
+    /// <summary>
+    /// 스킬이 발동하는 때. OnSelect 만 능동이다. 행동 뒤에는 OnAfterAction 이 OnKill 보다, 피해 뒤에는 OnHpBelow 가 OnHitTaken 보다 먼저다.
+    /// Always 는 발동하지 않고 늘 켜져 있는 패시브다. 효과 없이 조건부 피해만 가진다.
+    /// </summary>
+    public enum SkillTrigger { OnSelect, OnBattleStart, OnRoundStart, OnTurnStart, OnAttack, OnAfterAction, OnHitTaken, OnKill, OnHpBelow, OnEveryNRounds, OnTurnEnd, Always }
 
     /// <summary>스킬이 온 곳. 스킬 번호, 슬롯, 같은 트리거의 발동은 이 순서를 따른다.</summary>
     public enum SkillSource { Character, Weapon, Pet, Talent, Run, Monster }
