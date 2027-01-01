@@ -206,9 +206,8 @@ namespace DungeonGO2.CardScreen
         private void DrawTopBar(CardFlow flow, CardButton pressed)
         {
             PixelShapes.Panel(_p, 0, 0, ScreenLayout.Width, 24, Order);
-            _p.Text(G7, flow.PlaceLabel, 3, 3, Palette.Stone3, Order);
-            _p.Text(G9, flow.PlaceValue, 14, 12, Palette.White, Order, TextAlign.Center);
-            _p.Text(G9, flow.Title, 30, 8, Palette.Gold, Order);
+            TopBarPlace(_p, G7, flow.PlaceLabel, flow.PlaceValue, Order);
+            _p.Text(G9, flow.Title, TopBarTitleX, TopBarTitleY, Palette.Gold, Order);
             if (flow.Stage != CardStage.Offer) return;
 
             var armed = flow.SkipArmed;
@@ -217,6 +216,19 @@ namespace DungeonGO2.CardScreen
             var label = _p.TextSprite(G7, armed ? "한 번 더" : "건너뛰기", Palette.White, armed ? Palette.Outline : (Color32?)null);
             _p.Sprite(label, face.x + (face.width - PixelSnap.Width(label)) / 2, face.y + 4 - (armed ? 1 : 0), Order);
             AddTarget(new CardTarget(at, CardButton.Skip, -1));
+        }
+
+        /// <summary>위 막대 아랫줄 제목의 왼쪽 위. 윗줄은 <see cref="TopBarPlace"/> 의 자리다.</summary>
+        public const int TopBarTitleX = 4;
+        public const int TopBarTitleY = 13;
+
+        /// <summary>
+        /// 위 막대 윗줄: 작은 글자(회색)와 그 옆의 값(흰색). 패널 윗변의 밝은 줄과 1px 떨어지고, 아랫줄의 제목, 오른쪽의 건너뛰기와도 떨어져 있다.
+        /// </summary>
+        public static void TopBarPlace(PixelPainter p, PixelFont g7, string label, string value, int order)
+        {
+            var w = p.Text(g7, label ?? "", TopBarTitleX, 3, Palette.Stone3, order).x;
+            p.Text(g7, value ?? "", TopBarTitleX + w + 4, 3, Palette.White, order);
         }
 
         // ---------------------------------------------------------------- 카드

@@ -18,7 +18,7 @@ namespace DungeonGO2.AdventureScreen
     /// <summary>
     /// 게임 한 판: 시작 화면 → 갈림길과 방들 → 결과 → 시작 화면. 모험 규칙은 <see cref="AdventureSession"/> 의 창구로만 부르고,
     /// 전투는 <see cref="RunBattleHost"/>, 카드 3택과 칸 교체는 카드 화면(<see cref="CardFlow"/>), 나머지 방은 <see cref="AdventureScreen"/> 이 보인다.
-    /// 차례가 바뀔 때마다 저장하고, 저장이 실패하면 막지 않고 띠로 알린다. 같은 런 시드와 같은 선택이면 화면 없이 돌린 모험과 결과가 같다.
+    /// 차례가 바뀔 때마다(판은 승패가 난 때, 카드 화면은 3택·교체·고른 뒤마다) 저장하고, 저장이 실패하면 막지 않고 띠로 알린다. 같은 런 시드와 같은 선택이면 화면 없이 돌린 모험과 결과가 같다.
     /// </summary>
     public sealed class AdventureGame : MonoBehaviour
     {
@@ -91,15 +91,18 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>떠 있는 카드 화면. 없으면 null.</summary>
         public CardFlow Flow { get; private set; }
         public CardScreenPainter CardPainter => _cards;
-        /// <summary>판을 싸우는 중이다.</summary>
-        public bool InBattle => Adventure != null && Adventure.Phase == AdventurePhase.Battle && Flow == null && !ShowingStart;
+        /// <summary>판이 떠 있다. 승패가 나 결과 창이 떠 있는 동안도 포함한다.</summary>
+        public bool InBattle => Adventure != null && Flow == null && !ShowingStart && (_battleDecided || Adventure.Phase == AdventurePhase.Battle);
         /// <summary>시작 화면이 떠 있다.</summary>
         public bool ShowingStart { get; private set; }
         /// <summary>저장 실패 띠의 글. 보이지 않으면 null.</summary>
         public string Warning => _warningUntil > Clock() ? SaveFailedText : null;
 
         private float _warningUntil = float.NegativeInfinity;
-        private bool _flowSaved;
+        /// <summary>카드 화면에서 마지막으로 저장한 단계.</summary>
+        private CardStage _savedStage;
+        /// <summary>판의 승패를 모험에 넣었고 전투 결과 창이 떠 있다.</summary>
+        private bool _battleDecided;
 
         /// <summary>판이 시작될 때.</summary>
         public event Action BattleStarted;
@@ -137,6 +140,7 @@ namespace DungeonGO2.AdventureScreen
             root.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(-ScreenLayout.Width / 2, ScreenLayout.Height / 2));
             _cards = new CardScreenPainter(root.transform, screen.art.card, spriteMaterial);
             screen.Picked += OnPicked;
+            battleHost.Decided += OnBattleDecided;
             battleHost.Finished += OnBattleFinished;
             battleHost.SettingsChanged += OnSettingsChanged;
             _store = Storage == null ? DeviceSave.Open() : new SaveStore(Storage);
@@ -149,6 +153,7 @@ namespace DungeonGO2.AdventureScreen
             if (screen != null) screen.Picked -= OnPicked;
             if (battleHost != null)
             {
+                battleHost.Decided -= OnBattleDecided;
                 battleHost.Finished -= OnBattleFinished;
                 battleHost.SettingsChanged -= OnSettingsChanged;
             }
@@ -167,7 +172,6 @@ namespace DungeonGO2.AdventureScreen
             if (fresh) saved = WithStartCollections(saved);
             Saved = saved;
             Adventure = _load.Adventure;
-            if (Adventure != null && Adventure.Phase == AdventurePhase.Replace) Adventure.Submit(AdventureChoice.Cancel);
             battleHost.UseSettings(Saved.Settings.Speed, Saved.Settings.AutoBattle);
             if (fresh) Save();
             ShowStart();
@@ -211,12 +215,9 @@ namespace DungeonGO2.AdventureScreen
             }
         }
 
-        /// <summary>
-        /// 지금 상태를 저장한다. 교체 화면은 3택의 한 걸음이라 저장하지 않는다(이으면 3택부터). 실패하면 띠를 띄우고 게임은 이어 간다.
-        /// </summary>
+        /// <summary>지금 상태를 저장한다. 실패하면 띠를 띄우고 게임은 이어 간다.</summary>
         private void Save()
         {
-            if (Adventure != null && Adventure.Phase == AdventurePhase.Replace) return;
             var data = Saved.WithRun(Adventure == null ? null : SavedRun.Of(Adventure));
             SaveCount++;
             try
@@ -275,6 +276,7 @@ namespace DungeonGO2.AdventureScreen
             _down = null;
             _cards.Clear();
             ShowingStart = false;
+            _battleDecided = false;
             var a = Adventure;
             switch (a.Phase)
             {
@@ -286,14 +288,11 @@ namespace DungeonGO2.AdventureScreen
                     battleHost.Play(a.PrepareBattle);
                     BattleStarted?.Invoke();
                     return;
-                case AdventurePhase.Replace:
-                    a.Submit(AdventureChoice.Cancel);
-                    Enter();
-                    return;
                 case AdventurePhase.Offer:
+                case AdventurePhase.Replace:
                     screen.Hide();
-                    _flowSaved = false;
                     Flow = new CardFlow(new AdventureCardRun(a, PetsOf(a)), _texts, settings.ToTimings(), Clock());
+                    _savedStage = Flow.Stage;
                     break;
                 case AdventurePhase.Crossroad: screen.Show(_views.Crossroad(a)); break;
                 case AdventurePhase.Relic: screen.Show(_views.RelicPick(a)); break;
@@ -381,12 +380,22 @@ namespace DungeonGO2.AdventureScreen
             }
         }
 
+        /// <summary>승패가 나 결과 창이 뜬 때. 결과 창을 닫기 전에 꺼도 이 판을 다시 하지 않게 바로 모험에 넣고 저장한다(기획서 11 규칙 7-3).</summary>
+        private void OnBattleDecided(Result result, int hpLeft)
+        {
+            if (_battleDecided || !InBattle) return;
+            Adventure.FinishBattle(result, hpLeft);
+            _battleDecided = true;
+            Save();
+        }
+
+        /// <summary>결과 창을 닫았다. 승패를 알리지 않는 곳이면 여기서 넣는다.</summary>
         private void OnBattleFinished(Result result, int hpLeft)
         {
-            if (!InBattle) return;
-            Adventure.FinishBattle(result, hpLeft);
+            if (!_battleDecided) OnBattleDecided(result, hpLeft);
+            if (!_battleDecided) return;
+            _battleDecided = false;
             battleHost.Hide();
-            Save();
             Enter();
         }
 
@@ -400,10 +409,10 @@ namespace DungeonGO2.AdventureScreen
                 screen.KeepFit();
                 Flow.Update(Clock());
                 HandleInput();
-                // 고른 것은 연출을 기다리지 않고 바로 저장한다. 교체 화면은 3택의 한 걸음이라 고르기가 끝날 때 저장한다.
-                if (Flow.Stage == CardStage.Picked && !_flowSaved)
+                // 단계(3택, 교체, 고른 뒤)가 바뀌면 연출을 기다리지 않고 바로 저장한다.
+                if (Flow.Stage != _savedStage)
                 {
-                    _flowSaved = true;
+                    _savedStage = Flow.Stage;
                     Save();
                 }
 

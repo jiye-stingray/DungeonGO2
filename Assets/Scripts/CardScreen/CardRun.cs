@@ -17,6 +17,8 @@ namespace DungeonGO2.CardScreen
         bool ShowingOffer { get; }
         /// <summary>런 칸이 찬 채 새 능동 스킬을 골라 버릴 칸을 고르는 중이다.</summary>
         bool ShowingReplace { get; }
+        /// <summary>교체 화면에서 들고 있는 3택 자리. 교체 중이 아니면 null.</summary>
+        int? PendingPick { get; }
         /// <summary>3택의 카드 수.</summary>
         int OfferCount { get; }
         /// <summary>3택의 한 자리를 고르면 무엇이 되는지.</summary>
@@ -29,7 +31,7 @@ namespace DungeonGO2.CardScreen
         /// <summary>교체 화면에서 그 칸을 버릴 수 있다.</summary>
         bool CanReplace(int skillSlot);
 
-        /// <summary>위 막대 왼쪽의 작은 글자("전투", "스테이지")와 그 아래 값("2/5", "2-3").</summary>
+        /// <summary>위 막대 윗줄의 작은 글자("전투", "스테이지")와 그 옆 값("2/5", "2-3").</summary>
         string PlaceLabel { get; }
         string PlaceValue { get; }
         /// <summary>엘리트나 보스를 이긴 뒤의 3택이다.</summary>
@@ -59,6 +61,7 @@ namespace DungeonGO2.CardScreen
         public RunSession Session => _run;
         public bool ShowingOffer => _run.Phase == RunPhase.Offer;
         public bool ShowingReplace => _run.Phase == RunPhase.Replace;
+        public int? PendingPick => _run.State.PendingPick;
         public int OfferCount => _run.Offer.AugmentIds.Count;
         public OfferCard Preview(int offerSlot) => _run.Preview(offerSlot);
         public bool Pick(int offerSlot) => _run.Submit(RunChoice.Pick(offerSlot));

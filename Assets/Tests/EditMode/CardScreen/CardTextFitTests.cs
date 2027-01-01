@@ -19,9 +19,9 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
         private const int CardTextWidth = 118;
         /// <summary>레벨 칩: 카드 x+36 에서 안쪽 오른쪽 끝(x+157)까지.</summary>
         private const int ChipWidth = 121;
-        /// <summary>위 막대 제목: x30 에서 건너뛰기 버튼(x134) 앞까지. 고른 뒤에는 버튼이 없어 오른쪽 끝(x177)까지.</summary>
-        private const int OfferTitleWidth = 102;
-        private const int PickedTitleWidth = 147;
+        /// <summary>위 막대 아랫줄 제목: 제목 자리에서 건너뛰기 버튼 2px 앞까지. 고른 뒤에는 버튼이 없어 오른쪽 끝(x177)까지.</summary>
+        private static readonly int OfferTitleWidth = CardScreenPainter.SkipButton.x - 2 - CardScreenPainter.TopBarTitleX;
+        private const int PickedTitleWidth = 177 - CardScreenPainter.TopBarTitleX;
         /// <summary>교체 화면 칸 줄의 스킬 이름: x+30 에서 "버림" 표(xMax-50) 앞까지.</summary>
         private const int RowNameWidth = 78;
         private const int ReplaceLabelWidth = CardScreenPainter.ReplaceLabelWidth;
