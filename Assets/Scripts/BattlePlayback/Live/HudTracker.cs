@@ -63,6 +63,16 @@ namespace DungeonGO2.Battle.Playback
             return ReadOnlyItems.Of(shown);
         }
 
+        /// <summary>
+        /// 내 입력을 기다리는 동안 탭으로 옮긴 마커를 바로 보인다. 재생할 것이 없는 사람의 입력이라 이벤트를 기다리지 않는다.
+        /// 같은 FocusChanged 이벤트가 다음 토막에 실려 와도 값은 같다.
+        /// </summary>
+        public void ShowFocus(int unitId)
+        {
+            _focus = unitId;
+            Current = Snapshot();
+        }
+
         /// <summary>토막의 남은 이벤트를 모두 넣고 토막 끝의 값으로 맞춘다. 새로 넣은 이벤트를 돌려준다.</summary>
         public IReadOnlyList<BattleEvent> FinishPart()
         {

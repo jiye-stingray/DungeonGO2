@@ -150,6 +150,7 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             var tap = enemyTargets[turn % enemyTargets.Length];
             Tap(tap.Rect);
             Assert.AreEqual(tap.UnitId, live.State.Focus.UnitId, "누른 적에게 마커가 간다");
+            Assert.AreEqual(tap.UnitId, _screen.Tracker.Current.FocusId, "화면의 마커도 행동을 내기 전에 옮겨진다");
             inputs.Add(new Input { Step = live.Steps, Kind = "focus", Value = tap.UnitId.Value });
 
             var slots = live.State.Slots.InstanceIds;
@@ -236,7 +237,7 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
                 Assert.AreEqual(unit.CurrentHp, shown.Hp, "unit " + unit.UnitId + " HP");
                 Assert.AreEqual(unit.Shield, shown.Shield, "unit " + unit.UnitId + " 쉴드");
                 Assert.AreEqual(unit.IsAlive, shown.IsAlive, "unit " + unit.UnitId);
-                Assert.AreEqual(unit.Energy, _screen.Tracker.Current.Units[unit.UnitId].Energy ?? unit.Energy, "unit " + unit.UnitId + " 에너지");
+                Assert.AreEqual(unit.Energy, _screen.Tracker.Current.Units[unit.UnitId].Energy, "unit " + unit.UnitId + " 에너지");
             }
 
             Assert.AreEqual(state.Round, _screen.Tracker.Current.Round, "라운드");

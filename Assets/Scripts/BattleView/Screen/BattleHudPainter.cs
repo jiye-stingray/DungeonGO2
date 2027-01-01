@@ -44,6 +44,8 @@ namespace DungeonGO2.Battle.View.Screen
         private readonly SpriteBoxes _boxes;
         private readonly Material _stone;
         private readonly List<HudTarget> _targets = new List<HudTarget>();
+        /// <summary>이번에 그린 유닛마다 머리 위 줄의 맨 위 가운데. 잠깐 뜨는 글자를 그 위에 둔다.</summary>
+        private readonly Dictionary<int, Vector2Int> _headTops = new Dictionary<int, Vector2Int>();
 
         public BattleHudPainter(Transform canvasRoot, BattleScreenArt art, Material spriteMaterial)
         {
@@ -83,6 +85,7 @@ namespace DungeonGO2.Battle.View.Screen
         {
             _p.Begin();
             _targets.Clear();
+            _headTops.Clear();
 
             DrawField(fit.VisibleCanvas);
             if (s.Units != null && s.Hud != null) DrawBattle(s);
@@ -163,8 +166,7 @@ namespace DungeonGO2.Battle.View.Screen
 
             foreach (var unit in s.Units)
             {
-                if (!s.Feet.TryGetValue(unit.UnitId, out var feet) || !s.UnitSprites.TryGetValue(unit.UnitId, out var sprite)) continue;
-                var box = _boxes.Of(sprite);
+                if (!s.Feet.TryGetValue(unit.UnitId, out var feet) || !s.UnitBoxes.TryGetValue(unit.UnitId, out var box)) continue;
                 if (unit.Side == Side.Enemy) box = box.Flipped;
                 var hudUnit = unit.UnitId < hud.Units.Count ? hud.Units[unit.UnitId] : null;
                 var statuses = hudUnit?.Statuses.Where(status => _art.StatusIcon(status.IconKey) != null).ToArray() ?? new HudStatus[0];
@@ -179,6 +181,7 @@ namespace DungeonGO2.Battle.View.Screen
         private void DrawPlayer(UnitSnapshot unit, HudUnit hud, HudStatus[] statuses, SpriteBox box, HudScene s)
         {
             var block = ScreenLayout.PlayerBlockOf(box, hud?.MaxEnergy ?? 0, statuses.Length);
+            _headTops[unit.UnitId] = block.Top;
             if (block.Statuses.HasValue) StatusRow(block.Statuses.Value.x, block.Statuses.Value.y, statuses);
             PixelShapes.HpBar(_p, block.Hp.x, block.Hp.y, block.Hp.width, block.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
             _p.Text(G7, $"{unit.Hp}/{unit.MaxHp}", block.Number.x, block.Number.y, Palette.White, OverlayOrder, TextAlign.Center, Palette.Outline);
@@ -200,6 +203,7 @@ namespace DungeonGO2.Battle.View.Screen
             var hpText = boss ? G7.Measure(unit.Hp.ToString(), outline: true).y : 0;
             var maxEnergy = boss && hud?.Energy != null ? hud.MaxEnergy : 0;
             var head = ScreenLayout.EnemyHeadOf(feet, box, boss, unit.Shield > 0, maxEnergy, hpText, statuses.Length);
+            _headTops[unit.UnitId] = head.Top;
             PixelShapes.HpBar(_p, head.Hp.x, head.Hp.y, head.Hp.width, head.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
             if (head.Energy.HasValue)
             {
@@ -240,9 +244,9 @@ namespace DungeonGO2.Battle.View.Screen
         {
             foreach (var notice in s.Notices)
             {
-                if (!s.Feet.TryGetValue(notice.Key, out var feet) || !s.UnitSprites.TryGetValue(notice.Key, out var sprite)) continue;
-                var ink = ScreenLayout.InkRect(feet, _boxes.Of(sprite));
-                _p.Text(G9, notice.Value, feet.x, ink.y - 14, Palette.Mist, ToastOrder - 1, TextAlign.Center, Palette.Outline);
+                if (!_headTops.TryGetValue(notice.Key, out var top)) continue;
+                var height = G9.Measure(notice.Value, outline: true).y;
+                _p.Text(G9, notice.Value, top.x, top.y - height - 1, Palette.Mist, ToastOrder - 1, TextAlign.Center, Palette.Outline);
             }
         }
 

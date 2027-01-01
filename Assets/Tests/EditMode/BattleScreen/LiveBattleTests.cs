@@ -249,6 +249,31 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
         }
 
         [Test]
+        public void TappedFocus_ShowsBeforeTheActionIsPlayed()
+        {
+            var live = new LiveBattle(Setup("sample-battle.json", 918273), new TemporaryBattleRules());
+            var tracker = new HudTracker(live.StartHud, live.StatusDefs);
+            while (!live.WaitingForInput)
+            {
+                var part = live.Next();
+                tracker.BeginPart(part);
+                tracker.FinishPart();
+            }
+
+            var other = live.State.Units.Last(unit => unit.Side == Side.Enemy && unit.IsAlive).UnitId;
+            Assert.AreNotEqual(other, tracker.Current.FocusId);
+            Assert.IsTrue(live.SetFocus(other));
+            tracker.ShowFocus(other);
+            Assert.AreEqual(other, tracker.Current.FocusId);
+
+            Assert.IsTrue(live.Submit(ActionType.BasicAttack));
+            var next = live.Next();
+            tracker.BeginPart(next);
+            tracker.ShowUpTo(next.Events.First().Seq);
+            Assert.AreEqual(other, tracker.Current.FocusId, "다음 토막의 FocusChanged 가 와도 같은 값이다");
+        }
+
+        [Test]
         public void Hud_DoesNotShowEventsThePlaybackHasNotReached()
         {
             var played = PlayByButtons(Setup("boss-battle.json", 918273));

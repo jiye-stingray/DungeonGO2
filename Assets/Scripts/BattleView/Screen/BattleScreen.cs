@@ -60,6 +60,9 @@ namespace DungeonGO2.Battle.View.Screen
 
         private readonly Dictionary<int, Vector2Int> _feet = new Dictionary<int, Vector2Int>();
         private readonly Dictionary<int, Sprite> _sprites = new Dictionary<int, Sprite>();
+        private readonly Dictionary<int, SpriteBox> _boxes = new Dictionary<int, SpriteBox>();
+        private PickView[] _picks;
+        private int _speedAt;
         private readonly Dictionary<int, string> _statusOfInstance = new Dictionary<int, string>();
         private readonly Dictionary<int, float> _passiveLitUntil = new Dictionary<int, float>();
         private readonly Dictionary<int, (string Text, float Until)> _notices = new Dictionary<int, (string, float)>();
@@ -124,6 +127,7 @@ namespace DungeonGO2.Battle.View.Screen
             _battleIndex = index;
             _live = new LiveBattle(setup, new TemporaryBattleRules());
             _speed = _live.State.Speed;
+            _speedAt = Math.Max(0, IndexOf(_live.SpeedOptions, _speed));
             _tracker = new HudTracker(_live.StartHud, _live.StatusDefs);
             _part = null;
             _result = null;
@@ -135,11 +139,13 @@ namespace DungeonGO2.Battle.View.Screen
             _statusOfInstance.Clear();
             _feet.Clear();
             _sprites.Clear();
+            _boxes.Clear();
             foreach (var unit in _live.Start)
             {
                 _feet[unit.UnitId] = FeetOf(unit, _live.Start);
                 var sprites = director.art.For(unit.SourceId, unit.Side);
                 _sprites[unit.UnitId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
+                _boxes[unit.UnitId] = _hud.Boxes.Union(sprites.idle.Concat(sprites.run).Append(sprites.hit));
             }
 
             director.Begin(_live.Start);
@@ -150,6 +156,7 @@ namespace DungeonGO2.Battle.View.Screen
         {
             _picking = true;
             _result = null;
+            _picks = null;
         }
 
         /// <summary>내 턴에 일반 공격을 낸다. 입력을 기다리지 않으면 무시한다.</summary>
@@ -182,7 +189,12 @@ namespace DungeonGO2.Battle.View.Screen
         }
 
         /// <summary>적을 탭해 마커를 옮긴다. 내 입력을 기다릴 때만 받는다(03 규칙 2-3).</summary>
-        public bool TapEnemy(int unitId) => AwaitingInput && _live.SetFocus(unitId);
+        public bool TapEnemy(int unitId)
+        {
+            if (!AwaitingInput || !_live.SetFocus(unitId)) return false;
+            _tracker.ShowFocus(unitId);
+            return true;
+        }
 
         /// <summary>자동전투를 켜고 끈다. 기다리던 턴에 켜면 그 턴부터 바로 고른다(01 규칙 7-3).</summary>
         public void ToggleAuto()
@@ -197,8 +209,8 @@ namespace DungeonGO2.Battle.View.Screen
         {
             if (_live == null) return _speed;
             var options = _live.SpeedOptions;
-            var at = Math.Max(0, IndexOf(options, _speed));
-            _speed = options[(at + 1) % options.Count];
+            _speedAt = (_speedAt + 1) % options.Count;
+            _speed = options[_speedAt];
             _live.SetSpeed(_speed);
             director.SetSpeed(_speed);
             return _speed;
@@ -323,11 +335,11 @@ namespace DungeonGO2.Battle.View.Screen
         /// <summary>데미지 숫자가 뜨는 곳: 머리 위에 쌓은 줄의 맨 위 가운데(캔버스).</summary>
         private Vector2Int HeadTop(int unitId)
         {
-            if (!_feet.TryGetValue(unitId, out var feet) || !_sprites.TryGetValue(unitId, out var sprite)) return new Vector2Int(90, 160);
+            if (!_feet.TryGetValue(unitId, out var feet) || !_boxes.ContainsKey(unitId)) return new Vector2Int(90, 160);
             var unit = director.Cursor != null ? director.Cursor.Model[unitId] : _live.Start[unitId];
             var hud = _tracker?.Current.Units[unitId];
             var statuses = hud?.Statuses.Count(status => screenArt.StatusIcon(status.IconKey) != null) ?? 0;
-            var box = _hud.Boxes.Of(sprite);
+            var box = _boxes[unitId];
             if (unit.Side == Side.Ally) return ScreenLayout.PlayerBlockOf(box, hud?.MaxEnergy ?? 0, statuses).Top;
 
             var boss = unit.UnitType == UnitType.Boss;
@@ -488,6 +500,7 @@ namespace DungeonGO2.Battle.View.Screen
                 scene.Units = model != null ? model.Units : _live.Start;
                 scene.Hud = _tracker.Current;
                 scene.UnitSprites = _sprites;
+                scene.UnitBoxes = _boxes;
                 scene.Feet = _feet;
                 scene.AutoBattle = _live.State.AutoBattle;
                 scene.WaitingForInput = AwaitingInput;
@@ -499,7 +512,9 @@ namespace DungeonGO2.Battle.View.Screen
 
             if (_picking)
             {
-                scene.Picks = battles.Select(PickOf).ToArray();
+                // 판 목록은 고르기를 열 때 한 번 읽는다(테스트가 판을 더하면 다시 읽는다).
+                if (_picks == null || _picks.Length != battles.Length) _picks = battles.Select(PickOf).ToArray();
+                scene.Picks = _picks;
             }
 
             LastScene = scene;

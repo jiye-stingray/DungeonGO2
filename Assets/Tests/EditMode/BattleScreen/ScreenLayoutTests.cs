@@ -21,7 +21,12 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
         private static BattleScreenArt ScreenArt => AssetDatabase.LoadAssetAtPath<BattleScreenArt>("Assets/Data/BattleScreen/BattleScreenArt.asset");
         private static BattlePlaybackArt PlaybackArt => AssetDatabase.LoadAssetAtPath<BattlePlaybackArt>("Assets/Data/BattlePlayback/BattlePlaybackArt.asset");
 
-        private static Sprite Idle(string sourceId) => PlaybackArt.units.First(unit => unit.sourceId == sourceId).idle[0];
+        /// <summary>대기·달리기·맞음 프레임을 모두 합친 상자. 화면도 이 상자로 HUD 자리를 잰다.</summary>
+        private static SpriteBox Frames(SpriteBoxes boxes, string sourceId)
+        {
+            var unit = PlaybackArt.units.First(candidate => candidate.sourceId == sourceId);
+            return boxes.Union(unit.idle.Concat(unit.run).Append(unit.hit));
+        }
 
         private static IEnumerable<TestCaseData> Cases()
         {
@@ -42,7 +47,7 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
             var boxes = new SpriteBoxes(ScreenArt.spriteBoxes);
             var units = new List<(string Name, RectInt[] Rects)>();
 
-            var player = boxes.Of(Idle("player"));
+            var player = Frames(boxes, "player");
             var block = ScreenLayout.PlayerBlockOf(player, 3, StatusChips);
             units.Add(("player", new[]
             {
@@ -54,7 +59,7 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
             for (var order = 0; order < count; order++)
             {
                 var boss = order == bossOrder;
-                var box = boxes.Of(Idle(boss ? "mon_slime_king" : normal)).Flipped;
+                var box = Frames(boxes, boss ? "mon_slime_king" : normal).Flipped;
                 var feet = ScreenLayout.EnemyFeet(order, count, bossOrder);
                 var head = ScreenLayout.EnemyHeadOf(feet, box, boss, true, boss ? 3 : 0, boss ? BossHpTextHeight : 0, StatusChips);
                 var rects = new List<RectInt> { ScreenLayout.InkRect(feet, box), head.Hp, head.Statuses.Value };

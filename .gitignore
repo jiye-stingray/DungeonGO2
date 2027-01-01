@@ -116,3 +116,7 @@ InitTestScene*.unity*
 !/Tools/**/*.sln
 /Tools/**/bin/
 /Tools/**/obj/
+
+# 파이썬 실행 캐시
+__pycache__/
+*.pyc

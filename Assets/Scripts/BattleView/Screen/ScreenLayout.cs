@@ -50,6 +50,22 @@ namespace DungeonGO2.Battle.View.Screen
             return _boxes.TryGetValue(sprite.name, out var box) ? box : SpriteBox.Whole(PixelSnap.Width(sprite), PixelSnap.Height(sprite));
         }
 
+        /// <summary>
+        /// 여러 프레임(대기, 달리기, 맞음)의 불투명 상자를 발 가운데에 맞춰 합친다. HUD 를 이 상자 위에 두면 어느 프레임에서도 그림과 겹치지 않는다.
+        /// </summary>
+        public SpriteBox Union(IEnumerable<Sprite> sprites)
+        {
+            var boxes = sprites.Where(sprite => sprite != null).Select(Of).ToList();
+            if (boxes.Count == 0) return SpriteBox.Whole(16, 16);
+            var width = boxes.Max(box => box.Width);
+            var height = boxes.Max(box => box.Height);
+            int Dx(SpriteBox box) => width / 2 - box.Width / 2;
+            int Dy(SpriteBox box) => height - box.Height;
+            return new SpriteBox(width, height,
+                boxes.Min(box => box.Left + Dx(box)), boxes.Min(box => box.Top + Dy(box)),
+                boxes.Max(box => box.Right + Dx(box)), boxes.Max(box => box.Bottom + Dy(box)));
+        }
+
         [Serializable]
         private sealed class BoxFile
         {

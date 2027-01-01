@@ -58,6 +58,8 @@ namespace DungeonGO2.Battle.View.Screen
         public IReadOnlyDictionary<int, Sprite> UnitSprites;
         /// <summary>unitId → 발 가운데(캔버스).</summary>
         public IReadOnlyDictionary<int, Vector2Int> Feet;
+        /// <summary>unitId → 그 유닛의 모든 프레임을 합친 불투명 상자(뒤집기 전). HUD 자리를 이것으로 잰다.</summary>
+        public IReadOnlyDictionary<int, SpriteBox> UnitBoxes;
         public bool HasPet;
         public List<PassiveView> Passives = new List<PassiveView>();
         public SkillSlotView[] Slots = new SkillSlotView[0];
