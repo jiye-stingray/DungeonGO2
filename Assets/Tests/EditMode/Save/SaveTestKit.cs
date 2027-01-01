@@ -17,6 +17,11 @@ namespace DungeonGO2.Tests.EditMode.Save
         /// <summary>이 번째(1 부터) 동작에서 꺼진다. null 이면 꺼지지 않는다. 쓰기에서 꺼지면 앞 절반만 남는다.</summary>
         public int? CrashAt { get; set; }
 
+        /// <summary>쓰기가 이 번째(1 부터)부터 디스크가 찬 것처럼 앞 절반만 쓰고 <see cref="System.IO.IOException"/> 을 던진다. null 이면 실패하지 않는다.</summary>
+        public int? FullFromWrite { get; set; }
+
+        private int _writes;
+
         public int Operations => _operations;
 
         public byte[] Read(string name) => Files.TryGetValue(name, out var bytes) ? bytes.ToArray() : null;
@@ -27,6 +32,12 @@ namespace DungeonGO2.Tests.EditMode.Save
             {
                 Files[name] = bytes.Take(bytes.Length / 2).ToArray();
                 throw new Crash();
+            }
+
+            if (++_writes >= FullFromWrite)
+            {
+                Files[name] = bytes.Take(bytes.Length / 2).ToArray();
+                throw new System.IO.IOException("disk full");
             }
 
             Files[name] = bytes.ToArray();

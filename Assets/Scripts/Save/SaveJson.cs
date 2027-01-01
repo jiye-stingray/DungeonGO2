@@ -173,6 +173,7 @@ namespace DungeonGO2.Save
         /// <summary>
         /// 괄호가 모두 닫히고 맨 바깥 값 뒤에 공백만 있는지 본다. DataContractJson 은 끝에서 끊긴 객체·목록을 닫힌 것처럼 읽으므로,
         /// 이것을 먼저 보지 않으면 칸 사이에서 끊긴 파일이 칸이 모자란 저장으로 읽힌다.
+        /// 쉼표 바로 뒤(공백 건너)에 닫는 괄호가 오면({"a": 1,} 나 [1,]) DataContractJson 이 받아 주지만 JSON 이 아니므로 거절한다.
         /// </summary>
         private static void CheckWhole(byte[] json)
         {
@@ -180,6 +181,7 @@ namespace DungeonGO2.Save
             var inString = false;
             var escaped = false;
             var closedAt = -1;
+            var afterComma = -1;
             for (var i = 0; i < json.Length; i++)
             {
                 var b = json[i];
@@ -196,6 +198,11 @@ namespace DungeonGO2.Save
                     if (b == (byte)' ' || b == (byte)'\n' || b == (byte)'\r' || b == (byte)'\t') continue;
                     throw new SaveFormatException(SaveProblem.NotJson, "the file is not JSON: something follows the end at byte " + i);
                 }
+
+                if (b == (byte)' ' || b == (byte)'\n' || b == (byte)'\r' || b == (byte)'\t') continue;
+                if ((b == (byte)'}' || b == (byte)']') && afterComma >= 0)
+                    throw new SaveFormatException(SaveProblem.NotJson, "the file is not JSON: a comma at byte " + afterComma + " is followed by a closing bracket");
+                afterComma = b == (byte)',' ? i : -1;
 
                 if (b == (byte)'"') inString = true;
                 else if (b == (byte)'{' || b == (byte)'[') depth++;

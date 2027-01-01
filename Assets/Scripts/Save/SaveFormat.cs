@@ -23,7 +23,7 @@ namespace DungeonGO2.Save
         UnsupportedVersion,
         /// <summary>칸이 모자라거나, 모르는 칸이 있거나, 값이 규칙 밖이다.</summary>
         BadShape,
-        /// <summary>읽혔지만 그 런을 지금 데이터로 잇지 못한다. 저장소가 읽을 때만 붙이고, 파일은 자리에 둔 채 한 벌을 옆에 남긴다.</summary>
+        /// <summary>읽혔지만 그 런을 지금 데이터로 잇지 못한다. 저장소가 읽을 때만 붙이고, 합친 결과를 지금 저장으로 고쳐 쓴 뒤 그 파일을 옆에 옮긴다.</summary>
         RunDoesNotFit
     }
 

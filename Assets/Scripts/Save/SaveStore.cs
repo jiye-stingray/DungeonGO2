@@ -74,8 +74,9 @@ namespace DungeonGO2.Save
     /// <summary>저장을 읽은 결과.</summary>
     public sealed class SaveLoad
     {
-        internal SaveLoad(SaveData data, RunSession run, string source, IEnumerable<SaveNotice> notices, IEnumerable<UnreadableSave> unreadable)
+        internal SaveLoad(SaveData data, RunSession run, string source, IEnumerable<SaveNotice> notices, IEnumerable<UnreadableSave> unreadable, string repairProblem)
         {
+            RepairProblem = repairProblem;
             Data = data;
             Run = run;
             Source = source;
@@ -91,8 +92,13 @@ namespace DungeonGO2.Save
         public string Source { get; }
         /// <summary>플레이어에게 알릴 일. 없으면 비어 있다.</summary>
         public IReadOnlyList<SaveNotice> Notices { get; }
-        /// <summary>쓰지 못해 옆에 옮기거나, 런을 잇지 못해 옆에 한 벌 남긴 파일.</summary>
+        /// <summary>읽지 못했거나 런을 잇지 못해 옆에 옮긴 파일.</summary>
         public IReadOnlyList<UnreadableSave> Unreadable { get; }
+        /// <summary>
+        /// 런을 잇지 못한 저장을 합친 결과로 고쳐 쓰지 못한 이유(디스크가 참 등). 고쳐 썼거나 고칠 것이 없었으면 null 이다.
+        /// 읽은 내용은 그대로 쓸 수 있다. 다음 저장 전에 고쳐지지 않았으면 그 저장이 런을 잇지 못하는 파일을 바로 앞 저장으로 밀어낸다.
+        /// </summary>
+        public string RepairProblem { get; }
     }
 
     /// <summary>
@@ -109,6 +115,8 @@ namespace DungeonGO2.Save
 
         private readonly ISaveStorage _storage;
         private readonly SaveFormat _format;
+        /// <summary>읽을 때 런을 잇지 못한 지금 저장을 고쳐 쓰지 못했다. 다음 저장은 그 파일을 바로 앞 저장으로 밀지 않고 옆에 옮긴다.</summary>
+        private bool _mainDoesNotFit;
 
         public SaveStore(ISaveStorage storage) : this(storage, SaveFormat.Current) { }
 
@@ -121,6 +129,8 @@ namespace DungeonGO2.Save
         /// <summary>
         /// 저장한다. 1) 임시 파일에 끝까지 쓰고 디스크에 내린다. 2) 지금 저장을 바로 앞 저장으로 옮긴다. 3) 임시 파일을 지금 저장으로 옮긴다.
         /// 디스크가 찼을 때처럼 쓰지 못하면 저장소의 예외가 그대로 나가고, 앞의 저장은 그대로다.
+        /// 이 저장소로 읽을 때 런을 잇지 못한 지금 저장을 고쳐 쓰지 못했으면(<see cref="SaveLoad.RepairProblem"/>), 2) 에서 그 파일을 바로 앞 저장으로 밀지 않고 옆에 옮겨
+        /// 좋은 바로 앞 저장을 그대로 둔다. 그래서 읽기와 저장은 같은 저장소로 한다.
         /// </summary>
         public void Save(SaveData data)
         {
@@ -128,11 +138,19 @@ namespace DungeonGO2.Save
             _storage.WriteDurably(TempName, bytes);
             if (_storage.Exists(MainName))
             {
-                _storage.Delete(PreviousName);
-                _storage.Move(MainName, PreviousName);
+                if (_mainDoesNotFit)
+                {
+                    MoveAside(MainName, "the run did not fit and the load could not rewrite the save", null);
+                }
+                else
+                {
+                    _storage.Delete(PreviousName);
+                    _storage.Move(MainName, PreviousName);
+                }
             }
 
             _storage.Move(TempName, MainName);
+            _mainDoesNotFit = false;
         }
 
         /// <summary>
@@ -144,7 +162,7 @@ namespace DungeonGO2.Save
         /// <item>읽지 못한 지금 저장과 바로 앞 저장은 옆에 옮겨 남긴다. 그래야 다음 저장이 깨진 파일을 바로 앞 저장 자리에 밀어 넣지 않는다.</item>
         /// <item>그 저장의 런을 잇지 못하면(손상, 게임 데이터 변경) 더 오래된 저장에서 같은 런(같은 런 순서, 같은 런 시드)을 찾아 이어지는 것을 쓴다.
         /// 런만 한 걸음 앞으로 돌아가고 런 밖 상태는 새것 그대로다. 어느 것도 잇지 못하면 런만 버린다.
-        /// 런을 잇지 못한 파일은 자리에 두고 그 내용을 옆에 한 벌 남긴다.</item>
+        /// 그 합친 결과를 바로 지금 저장으로 고쳐 쓰고, 런을 잇지 못한 가장 새 파일은 옆에 옮긴다(<see cref="Repair"/>).</item>
         /// </list>
         /// runData 가 null 이면 런을 잇지 않고 저장한 런을 그대로 둔다.
         /// </summary>
@@ -158,7 +176,7 @@ namespace DungeonGO2.Save
             RunSession session = null;
             SavedRun fitting = null;
             string runFrom = null;
-            var misfits = new List<(string Name, byte[] Bytes, string Problem)>();
+            var misfits = new List<string>();
 
             foreach (var name in new[] { MainName, TempName, PreviousName })
             {
@@ -179,6 +197,8 @@ namespace DungeonGO2.Save
                 }
                 else if (data.Run == null || data.Run.RunId != newest.Run.RunId || data.Run.State.RunSeed != newest.Run.State.RunSeed)
                 {
+                    // 임시 파일은 끝나지 않은 쓰기라 건너뛰고 바로 앞 저장을 본다.
+                    if (name == TempName) continue;
                     // 더 오래된 저장에 같은 런이 없다. 다른 런(앞서 끝낸 런)을 되살리지 않는다.
                     break;
                 }
@@ -192,26 +212,81 @@ namespace DungeonGO2.Save
                     break;
                 }
 
-                misfits.Add((name, bytes, resume.Problem));
+                misfits.Add(resume.Problem);
             }
 
             if (newest == null)
             {
                 if (unreadable.Count > 0) notices.Add(new SaveNotice(SaveNoticeKind.StartedOver, Describe(unreadable)));
-                return new SaveLoad(null, null, null, notices, unreadable);
+                return new SaveLoad(null, null, null, notices, unreadable, null);
             }
 
-            // 지금 저장이 없거나 옆에 옮겨졌으므로 임시 파일이 지금 저장 자리로 간다.
-            if (newestName == TempName) _storage.Move(TempName, MainName);
-            foreach (var misfit in misfits) KeepCopy(misfit.Name, misfit.Bytes, misfit.Problem, unreadable);
+            var result = misfits.Count == 0 ? newest : newest.WithRun(fitting);
+            string repairProblem = null;
+            if (misfits.Count > 0)
+            {
+                repairProblem = Repair(result, newestName, misfits[0], unreadable);
+            }
+            else if (newestName == TempName)
+            {
+                // 지금 저장이 없거나 옆에 옮겨졌으므로 임시 파일이 지금 저장 자리로 간다.
+                _storage.Move(TempName, MainName);
+            }
 
             // 임시 파일은 지금 저장보다 새것이라, 지금 저장을 읽지 못했어도 잃은 것이 없다.
             var wentBack = (lostNewer && newestName != TempName) || (runFrom != null && runFrom != newestName);
             if (wentBack) notices.Add(new SaveNotice(SaveNoticeKind.RestoredPrevious, Describe(unreadable)));
-            if (misfits.Count > 0 && session == null) notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, misfits[0].Problem));
+            if (misfits.Count > 0 && session == null) notices.Add(new SaveNotice(SaveNoticeKind.RunDiscarded, misfits[0]));
 
-            var result = misfits.Count == 0 ? newest : newest.WithRun(fitting);
-            return new SaveLoad(result, session, newestName, notices, unreadable);
+            return new SaveLoad(result, session, newestName, notices, unreadable, repairProblem);
+        }
+
+        /// <summary>
+        /// 가장 새 저장의 런을 잇지 못했을 때, 합친 결과(런 밖 상태는 가장 새 저장, 런은 이어진 더 오래된 저장 또는 없음)를 바로 지금 저장으로 쓴다.
+        /// 그래야 다음 저장이 런을 잇지 못하는 파일을 바로 앞 저장 자리로 밀어 넣어 좋은 바로 앞 저장을 지우지 않는다.
+        /// <list type="bullet">
+        /// <item>가장 새 것이 지금 저장: 임시 파일에 쓰고, 지금 저장을 옆에 옮기고, 임시 파일을 지금 저장으로 옮긴다.</item>
+        /// <item>가장 새 것이 임시 파일: 지금 저장 자리가 비어 있으므로 거기에 바로 쓰고, 임시 파일을 옆에 옮긴다.
+        /// 쓰다 끊긴 지금 저장은 다음에 읽을 때 옆에 옮겨지고 임시 파일이 그대로 남아 있다.</item>
+        /// <item>가장 새 것이 바로 앞 저장: 지금 저장 자리가 비어 있으므로 임시 파일에 쓰고 지금 저장으로 옮긴다.</item>
+        /// </list>
+        /// 바로 앞 저장은 건드리지 않는다. 어느 단계에서 꺼져도 다음에 읽으면 같은 결과가 나온다.
+        /// 디스크가 찼을 때처럼 쓰지 못하면 그 이유를 돌려주고, 읽은 내용은 그대로 쓴다. 파일은 다음 읽기나 이 저장소의 다음 저장이 고친다.
+        /// 가장 새 것이 임시 파일일 때 지금 저장 자리에 쓰다 만 파일이 남으면, 그 파일도 다음 저장이 바로 앞 저장으로 밀지 않는다.
+        /// </summary>
+        private string Repair(SaveData result, string newestName, string problem, List<UnreadableSave> unreadable)
+        {
+            var bytes = _format.Write(result);
+            // 지금 저장 자리에 합친 결과가 놓이기 전까지는, 그 자리의 파일(런을 잇지 못한 것, 쓰다 만 것)이 바로 앞 저장이 되면 안 된다.
+            _mainDoesNotFit = true;
+            try
+            {
+                if (newestName == TempName)
+                {
+                    _storage.WriteDurably(MainName, bytes);
+                    _mainDoesNotFit = false;
+                    MoveAside(TempName, problem, unreadable);
+                    return null;
+                }
+
+                _storage.WriteDurably(TempName, bytes);
+                if (newestName == MainName) MoveAside(MainName, problem, unreadable);
+                _storage.Move(TempName, MainName);
+                _mainDoesNotFit = false;
+                return null;
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                return e.Message;
+            }
+        }
+
+        /// <summary>런을 잇지 못한 파일을 지우지 않고 옆에 옮긴다.</summary>
+        private void MoveAside(string name, string problem, List<UnreadableSave> unreadable)
+        {
+            var keptAs = FreeUnreadableName();
+            _storage.Move(name, keptAs);
+            unreadable?.Add(new UnreadableSave(name, SaveProblem.RunDoesNotFit, problem, keptAs));
         }
 
         /// <summary>읽는다. 읽지 못하면 옆에 옮겨 남기고 null 이다.</summary>
@@ -240,14 +315,6 @@ namespace DungeonGO2.Save
             {
                 return null;
             }
-        }
-
-        /// <summary>런을 잇지 못한 파일은 자리에 두고(런 밖 상태를 그 파일에서 읽었을 수 있다) 내용을 옆에 한 벌 남긴다.</summary>
-        private void KeepCopy(string name, byte[] bytes, string detail, List<UnreadableSave> unreadable)
-        {
-            var keptAs = FreeUnreadableName();
-            _storage.WriteDurably(keptAs, bytes);
-            unreadable.Add(new UnreadableSave(name, SaveProblem.RunDoesNotFit, detail, keptAs));
         }
 
         private string FreeUnreadableName()

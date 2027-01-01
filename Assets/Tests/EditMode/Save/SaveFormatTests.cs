@@ -122,6 +122,35 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(SaveProblem.NotJson, ProblemOf(text));
         }
 
+        [TestCase("{\"format\": \"dungeongo2-save\", \"version\": 1,}")]
+        [TestCase("{\"format\": \"dungeongo2-save\", \"version\": 1 , \n\t }")]
+        [TestCase("[1, 2,]")]
+        [TestCase("[1, 2, \r\n]")]
+        [TestCase("{\"a\": [1,], \"b\": 2}")]
+        public void TrailingComma_IsNotJson(string text)
+        {
+            Assert.AreEqual(SaveProblem.NotJson, ProblemOf(text));
+        }
+
+        /// <summary>온전한 저장의 닫는 괄호마다 그 앞 값 뒤에 쉼표를 하나 넣어 본다. 객체든 목록이든 JSON 이 아니라고 거절한다.</summary>
+        [Test]
+        public void TrailingCommaBeforeEveryClosingBracket_IsNotJson()
+        {
+            var text = Json(Meta().WithRun(SavedRun.Of(RunFixture.WinAll(RunFixture.Trial, 3, untilBattle: 2))));
+            var closings = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] != '}' && text[i] != ']') continue;
+                var end = i;
+                while (char.IsWhiteSpace(text[end - 1])) end--;
+                var broken = text.Substring(0, end) + "," + text.Substring(end);
+                Assert.AreEqual(SaveProblem.NotJson, ProblemOf(broken), "comma before the bracket at " + i);
+                closings++;
+            }
+
+            Assert.Greater(closings, 15);
+        }
+
         [Test]
         public void RandomBytes_AreNeverRead()
         {
