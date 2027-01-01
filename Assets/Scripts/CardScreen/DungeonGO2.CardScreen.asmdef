@@ -1,0 +1,22 @@
+{
+    "name": "DungeonGO2.CardScreen",
+    "rootNamespace": "DungeonGO2.CardScreen",
+    "references": [
+        "DungeonGO2.Battle",
+        "DungeonGO2.Battle.Data",
+        "DungeonGO2.Battle.Playback",
+        "DungeonGO2.Battle.View",
+        "DungeonGO2.Run",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.2D.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

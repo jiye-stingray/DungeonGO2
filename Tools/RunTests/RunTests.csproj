@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <Compile Include="../../Assets/Tests/EditMode/Run/**/*.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/CardScreen/CardFlowTests.cs" />
+    <Compile Include="../../Assets/Scripts/CardScreen/CardFace.cs;../../Assets/Scripts/CardScreen/CardFlow.cs;../../Assets/Scripts/CardScreen/Loadout.cs" />
   </ItemGroup>
 
   <ItemGroup>

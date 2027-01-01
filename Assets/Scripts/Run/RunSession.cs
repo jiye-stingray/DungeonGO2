@@ -64,6 +64,41 @@ namespace DungeonGO2.Run
         }
 
         /// <summary>
+        /// 3택의 한 자리를 고르면 무엇이 되는지. 3택과 교체 차례에만 있다. 고르기(<see cref="Submit"/>)와 같은 규칙으로 정한다.
+        /// </summary>
+        public OfferCard Preview(int offerSlot)
+        {
+            if (Phase != RunPhase.Offer && Phase != RunPhase.Replace) throw new InvalidOperationException("no offer is open");
+            if (offerSlot < 0 || offerSlot >= Offer.AugmentIds.Count) throw new ArgumentOutOfRangeException(nameof(offerSlot));
+            return Outcome(_data, _state.Owned, Offer.AugmentIds[offerSlot]);
+        }
+
+        /// <summary>보유 카드가 owned 일 때 id 카드를 고르면 무엇이 되나. 미리보기와 고르기가 같이 쓴다.</summary>
+        private static OfferCard Outcome(RunData data, IReadOnlyList<OwnedAugment> owned, string id)
+        {
+            var card = data.Catalog[id];
+            var mine = owned.FirstOrDefault(entry => entry.AugmentId == id);
+            var level = mine?.Level ?? 0;
+            var isNewActive = card.Kind == AugmentKind.ActiveSkill && mine == null;
+            var slot = card.Kind != AugmentKind.ActiveSkill ? null : mine != null ? mine.SlotIndex : FirstEmptySlot(data, owned);
+            return new OfferCard(card, level, level + 1, EvolvedAt(data, id, level + 1), slot, isNewActive && slot == null);
+        }
+
+        /// <summary>
+        /// 다음에 싸울 판을 지금 가진 카드와 런의 HP 로 만든 것. 화면이 스킬 칸과 패시브 줄을 그릴 때 본다. 난수를 쓰지 않으므로 시드는 0 이다.
+        /// 끝난 런은 카드가 없으므로 마지막 판의 시작 플레이어다.
+        /// </summary>
+        public BattleSetup PreviewBattle()
+        {
+            var next = Phase == RunPhase.Offer || Phase == RunPhase.Replace ? _state.BattleIndex + 1 : _state.BattleIndex;
+            var setup = _data.Battle(next, 0);
+            Equip(setup.Player, _state.Owned);
+            // 진 런은 HP 가 0 이라 시작 플레이어의 HP 를 둔다.
+            if (_state.Hp > 0) setup.Player.StartHp = _state.Hp;
+            return setup;
+        }
+
+        /// <summary>
         /// 싸울 판을 그 판의 전투 시드로 만든다. 플레이어는 시작 플레이어에 런 카드의 스킬과 보정을 입힌 것이다(규칙 1-3).
         /// 능동 스킬은 칸 순서로, 패시브는 얻은 순서로 넣는다. 전투는 같은 출처 안에서 넣은 순서대로 칸을 주므로 런이 정한 칸과 같다.
         /// </summary>
@@ -155,8 +190,7 @@ namespace DungeonGO2.Run
         {
             var s = _state;
             var id = s.Offer.AugmentIds[offerSlot];
-            var isNewActive = _data.Catalog[id].Kind == AugmentKind.ActiveSkill && s.Owned.All(owned => owned.AugmentId != id);
-            if (isNewActive && FirstEmptySlot(_data, s.Owned) == null)
+            if (Outcome(_data, s.Owned, id).NeedsReplace)
             {
                 _state = With(RunPhase.Replace, offer: s.Offer, pendingPick: offerSlot);
                 return;
@@ -232,8 +266,7 @@ namespace DungeonGO2.Run
         /// <summary>뽑기 후보. 진화한 카드와, 캐릭터·무기가 가진 스킬의 카드를 뺀다(규칙 4-1, 5-6). 카드 묶음의 순서다.</summary>
         private static List<AugmentDef> Candidates(RunData data, IReadOnlyList<OwnedAugment> owned)
         {
-            var maxLevel = data.Catalog.Config.MaxLevel;
-            var evolved = new HashSet<string>(owned.Where(card => data.Catalog[card.AugmentId].IsSkill && card.Level >= maxLevel).Select(card => card.AugmentId));
+            var evolved = new HashSet<string>(owned.Where(card => EvolvedAt(data, card.AugmentId, card.Level)).Select(card => card.AugmentId));
             return data.Catalog.Augments
                 .Where(card => !evolved.Contains(card.Id))
                 .Where(card => !card.IsSkill || (!data.OwnSkillIds.Contains(card.Skill.Id) && !data.OwnSkillIds.Contains(card.EvolvedSkill.Id)))
@@ -244,7 +277,20 @@ namespace DungeonGO2.Run
         private static bool NeedsActive(RunData data, IReadOnlyList<OwnedAugment> owned) => owned.Count(card => card.SlotIndex.HasValue) < data.RunSlotCount;
 
         /// <summary>진화한 스킬 카드인가. 스탯 카드는 진화하지 않는다.</summary>
-        public bool IsEvolved(OwnedAugment owned) => _data.Catalog[owned.AugmentId].IsSkill && owned.Level >= Config.MaxLevel;
+        public bool IsEvolved(OwnedAugment owned) => EvolvedAt(_data, owned.AugmentId, owned.Level);
+
+        /// <summary>그 고르기로 카드가 진화했나. 건너뛰기는 아니다.</summary>
+        public bool IsEvolved(RunPick pick) => pick.AugmentId != null && EvolvedAt(_data, pick.AugmentId, pick.Level);
+
+        /// <summary>보유 카드가 판에서 쓰는 스킬. 진화했으면 진화 스킬, 아니면 카드 레벨의 스킬이다. 스탯 카드는 null 이다(규칙 5-2, 5-4).</summary>
+        public SkillDef SkillOf(OwnedAugment owned)
+        {
+            var def = _data.Catalog[owned.AugmentId];
+            if (!def.IsSkill) return null;
+            return IsEvolved(owned) ? def.EvolvedSkill : def.Skill.AtLevel(owned.Level);
+        }
+
+        private static bool EvolvedAt(RunData data, string id, int level) => data.Catalog[id].IsSkill && level >= data.Catalog.Config.MaxLevel;
 
         /// <summary>런 칸의 번호. 잠긴 칸 뒤에 이어진다.</summary>
         private static IEnumerable<int> RunSlots(RunData data) => Enumerable.Range(SkillSlots.Count - data.RunSlotCount, data.RunSlotCount);
@@ -255,12 +301,7 @@ namespace DungeonGO2.Run
                 .OrderBy(card => card.SlotIndex.HasValue ? 0 : 1)
                 .ThenBy(card => card.SlotIndex ?? 0)
                 .ThenBy(card => card.Order);
-            foreach (var card in skills)
-            {
-                var def = _data.Catalog[card.AugmentId];
-                // 진화한 스킬은 레벨 2 값이 이미 든 다른 정의라 그 정의대로, 그 전은 카드의 레벨로 싸운다(규칙 5-2, 5-4).
-                player.Skills.Add(IsEvolved(card) ? new SkillSetup(def.EvolvedSkill, SkillSource.Run) : new SkillSetup(def.Skill, SkillSource.Run, card.Level));
-            }
+            foreach (var card in skills) player.Skills.Add(new SkillSetup(SkillOf(card), SkillSource.Run));
 
             player.Modifiers.AddRange(RunModifiers(_data, owned));
         }

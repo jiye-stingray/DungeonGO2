@@ -49,6 +49,11 @@ namespace DungeonGO2.Tests.EditMode.Run
         /// <summary>저장소의 시험 런 그대로. 바뀌지 않으므로 한 번만 읽는다.</summary>
         public static RunData Trial => _trial ?? (_trial = new RunFixture().Read());
 
+        private static AugmentTexts _texts;
+
+        /// <summary>저장소의 카드 문구(augment-texts.json)를 시험 런의 카드로 읽은 것.</summary>
+        public static AugmentTexts Texts => _texts ?? (_texts = AugmentTexts.Read(File.ReadAllBytes(Find("Data", "Run", "augment-texts.json")), Trial.Catalog));
+
         /// <summary>
         /// 규칙 하나를 보기 좋은 작은 카드 묶음. 능동 둘(일반 회복, 전설 전체 베기), 패시브 하나(일반 반격), 스탯 셋(일반 둘, 희귀 하나).
         /// </summary>

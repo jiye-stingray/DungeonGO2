@@ -55,20 +55,35 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: f85d1bd72b43b42988cd089c902b8290, type: 3}
     dark: {fileID: 21300000, guid: fd75d568bf014810baaa5ae31b56d009, type: 3}
   - key: skill_war_cry
-    sprite: {fileID: 21300000, guid: 3a4e904482208471d849469e563a958f, type: 3}
-    dark: {fileID: 21300000, guid: 81b9c004563f4e838921dc0c6f008dde, type: 3}
+    sprite: {fileID: 21300000, guid: b268b4433085444982d58673a3174309, type: 3}
+    dark: {fileID: 21300000, guid: ed54a197ca454f139feb888d501711a7, type: 3}
   - key: skill_venom
-    sprite: {fileID: 21300000, guid: 843c220e7a0b648ec8d953766efb207f, type: 3}
-    dark: {fileID: 21300000, guid: 28e4445710814aeca80ce7f141837c5e, type: 3}
+    sprite: {fileID: 21300000, guid: d5826ed70f844d68ba73c9937b218022, type: 3}
+    dark: {fileID: 21300000, guid: 51109df5d32240018835b546768e5f38, type: 3}
   - key: skill_shield_bash
-    sprite: {fileID: 21300000, guid: 427cf5553203c45eba85e817a0135efa, type: 3}
-    dark: {fileID: 21300000, guid: 953572bc578d4848a98e59ae1994028d, type: 3}
+    sprite: {fileID: 21300000, guid: 940f1551473d45b08295ebb7d1d92920, type: 3}
+    dark: {fileID: 21300000, guid: 5d4550deeb68417e94e1ed40d7be7bb1, type: 3}
   - key: skill_arrow
     sprite: {fileID: 21300000, guid: 6a06eb7e0c3d64546b5ed00ac553f892, type: 3}
     dark: {fileID: 21300000, guid: 1a7e4b3181a04e14b72f8ea0d57a5c95, type: 3}
   - key: skill_execute
     sprite: {fileID: 21300000, guid: ce3d5c01ec8ad4abc940e9248eb3e96f, type: 3}
     dark: {fileID: 21300000, guid: 1c4a695de957471d943270da8655f1ff, type: 3}
+  - key: skill_heal_evolved
+    sprite: {fileID: 21300000, guid: 3e69ee5d255b49d6b14e7bc6f61f3209, type: 3}
+    dark: {fileID: 21300000, guid: d9a2b75896fb4af7adc2923e5e594434, type: 3}
+  - key: skill_venom_evolved
+    sprite: {fileID: 21300000, guid: 7fde363400554e14a3344d82cc42f281, type: 3}
+    dark: {fileID: 21300000, guid: 71a5343f97f94c0d8dc0312c1e8f7960, type: 3}
+  - key: skill_shield_bash_evolved
+    sprite: {fileID: 21300000, guid: a979f1959b3e4143be4068e28418f69c, type: 3}
+    dark: {fileID: 21300000, guid: c3ef290215b549a897b0c18b31621d46, type: 3}
+  - key: skill_war_cry_evolved
+    sprite: {fileID: 21300000, guid: 41a212f83a2544b9ae5699b4b7cef4f7, type: 3}
+    dark: {fileID: 21300000, guid: e4845596f86944f39dc0092095890597, type: 3}
+  - key: skill_cleave_evolved
+    sprite: {fileID: 21300000, guid: 683cbe6e3d2447c9a005c42e44641bd5, type: 3}
+    dark: {fileID: 21300000, guid: 430f09eec1014f66b18a5da33c524d93, type: 3}
   fallbackSkill:
     key: 
     sprite: {fileID: 21300000, guid: eb2af7743fd74d4da930a8abadd8e6ab, type: 3}
@@ -81,13 +96,34 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: f5db31f7bd764ed582275bddbf9650f8, type: 3}
     dark: {fileID: 0}
   - key: passive_last_stand
-    sprite: {fileID: 21300000, guid: 70c49f8eb2354c6aa43b6be57a642dcf, type: 3}
+    sprite: {fileID: 21300000, guid: 600b66d4c65b4fb0af2b470d6847dfc9, type: 3}
     dark: {fileID: 0}
   - key: passive_opening_shield
     sprite: {fileID: 21300000, guid: 70c49f8eb2354c6aa43b6be57a642dcf, type: 3}
     dark: {fileID: 0}
   - key: passive_opening_shield_large
     sprite: {fileID: 21300000, guid: 70c49f8eb2354c6aa43b6be57a642dcf, type: 3}
+    dark: {fileID: 0}
+  - key: passive_toxic_touch
+    sprite: {fileID: 21300000, guid: 7a92e7ff7e344f8e92f2de7be4e64dd5, type: 3}
+    dark: {fileID: 0}
+  - key: passive_venom_hunter
+    sprite: {fileID: 21300000, guid: a6529f0465c84007b141a61d2865ca0d, type: 3}
+    dark: {fileID: 0}
+  - key: passive_counter_evolved
+    sprite: {fileID: 21300000, guid: 796309e1b9604973b7ab7cf8e6f4cd20, type: 3}
+    dark: {fileID: 0}
+  - key: passive_toxic_touch_evolved
+    sprite: {fileID: 21300000, guid: ae877041d0d6419f9451584bb39878af, type: 3}
+    dark: {fileID: 0}
+  - key: passive_last_stand_evolved
+    sprite: {fileID: 21300000, guid: 67f4b1b8a704438c99642b99f76ce200, type: 3}
+    dark: {fileID: 0}
+  - key: passive_kill_energy_evolved
+    sprite: {fileID: 21300000, guid: 552b9935019947e0b9b27a1d43cfa66b, type: 3}
+    dark: {fileID: 0}
+  - key: passive_venom_hunter_evolved
+    sprite: {fileID: 21300000, guid: f1eec23d89d548bca9e7e8d74590fc8e, type: 3}
     dark: {fileID: 0}
   fallbackPassive: {fileID: 21300000, guid: 2ceded5b6794481cb3811130bd196d06, type: 3}
   statuses:
