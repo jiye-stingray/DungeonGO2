@@ -67,7 +67,8 @@ namespace DungeonGO2.Battle.Data
                 Speed = Whole(battle, "speed"),
                 AutoBattle = true,
                 AutoBattlePolicy = Policy(),
-                Player = ToUnit(battle.Element("player"), "player", UnitKeys),
+                // 런의 판 파일은 적만 두고 플레이어를 조립해 넣는다. 그런 파일은 player 가 없어 null 이다.
+                Player = battle.Element("player") == null ? null : ToUnit(battle.Element("player"), "player", UnitKeys),
                 Enemies = Items(battle, "enemies").Select(ToEnemy).ToList(),
                 Companions = Items(battle, "companions").Select(ToCompanion).ToList(),
                 Config = Config()

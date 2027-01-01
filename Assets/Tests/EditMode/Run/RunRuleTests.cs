@@ -138,29 +138,32 @@ namespace DungeonGO2.Tests.EditMode.Run
 
         // ---------- 4. 카드 뽑기 ----------
 
-        /// <summary>캐릭터·무기가 가진 스킬의 카드는 나오지 않는다. 시험 플레이어에 회복을 캐릭터 스킬로 준다.</summary>
+        /// <summary>캐릭터·무기가 가진 스킬의 카드는 나오지 않는다. 시험 플레이어에 회복을 무기 스킬로 준다.</summary>
         [Test]
         public void R4_1_CardsOfOwnSkills_AreNotOffered()
         {
-            var battle = RunFixture.TrialBattle(1).Replace("\"source\": \"Character\"", "\"source\": \"Character\" }, { \"id\": \"skill_heal\", \"source\": \"Character\"");
-            Assert.That(battle, Does.Contain("skill_heal"), "the test battle must give skill_heal");
-            var data = new RunFixture { Run = RunFixture.Plan(5, "own.json", "own.json") }.Battle("own.json", battle).Read();
+            var data = HealWeaponData();
 
-            Assert.That(data.RunSlotCount, Is.EqualTo(1));
+            Assert.That(data.OwnSkillIds, Is.EqualTo(new[] { "skill_smash", "skill_heal" }));
             Assert.That(FirstOffers(data, 2000).SelectMany(ids => ids), Has.None.EqualTo("aug_heal"));
             Assert.That(FirstOffers(RunFixture.Trial, 2000).SelectMany(ids => ids), Has.Some.EqualTo("aug_heal"));
         }
 
-        /// <summary>4-1 이 빼는 것은 캐릭터와 무기의 스킬뿐이다. 재능이 준 스킬의 카드는 나온다.</summary>
+        /// <summary>4-1 이 빼는 것은 캐릭터와 무기의 스킬뿐이다. 펫의 전투 스킬은 넣지 않는다.</summary>
         [Test]
-        public void R4_1_TalentSkill_DoesNotRemoveTheCard()
+        public void R4_1_PetSkill_IsNotOwnSkill()
         {
-            var battle = RunFixture.TrialBattle(1).Replace("\"source\": \"Character\"", "\"source\": \"Character\" }, { \"id\": \"passive_last_stand\", \"source\": \"Talent\"");
-            Assert.That(battle, Does.Contain("Talent"));
-            var data = new RunFixture { Run = RunFixture.Plan(5, "talent.json", "talent.json") }.Battle("talent.json", battle).Read();
+            var start = RunFixture.TrialStart.Replace("\"pets\":[]", "\"pets\":[\"pet_freya\"]");
+            var data = new RunFixture { Run = RunFixture.Plan(start, 5, RunFixture.TrialBattles) }.Read();
 
-            Assert.That(data.OwnSkillIds, Does.Not.Contain("passive_last_stand"));
-            Assert.That(FirstOffers(data, 2000).SelectMany(ids => ids), Has.Some.EqualTo("aug_last_stand"));
+            Assert.That(data.Battle(0, 1).Companions.Single().Skills.Single().Id, Does.StartWith("pet_freya"));
+            Assert.That(data.OwnSkillIds, Is.EqualTo(RunFixture.Trial.OwnSkillIds));
+        }
+
+        private static RunData HealWeaponData()
+        {
+            var start = RunFixture.TrialStart.Replace("skill_fireball", "skill_heal");
+            return new RunFixture { Run = RunFixture.Plan(start, 5, RunFixture.TrialBattles) }.Read();
         }
 
         [Test]
@@ -446,9 +449,7 @@ namespace DungeonGO2.Tests.EditMode.Run
         [Test]
         public void R4_9_OfferWithTheCharactersOwnSkill_IsRejected()
         {
-            var battle = RunFixture.TrialBattle(1).Replace("\"source\": \"Character\"", "\"source\": \"Character\" }, { \"id\": \"skill_heal\", \"source\": \"Character\"");
-            var fixture = new RunFixture { Run = RunFixture.Plan(5, "heal.json", "heal.json") }.Battle("heal.json", battle);
-            var data = fixture.Read();
+            var data = HealWeaponData();
             Assert.That(data.OwnSkillIds, Does.Contain("skill_heal"));
             var offer = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
             var state = new RunState(1, RunPhase.Offer, 0, 1000, 1000, 0, Array.Empty<OwnedAugment>(), offer, null, Array.Empty<RunPick>());

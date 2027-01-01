@@ -39,6 +39,8 @@ internal static class BattleFiles
         var config = Read<ConfigFile>(configPath);
         var skills = SkillFiles.Load(skillsPaths, StatusFiles.Load(statusesPaths));
         var battle = Read<SetupFile>(battlePath);
+        // 런의 판 파일은 적만 적고 플레이어는 런의 시작 구성으로 조립한다. 그 판은 런 도구로 돌린다.
+        if (battle.Player == null) throw new ArgumentException(battlePath + " has no player; a run battle file holds only enemies, so run it with BattleLab --run <run file> --format trace");
         var setup = new BattleSetup
         {
             BattleId = battle.BattleId,
@@ -233,7 +235,7 @@ internal static class BattleFiles
     {
         public required string BattleId { get; set; }
         public required int Speed { get; set; }
-        public required UnitFile Player { get; set; }
+        public UnitFile Player { get; set; }
         public required List<EnemyFile> Enemies { get; set; }
         public List<CompanionFile> Companions { get; set; } = new List<CompanionFile>();
     }

@@ -14,6 +14,8 @@ namespace DungeonGO2.BattleLab
         public string Run { get; set; }
         public string Config { get; set; } = Path.Combine(AppContext.BaseDirectory, "battle-config.json");
         public string Statuses { get; set; } = Path.Combine(AppContext.BaseDirectory, "statuses.json");
+        public string Characters { get; set; } = Path.Combine(AppContext.BaseDirectory, "characters.json");
+        public string Pets { get; set; } = Path.Combine(AppContext.BaseDirectory, "pets.json");
         /// <summary>함께 읽는 스킬 파일. 카드의 스킬과 진화한 스킬도 여기서 찾는다.</summary>
         public IReadOnlyList<string> Skills { get; set; } = new[] { Path.Combine(AppContext.BaseDirectory, "skills.json") };
         public string Augments { get; set; } = Path.Combine(AppContext.BaseDirectory, "Run", "augments.json");
@@ -237,6 +239,8 @@ namespace DungeonGO2.BattleLab
             {
                 Config = Read(options.Config),
                 Statuses = Read(options.Statuses),
+                Characters = Read(options.Characters),
+                Pets = Read(options.Pets),
                 Skills = options.Skills.Select(Read).ToList(),
                 Augments = Read(options.Augments),
                 Run = plan,

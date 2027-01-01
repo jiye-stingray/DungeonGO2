@@ -35,6 +35,8 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             screen.spriteMaterial = Load<BattlePlaybackArt>("Assets/Data/BattlePlayback/BattlePlaybackArt.asset").spriteMaterial;
             screen.skills = Load<TextAsset>("Assets/Data/Battle/skills.json");
             screen.statuses = Load<TextAsset>("Assets/Data/Battle/statuses.json");
+            screen.characters = Load<TextAsset>("Assets/Data/Battle/characters.json");
+            screen.pets = Load<TextAsset>("Assets/Data/Battle/pets.json");
             screen.battleConfig = Load<TextAsset>("Assets/Data/Battle/battle-config.json");
             screen.augments = Load<TextAsset>("Assets/Data/Run/augments.json");
             screen.augmentTexts = Load<TextAsset>("Assets/Data/Run/augment-texts.json");
@@ -49,6 +51,8 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         {
             Config = Load<TextAsset>("Assets/Data/Battle/battle-config.json").bytes,
             Statuses = Load<TextAsset>("Assets/Data/Battle/statuses.json").bytes,
+            Characters = Load<TextAsset>("Assets/Data/Battle/characters.json").bytes,
+            Pets = Load<TextAsset>("Assets/Data/Battle/pets.json").bytes,
             Skills = new[] { Load<TextAsset>("Assets/Data/Battle/skills.json").bytes },
             Augments = Load<TextAsset>("Assets/Data/Run/augments.json").bytes,
             Run = Load<TextAsset>("Assets/Data/Run/trial-run.json").bytes,

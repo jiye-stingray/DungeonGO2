@@ -436,6 +436,8 @@ MonoBehaviour:
   skills: {fileID: 4900000, guid: 8fe43a8a8e19486cafc73147b29eab5d, type: 3}
   statuses: {fileID: 4900000, guid: f2f8640e38fc4c1883491156d88326a0, type: 3}
   battleConfig: {fileID: 4900000, guid: 99353a0d52e74e0690baf77478da131d, type: 3}
+  characters: {fileID: 4900000, guid: 537a13f03f8643b2b8735bbda2b49e09, type: 3}
+  pets: {fileID: 4900000, guid: 83d6de9afc2741fca680a8fa7dcda174, type: 3}
   augments: {fileID: 4900000, guid: a6ca43cb2a9b460198ed38a90971d41e, type: 3}
   augmentTexts: {fileID: 4900000, guid: a5a89e67ae464dd989e0acd92484ae5f, type: 3}
   runPlan: {fileID: 4900000, guid: 934d00040f334ece9dde5a1d425c2ed6, type: 3}

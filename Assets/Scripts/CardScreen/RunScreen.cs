@@ -29,6 +29,8 @@ namespace DungeonGO2.CardScreen
         public TextAsset skills;
         public TextAsset statuses;
         public TextAsset battleConfig;
+        public TextAsset characters;
+        public TextAsset pets;
         public TextAsset augments;
         public TextAsset augmentTexts;
         [Tooltip("런 순서 파일(trial-run.json)")]
@@ -70,6 +72,8 @@ namespace DungeonGO2.CardScreen
             {
                 Config = battleConfig.bytes,
                 Statuses = statuses.bytes,
+                Characters = characters.bytes,
+                Pets = pets.bytes,
                 Skills = new[] { skills.bytes },
                 Augments = augments.bytes,
                 Run = runPlan.bytes,

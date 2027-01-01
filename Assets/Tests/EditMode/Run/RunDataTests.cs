@@ -132,14 +132,16 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(after.Stacks, Is.EqualTo(before.Stacks), where);
         }
 
-        /// <summary>플레이어 조립(08)이 들어오기 전에는 판 파일의 player 가 시작 플레이어라 다섯 판이 같아야 한다.</summary>
-        [Test]
-        public void Read_BattlesWithAnotherPlayer_AreRejected()
+        /// <summary>런의 판 파일에는 적만 둔다. 플레이어와 펫은 런 순서 파일의 시작 구성으로 조립한다.</summary>
+        [TestCase("player")]
+        [TestCase("companions")]
+        public void Read_BattleWithPlayerOrCompanions_IsRejected(string key)
         {
-            var other = RunFixture.TrialBattle(2).Replace("\"hp\": 1000", "\"hp\": 999");
-            var fixture = new RunFixture().Battle("trial-2-battle.json", other);
+            var battle = RunFixture.TrialBattle(2).Replace("\"speed\": 1,", "\"speed\": 1, \"" + key + "\": {},");
+            Assert.That(battle, Does.Contain(key));
+            var fixture = new RunFixture().Battle("trial-2-battle.json", battle);
 
-            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("has another player"));
+            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("trial-2-battle.json has " + (key == "player" ? "a player" : "companions")));
         }
 
         /// <summary>판 파일이 없는 스킬을 가리키면 ArgumentException 이다. 부르는 쪽은 ArgumentException 하나만 받으면 된다.</summary>
@@ -147,10 +149,9 @@ namespace DungeonGO2.Tests.EditMode.Run
         public void Read_BattleWithUnknownSkill_IsRejected()
         {
             var fixture = new RunFixture();
-            foreach (var i in Enumerable.Range(1, 5))
-            {
-                fixture.Battle("trial-" + i + "-battle.json", RunFixture.TrialBattle(i).Replace("\"skill_fireball\"", "\"skill_missing\""));
-            }
+            var battle = RunFixture.TrialBattle(5);
+            Assert.That(battle, Does.Contain("\"skills\""), "the boss battle must give its enemy a skill");
+            fixture.Battle("trial-5-battle.json", System.Text.RegularExpressions.Regex.Replace(battle, "\"id\": \"[a-z_]+\"", "\"id\": \"skill_missing\""));
 
             Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("skill_missing"));
         }
@@ -172,25 +173,47 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(data.Battle(0, 1).Enemies.Count, Is.EqualTo(before));
         }
 
-        /// <summary>player 의 키 순서만 다른 판은 같은 플레이어다.</summary>
+        /// <summary>시작 구성의 캐릭터, 레벨, 무기, 펫으로 첫 판의 플레이어와 펫을 조립한다.</summary>
         [Test]
-        public void Read_SamePlayerWithAnotherKeyOrder_IsAccepted()
+        public void Read_StartLoadout_BuildsThePlayerAndPets()
         {
-            var text = RunFixture.TrialBattle(2);
-            var reordered = text.Replace("\"sourceId\": \"char_knight\",", "").Replace("\"initialEnergy\": 2,", "\"initialEnergy\": 2, \"sourceId\": \"char_knight\",");
-            Assert.That(reordered, Is.Not.EqualTo(text));
-            var fixture = new RunFixture().Battle("trial-2-battle.json", reordered);
+            var start = "{\"characterId\":\"char_knight\",\"level\":2,\"weaponSkillId\":\"skill_fireball\",\"pets\":[\"pet_moss\",\"pet_freya\"]}";
+            var data = new RunFixture { Run = RunFixture.Plan(start, 5, RunFixture.TrialBattles) }.Read();
+            var battle = data.Battle(0, 1);
 
-            Assert.That(fixture.Read().BattleCount, Is.EqualTo(5));
+            Assert.That(battle.Player.SourceId, Is.EqualTo("char_knight"));
+            Assert.That(battle.Player.Skills.Select(skill => skill.Def.Id + ":" + skill.Source), Is.EqualTo(new[] { "skill_smash:Character", "skill_fireball:Weapon" }));
+            Assert.That(battle.Companions.Select(pet => pet.Slot + ":" + pet.PetId), Is.EqualTo(new[] { "0:pet_moss", "1:pet_freya" }));
+            Assert.That(data.StartLoadout().Level, Is.EqualTo(2));
+            Assert.That(battle.Player.Modifiers.Select(modifier => modifier.Source.Kind).Distinct(), Is.EqualTo(new[] { StatSourceKind.Pet }));
         }
 
-        [Test]
-        public void Read_StartPlayerWithRunSkill_IsRejected()
+        [TestCase("\"characterId\":\"char_knight\"", "\"characterId\":\"char_none\"", "start: unknown character char_none")]
+        [TestCase("\"weaponSkillId\":\"skill_fireball\"", "\"weaponSkillId\":\"skill_none\"", "start: unknown weapon skill skill_none")]
+        [TestCase("\"weaponSkillId\":\"skill_fireball\"", "\"weaponSkillId\":\"passive_counter\"", "start: the weapon skill passive_counter is not active")]
+        [TestCase("\"pets\":[]", "\"pets\":[\"pet_none\"]", "start: unknown pet pet_none")]
+        [TestCase("\"pets\":[]", "\"pets\":[\"pet_moss\",\"pet_moss\"]", "start: ")]
+        [TestCase("\"pets\":[]", "\"pets\":[\"pet_moss\",\"pet_freya\",\"pet_pebble\",\"pet_moss\"]", "pets")]
+        [TestCase("\"level\":1", "\"level\":0", "level")]
+        [TestCase("\"pets\":[]", "\"pets\":[],\"talent\":1", "unknown key: talent")]
+        public void Read_WrongStart_IsRejected(string from, string to, string message)
         {
-            var plan = RunFixture.Plan(5, "boss.json");
-            var fixture = new RunFixture { Run = plan }.Battle("boss.json", System.IO.File.ReadAllText(RunFixture.Find("Data", "Battle", "boss-battle.json")));
+            var start = RunFixture.TrialStart.Replace(from, to);
+            Assert.That(start, Is.Not.EqualTo(RunFixture.TrialStart));
+            var fixture = new RunFixture { Run = RunFixture.Plan(start, 5, RunFixture.TrialBattles) };
 
-            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains("cannot have the Run skill skill_cleave"));
+            Assert.That(() => fixture.Read(), Throws.ArgumentException.With.Message.Contains(message));
+        }
+
+        /// <summary>무기가 없으면 무기 칸도 런 스킬 칸이 된다(08 규칙 2).</summary>
+        [Test]
+        public void Read_StartWithoutWeapon_HasOneMoreRunSlot()
+        {
+            var start = RunFixture.TrialStart.Replace("\"weaponSkillId\":\"skill_fireball\",", "");
+            var data = new RunFixture { Run = RunFixture.Plan(start, 5, RunFixture.TrialBattles) }.Read();
+
+            Assert.That(data.RunSlotCount, Is.EqualTo(RunFixture.Trial.RunSlotCount + 1));
+            Assert.That(data.OwnSkillIds, Is.EqualTo(new[] { "skill_smash" }));
         }
 
         /// <summary>스탯 카드가 한 번에 보여 주는 수보다 적으면 후보가 모자랄 수 있어 읽지 않는다(규칙 4-7).</summary>
