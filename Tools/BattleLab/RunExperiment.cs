@@ -161,18 +161,28 @@ namespace DungeonGO2.BattleLab
             return true;
         }
 
-        /// <summary>플레이어가 고른 런 스킬과 발동한 런 패시브를 카드별로 센다.</summary>
-        private static void CountUses(RunSession run, BattleSimulation battle, Dictionary<string, int> uses)
+        /// <summary>
+        /// 플레이어가 고른 런 스킬, 발동한 런 패시브, 플레이어의 피해에 붙은 런 패시브의 조건부 피해를 카드별로 센다.
+        /// 조건부 피해는 붙은 피해 하나를 한 번으로 센다(맹독 사냥꾼처럼 발동 없이 늘 켜진 패시브).
+        /// </summary>
+        internal static void CountUses(RunSession run, BattleSimulation battle, Dictionary<string, int> uses)
         {
             var player = battle.State.Units[0];
             var cards = player.Skills.Where(skill => skill.Source == SkillSource.Run)
                 .ToDictionary(skill => skill.InstanceId, skill => run.Data.Catalog.OfSkill(skill.Def.Id).Id);
+            void Count(int id)
+            {
+                if (cards.TryGetValue(id, out var card)) uses[card] = uses.TryGetValue(card, out var count) ? count + 1 : 1;
+            }
 
             foreach (var e in battle.State.Events)
             {
-                int? id = e.Type == EventType.ActionChosen && e.ActorId == player.UnitId ? ((ActionChosenPayload)e.Payload).SkillInstanceId
-                    : e.Type == EventType.PassiveTriggered ? ((PassiveTriggeredPayload)e.Payload).SkillInstanceId : (int?)null;
-                if (id != null && cards.TryGetValue(id.Value, out var card)) uses[card] = uses.TryGetValue(card, out var count) ? count + 1 : 1;
+                if (e.Type == EventType.ActionChosen && e.ActorId == player.UnitId) Count(((ActionChosenPayload)e.Payload).SkillInstanceId ?? -1);
+                else if (e.Type == EventType.PassiveTriggered) Count(((PassiveTriggeredPayload)e.Payload).SkillInstanceId);
+                else if (e.Type == EventType.Damaged && e.ActorId == player.UnitId)
+                {
+                    foreach (var bonus in ((DamageResult)e.Payload).ConditionalBonuses) Count(bonus.SkillInstanceId);
+                }
             }
         }
     }

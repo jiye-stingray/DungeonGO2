@@ -163,6 +163,44 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(RunPlays.Order(setup.AutoBattlePolicy, player.Skills).First().Def.Id, Is.EqualTo("skill_cleave"));
         }
 
+        /// <summary>
+        /// 런 패시브의 사용은 발동한 수에, 플레이어 피해에 그 패시브의 조건부 피해가 붙은 수를 더한 것이다.
+        /// 진화한 맹독 사냥꾼은 일반 공격마다 독을 걸고(발동), 독 5스택인 적에게 스킬 피해가 더해진다(조건부 피해).
+        /// </summary>
+        [Test]
+        public void CountUses_CountsTriggersAndConditionalBonuses()
+        {
+            var data = Data();
+            var owned = new[] { new OwnedAugment("aug_venom_hunter", 3, 0, null) };
+            var picks = new[] { new RunPick(0, "aug_venom_hunter", 1, null), new RunPick(1, "aug_venom_hunter", 2, null), new RunPick(2, "aug_venom_hunter", 3, null) };
+            var counted = 0;
+            var triggers = 0;
+            var bonuses = 0;
+            for (var seed = 1; seed <= 20; seed++)
+            {
+                var run = RunSession.Restore(data, new RunState(seed, RunPhase.Battle, 3, 1000, 1000, 1, owned, null, null, picks));
+                var setup = run.PrepareBattle();
+                // 독이 한 대상에 쌓이도록 적을 잘 죽지 않는 하나로 줄인다.
+                setup.Enemies = setup.Enemies.Take(1).ToList();
+                setup.Enemies[0].Modifiers.Add(new StatModifier(StatType.Hp, ModifierKind.Flat, 5000, new StatSource(StatSourceKind.Equipment, 0)));
+                var battle = BattleFiles.Start(setup);
+                GameRunner.Play(_ => battle, new AutoStyle(), seed, 100000);
+                var uses = new Dictionary<string, int>();
+                RunRunner.CountUses(run, battle, uses);
+
+                var me = battle.State.Units[0];
+                var hunter = me.Skills.Single(skill => skill.Def.Id == "passive_venom_hunter_evolved").InstanceId;
+                counted += uses.TryGetValue("aug_venom_hunter", out var count) ? count : 0;
+                triggers += battle.State.Events.Count(e => e.Type == EventType.PassiveTriggered && ((PassiveTriggeredPayload)e.Payload).SkillInstanceId == hunter);
+                bonuses += battle.State.Events.Where(e => e.Type == EventType.Damaged && e.ActorId == me.UnitId)
+                    .Sum(e => ((DamageResult)e.Payload).ConditionalBonuses.Count(bonus => bonus.SkillInstanceId == hunter));
+            }
+
+            Assert.That(triggers, Is.GreaterThan(0));
+            Assert.That(bonuses, Is.GreaterThan(0));
+            Assert.That(counted, Is.EqualTo(triggers + bonuses));
+        }
+
         /// <summary>앞의 3택에서 카드를 차례로 한 장씩 얻고 나머지는 건너뛴 기록.</summary>
         private static RunPick[] Picks(int battles, params string[] ids) =>
             Enumerable.Range(0, battles).Select(i => new RunPick(i, i < ids.Length ? ids[i] : null, i < ids.Length ? 1 : 0, null)).ToArray();

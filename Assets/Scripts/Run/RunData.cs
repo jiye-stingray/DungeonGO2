@@ -233,6 +233,8 @@ namespace DungeonGO2.Run
 
         internal static XElement Parse(byte[] json)
         {
+            // 전투 데이터 읽기처럼 UTF-8 BOM 으로 시작하는 파일도 읽는다.
+            if (json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF) json = json.Skip(3).ToArray();
             try
             {
                 using (var reader = JsonReaderWriterFactory.CreateJsonReader(json, XmlDictionaryReaderQuotas.Max)) return XElement.Load(reader);
@@ -249,6 +251,8 @@ namespace DungeonGO2.Run
         private static void Keys(XElement element, string what, params string[] allowed)
         {
             if ((string)element.Attribute("type") != "object") throw new ArgumentException(what + " must be an object");
+            // 객체 첫 칸의 "__type" 은 형식 힌트로 읽혀 키가 아니라 속성에 온다. 전투 데이터 읽기처럼 모르는 키로 거절한다.
+            if (element.Attribute("__type") != null) throw new ArgumentException(what + " has an unknown key: __type");
             var keys = element.Elements().Select(Name).ToList();
             var unknown = keys.FirstOrDefault(key => !allowed.Contains(key));
             if (unknown != null) throw new ArgumentException(what + " has an unknown key: " + unknown);

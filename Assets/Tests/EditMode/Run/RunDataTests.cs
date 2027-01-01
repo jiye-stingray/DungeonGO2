@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle;
 using DungeonGO2.Run;
@@ -91,6 +92,30 @@ namespace DungeonGO2.Tests.EditMode.Run
                 if (before.ConditionalDamage != null) Same(before.ConditionalDamage, after.ConditionalDamage, card.Id + ".conditionalDamage");
                 for (var i = 0; i < before.Effects.Count; i++) Same(before.Effects[i], after.Effects[i], card.Id + ".effects[" + i + "]");
             }
+        }
+
+        /// <summary>진화 이름은 지예 님이 정한 것이다(2027-01-01).</summary>
+        [Test]
+        public void TrialData_EvolvedSkills_HaveTheChosenNames()
+        {
+            var names = RunFixture.Trial.Catalog.Augments.Where(card => card.IsSkill).ToDictionary(card => card.Id, card => card.EvolvedSkill.Name);
+
+            Assert.That(names, Is.EquivalentTo(new Dictionary<string, string>
+            {
+                ["aug_heal"] = "성스러운 회복", ["aug_venom"] = "맹독침", ["aug_shield_bash"] = "철벽 치기", ["aug_war_cry"] = "전쟁 함성", ["aug_cleave"] = "파멸의 베기",
+                ["aug_counter"] = "가시 반격", ["aug_toxic_touch"] = "독 범벅", ["aug_last_stand"] = "불굴", ["aug_kill_energy"] = "피의 수확", ["aug_venom_hunter"] = "맹독 포식자"
+            }));
+        }
+
+        /// <summary>카드 파일과 런 순서 파일도 전투 데이터 읽기처럼 UTF-8 BOM 을 받고, 형식 힌트로 읽히는 "__type" 키는 모르는 키로 거절한다.</summary>
+        [Test]
+        public void Read_BomAndTypeHint_LikeTheBattleReader()
+        {
+            var bom = "\uFEFF";
+            Assert.That(new RunFixture { Augments = bom + new RunFixture().Augments, Run = bom + new RunFixture().Run }.Read().Catalog.Augments.Count, Is.EqualTo(14));
+
+            var typed = new RunFixture { Augments = "{\"__type\":\"x\"," + new RunFixture().Augments.TrimStart().Substring(1) };
+            Assert.That(() => typed.Read(), Throws.ArgumentException.With.Message.Contains("unknown key: __type"));
         }
 
         private static void Same(object before, object after, string where)
