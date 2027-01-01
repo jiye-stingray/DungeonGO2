@@ -17,7 +17,8 @@ namespace DungeonGO2.Battle
             StartStats = new StatSheet(setup.BaseStats, setup.Modifiers, limits);
             CurrentStats = StartStats;
             if (setup.StartHp < 1 || setup.StartHp > MaxHp) throw new ArgumentException("startHp must be between 1 and the max HP " + MaxHp);
-            CurrentHp = setup.StartHp ?? MaxHp;
+            StartHp = setup.StartHp ?? MaxHp;
+            CurrentHp = StartHp;
             InitialEnergy = setup.InitialEnergy.HasValue ? Math.Min(setup.InitialEnergy.Value, MaxEnergy) : (int?)null;
             Energy = InitialEnergy;
             Skills = Own(skills, firstSkillInstanceId).ToReadOnlyView();
@@ -46,6 +47,8 @@ namespace DungeonGO2.Battle
         public StatBlock Stats => CurrentStats.Final;
         public int MaxHp => Stats[StatType.Hp].Whole;
         public int MaxEnergy => Stats[StatType.EnergyMax].Whole;
+        /// <summary>전투를 시작할 때의 HP. 주지 않았으면 시작 최대 HP 다.</summary>
+        public int StartHp { get; }
         public int CurrentHp { get; internal set; }
         /// <summary>피해를 HP 보다 먼저 받는다.</summary>
         public int Shield { get; internal set; }

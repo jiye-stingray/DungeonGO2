@@ -24,6 +24,7 @@ namespace DungeonGO2.Battle
                     Append(text, $" energy={unit.InitialEnergy.Value}/{stats[StatType.EnergyMax]} gainPerTurn={stats[StatType.EnergyGainPerTurn]} gainPerBasicAttack={stats[StatType.EnergyGainPerBasic]}");
                 }
 
+                if (unit.StartHp != stats[StatType.Hp].Whole) Append(text, $" startHp={unit.StartHp}");
                 if (unit.ImmuneCategories.Length > 0) Append(text, $" immune={string.Join(",", unit.ImmuneCategories)}");
                 text.Append('\n');
 
@@ -38,6 +39,7 @@ namespace DungeonGO2.Battle
                     Append(text, $"skill {unit.UnitId} {Name(skill)} source={skill.Source}");
                     if (skill.SlotIndex.HasValue) Append(text, $" slot={skill.SlotIndex.Value}");
                     if (skill.Locked) text.Append(" locked=True");
+                    if (skill.Level != 1) Append(text, $" level={skill.Level}");
                     text.Append('\n');
                 }
             }

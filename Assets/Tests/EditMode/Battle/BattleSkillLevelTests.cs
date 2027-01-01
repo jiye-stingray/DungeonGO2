@@ -182,6 +182,39 @@ namespace DungeonGO2.Tests.EditMode.Battle
             }
         }
 
+        private static SkillDef ReadSkill(string skillJson)
+        {
+            var reader = new BattleDataReader(Encoding.UTF8.GetBytes("[" + skillJson + "]"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            return reader.Skills.Single();
+        }
+
+        private const string Hit = "\"id\": \"hit\", \"name\": \"h\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ]";
+
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": null } }", "levelTable has a level below 1 or a null value")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"effects\": { \"0\": null } } } }", "levelTable 2: effects[0] is null")]
+        [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"trigger\": \"OnAttack\", \"triggerAction\": \"BasicAttack,Skill\", \"cost\": 0, \"targetType\": \"ActionTarget\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ] }",
+            "triggerAction is not a ActionType: BasicAttack,Skill")]
+        [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"trigger\": \"Always\", \"cost\": 0, \"targetType\": \"Self\", \"effects\": [], \"conditionalDamage\": { \"statusId\": \"status_poison\", \"minStacks\": 1, \"damageKind\": \"0\", \"bonusPercent\": 10 } }",
+            "damageKind is not a DamageKind: 0")]
+        public void Reader_RejectsWhatTheToolRejects(string json, string word)
+        {
+            StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);
+        }
+
+        [Test]
+        public void TextLog_ShowsLevelAndStartHpOnlyWhenNotTheDefault()
+        {
+            var hit = new SkillDef("hit", SkillTrigger.OnSelect, TargetType.SingleEnemy, new[] { new DamageEffect(100) }, 1, levels: Table((2, new SkillLevel(coefPercent: 300))));
+            var player = Player(hp: 1000, energy: new EnergySetup(3, 1, 0, 0));
+            player.Skills = new List<SkillSetup> { new SkillSetup(hit, SkillSource.Run, 2), new SkillSetup(hit, SkillSource.Run) };
+            player.StartHp = 400;
+            var lines = BattleLogText.Write(new BattleSimulation(Setup(player, Enemy(0)), new TemporaryBattleRules()).State).Split('\n');
+
+            StringAssert.EndsWith(" startHp=400", lines.Single(line => line.StartsWith("unit 0 ")));
+            Assert.AreEqual(new[] { "skill 0 0:hit source=Run slot=0 level=2", "skill 0 1:hit source=Run slot=1" }, lines.Where(line => line.StartsWith("skill 0 ")).ToArray());
+            Assert.IsFalse(lines.Single(line => line.StartsWith("unit 1 ")).Contains("startHp"));
+        }
+
         // 시작 HP
 
         [Test]

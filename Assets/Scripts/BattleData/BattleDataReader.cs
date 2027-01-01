@@ -92,7 +92,7 @@ namespace DungeonGO2.Battle.Data
                 StartHp = OptionalWhole(unit, "startHp"),
                 Skills = Items(unit, "skills").Select(skill => new SkillSetup(_skills[Text(skill, "id")], Named<SkillSource>(skill, "source"), OptionalWhole(skill, "level") ?? 1))
                     .ToList(),
-                ImmuneCategories = Items(unit, "immuneCategories").Select(name => (StatusCategory)Enum.Parse(typeof(StatusCategory), name.Value)).ToList()
+                ImmuneCategories = Items(unit, "immuneCategories").Select(name => Parse<StatusCategory>("immuneCategories", name.Value)).ToList()
             };
         }
 
@@ -147,9 +147,10 @@ namespace DungeonGO2.Battle.Data
         // 숫자로 시작하는 이름(레벨, 효과 자리)은 item 속성에 온다.
         private static SkillLevel ToLevel(XElement level)
         {
+            if (IsNull(level)) return null;
             return new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"), OptionalNumber(level, "bonusPercent"),
                 Items(level, "effects").ToDictionary(effect => Whole(effect.Attribute("item").Value),
-                    effect => new EffectLevel(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "hits"),
+                    effect => IsNull(effect) ? null : new EffectLevel(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "hits"),
                         OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"), OptionalWhole(effect, "energyAmount"))));
         }
 
@@ -220,7 +221,16 @@ namespace DungeonGO2.Battle.Data
 
         private static IEnumerable<XElement> Items(XElement parent, string name) => parent.Element(name)?.Elements() ?? Enumerable.Empty<XElement>();
 
-        private static T Named<T>(XElement parent, string name) where T : struct => (T)Enum.Parse(typeof(T), Text(parent, name));
+        private static bool IsNull(XElement element) => (string)element.Attribute("type") == "null";
+
+        /// <summary>이름 그대로만 받는다. 숫자("0")와 쉼표로 묶은 이름("A,B")은 Enum.Parse 가 받지만 거절한다.</summary>
+        private static T Named<T>(XElement parent, string name) where T : struct => Parse<T>(name, Text(parent, name));
+
+        private static T Parse<T>(string name, string text) where T : struct
+        {
+            if (!Enum.GetNames(typeof(T)).Contains(text)) throw new ArgumentException(name + " is not a " + typeof(T).Name + ": " + text);
+            return (T)Enum.Parse(typeof(T), text);
+        }
 
         private static int Whole(XElement parent, string name) => Whole(Text(parent, name));
 
