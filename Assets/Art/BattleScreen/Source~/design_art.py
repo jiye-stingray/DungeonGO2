@@ -231,26 +231,6 @@ NEW['icon_passive_low_shield'] = sprite([
     "................",
 ])
 
-# 펫. 팩에 펫이 없어 새로 찍었다. 캔버스는 작은 몬스터와 같은 16x16, 발이 바닥에 닿는다.
-NEW['pet_owl_idle_f0'] = sprite([
-    "................",
-    "................",
-    "................",
-    "...K........K...",
-    "...KK......KK...",
-    "...KoKKKKKKoK...",
-    "...KoooooooocK..",
-    "..KoWWoooWWocK..",
-    "..KWKWyyyWKWcK..",
-    "..KWWWyKyWWWcK..",
-    "..KooooyooooocK.",
-    "..KcoooooooccK..",
-    "..KcoW4W4WocK...",
-    "...KcooooocK....",
-    "....KKKKKKKK....",
-    "................",
-])
-
 # 상태이상 아이콘. 8x8. 유닛 머리 위 줄에 쓴다(아래 "기준 문서와 다른 점" 참고).
 NEW['status_burn'] = sprite([
     "...K....",

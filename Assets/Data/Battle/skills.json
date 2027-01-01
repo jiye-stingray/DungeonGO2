@@ -139,6 +139,20 @@
         "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 200 } }, "vfxKey": "vfx_pet_freya"
     },
     {
+        "id": "pet_moss_battle", "name": "모스의 이슬", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 3, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Heal", "maxHpPercent": 8 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 8 } }, "vfxKey": "vfx_pet_moss"
+    },
+    {
+        "id": "pet_pebble_battle", "name": "페블의 껍질", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 3, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Shield", "maxHpPercent": 10 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 10 } }, "vfxKey": "vfx_pet_pebble"
+    },
+    {
         "id": "passive_venom_hunter", "name": "맹독 사냥꾼", "kind": "Passive", "trigger": "Always", "cost": 0, "targetType": "Self",
         "effects": [],
         "conditionalDamage": { "statusId": "status_poison", "minStacks": 5, "damageKind": "Skill", "bonusPercent": 50 },

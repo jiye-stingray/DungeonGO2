@@ -1,0 +1,17 @@
+[
+    {
+        "id": "pet_freya", "name": "프레이야",
+        "modifiers": [ { "stat": "Atk", "kind": "Flat", "baseValue": 20, "growthPerLevel": 2 } ],
+        "battleSkillId": "pet_freya_battle", "spriteKey": "imp"
+    },
+    {
+        "id": "pet_moss", "name": "모스",
+        "modifiers": [ { "stat": "Hp", "kind": "Flat", "baseValue": 100, "growthPerLevel": 10 } ],
+        "battleSkillId": "pet_moss_battle", "spriteKey": "angel"
+    },
+    {
+        "id": "pet_pebble", "name": "페블",
+        "modifiers": [ { "stat": "Def", "kind": "Flat", "baseValue": 10, "growthPerLevel": 1 } ],
+        "battleSkillId": "pet_pebble_battle", "spriteKey": "tiny_slug"
+    }
+]

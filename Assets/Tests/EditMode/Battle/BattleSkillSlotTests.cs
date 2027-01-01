@@ -129,6 +129,43 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return setup;
         }
 
+        [Test]
+        public void Pets_FireInSlotOrder_WhateverTheListOrder()
+        {
+            var setup = Setup(Player(atk: 100), Enemy(0, hp: 100000));
+            SkillDef Bite(string id) => Passive(id, SkillTrigger.OnEveryNRounds, TargetType.SingleEnemy, new DamageEffect(10));
+            setup.Companions.Add(new CompanionSetup { Slot = 2, PetId = "pet_c", Skills = { Bite("bite_c") } });
+            setup.Companions.Add(new CompanionSetup { Slot = 0, PetId = "pet_a", Skills = { Bite("bite_a") } });
+            setup.Companions.Add(new CompanionSetup { Slot = 1, PetId = "pet_b", Skills = { Bite("bite_b") } });
+            var kit = new BattleTestKit(setup);
+            kit.Step(6);
+
+            var fired = kit.Battle.State.Events.Where(e => e.Type == EventType.PassiveTriggered && ByPet(e))
+                .Select(e => kit.Unit(0).Skills.Single(skill => skill.InstanceId == e.Origin.SkillInstanceId).Def.Id).Take(3);
+            CollectionAssert.AreEqual(new[] { "bite_a", "bite_b", "bite_c" }, fired);
+            CollectionAssert.AreEqual(new[] { "0 pet_a", "1 pet_b", "2 pet_c" }, kit.Battle.State.Companions.Select(companion => companion.Slot + " " + companion.PetId));
+        }
+
+        [TestCase(3, "companion slot must be between 0 and 2")]
+        [TestCase(-1, "companion slot must be between 0 and 2")]
+        [TestCase(0, "companion slot 0 is duplicated")]
+        public void CompanionSlots_AreZeroToTwoAndUnique(int slot, string word)
+        {
+            var setup = Setup(Player(), Enemy(0));
+            setup.Companions.Add(new CompanionSetup { Slot = 0, PetId = "pet_a" });
+            setup.Companions.Add(new CompanionSetup { Slot = slot, PetId = "pet_b" });
+            StringAssert.Contains(word, Assert.Catch<ArgumentException>(() => new BattleTestKit(setup)).Message);
+        }
+
+        [Test]
+        public void ThePetCannotBeInTwoSlots()
+        {
+            var setup = Setup(Player(), Enemy(0));
+            setup.Companions.Add(new CompanionSetup { Slot = 0, PetId = "pet_a" });
+            setup.Companions.Add(new CompanionSetup { Slot = 1, PetId = "pet_a" });
+            StringAssert.Contains("pet pet_a is in two companion slots", Assert.Catch<ArgumentException>(() => new BattleTestKit(setup)).Message);
+        }
+
         private static bool ByPet(BattleEvent e) => e.SourceRef.HasValue && e.SourceRef.Value.Kind == SourceKind.Companion;
 
         [Test]
@@ -138,14 +175,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
             kit.Step(3);
 
             var skill = kit.Unit(0).Skills.Single();
-            Assert.AreEqual("0 Pet Companion 1", string.Join(" ", skill.OwnerUnitId, skill.Source, skill.SourceRef.Kind, skill.SourceRef.Id));
-            CollectionAssert.AreEqual(new[] { 0, 1 }, kit.Battle.State.Companions.Select(companion => companion.SkillInstanceIds.Count));
+            Assert.AreEqual("0 Pet Companion 0", string.Join(" ", skill.OwnerUnitId, skill.Source, skill.SourceRef.Kind, skill.SourceRef.Id));
+            CollectionAssert.AreEqual(new[] { 1, 0 }, kit.Battle.State.Companions.Select(companion => companion.SkillInstanceIds.Count));
 
             var events = kit.Battle.State.Events.Where(ByPet).ToArray();
             CollectionAssert.AreEqual(
                 new[] { EventType.PassiveTriggered, EventType.TargetsResolved, EventType.Damaged, EventType.TargetsResolved, EventType.ShieldChanged },
                 events.Select(e => e.Type));
-            Assert.IsTrue(events.All(e => e.ActorId == 0 && e.SourceRef.Value.Id == 1));
+            Assert.IsTrue(events.All(e => e.ActorId == 0 && e.SourceRef.Value.Id == 0));
             // 공격력 100 의 50% 에 SkillDmg 49 와 DmgDealt 1 이 붙고 방어가 100/101 을 곱한다: 74.25…
             // 일반 공격은 두 라운드째까지 두 번이다.
             Assert.AreEqual(1000 - 100 - 74 - 100, kit.Unit(1).CurrentHp);
@@ -197,11 +234,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
             setup.Companions.Add(new CompanionSetup { PetId = "none" });
             foreach (var id in new[] { "a", "b" })
             {
-                setup.Companions.Add(new CompanionSetup { PetId = "pet_" + id, Skills = { Passive(id, SkillTrigger.OnEveryNRounds, TargetType.Self, new ShieldEffect(1)) } });
+                setup.Companions.Add(new CompanionSetup { Slot = setup.Companions.Count, PetId = "pet_" + id, Skills = { Passive(id, SkillTrigger.OnEveryNRounds, TargetType.Self, new ShieldEffect(1)) } });
             }
 
             CollectionAssert.AreEqual(
-                new[] { "companion 0 none slot=0 owner=0 skills=-", "companion 1 pet_a slot=0 owner=0 skills=0:a", "companion 2 pet_b slot=0 owner=0 skills=1:b" },
+                new[] { "companion 0 none slot=0 owner=0 skills=-", "companion 1 pet_a slot=1 owner=0 skills=0:a", "companion 2 pet_b slot=2 owner=0 skills=1:b" },
                 BattleLogText.Write(new BattleTestKit(setup).Battle.State).Split('\n').Where(line => line.StartsWith("companion")));
         }
 

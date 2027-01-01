@@ -44,6 +44,9 @@ namespace DungeonGO2.Battle.View.Screen
         private readonly SpriteBoxes _boxes;
         private readonly Material _stone;
         private readonly List<HudTarget> _targets = new List<HudTarget>();
+        /// <summary>마지막으로 잰 플레이어 HP 글자와 그 크기. 값이 바뀔 때만 다시 잰다.</summary>
+        private string _playerHpText;
+        private Vector2Int _playerHpSize;
         /// <summary>이번에 그린 유닛마다 머리 위 줄의 맨 위 가운데. 잠깐 뜨는 글자를 그 위에 둔다.</summary>
         private readonly Dictionary<int, Vector2Int> _headTops = new Dictionary<int, Vector2Int>();
 
@@ -167,7 +170,7 @@ namespace DungeonGO2.Battle.View.Screen
             var enemies = s.Units.Where(unit => unit.Side == Side.Enemy).ToArray();
             var showRings = hud.ActionTargets.Count > 1 ? hud.ActionTargets : (IReadOnlyList<int>)(hud.FocusId.HasValue ? new[] { hud.FocusId.Value } : new int[0]);
 
-            if (s.HasPet && _art.pet != null) _p.Sprite(_art.pet, ScreenLayout.Pet.x, ScreenLayout.Pet.y, UnitOrder(ScreenLayout.Pet.yMax));
+            foreach (var companion in s.Companions) DrawCompanion(companion);
 
             foreach (var unit in s.Units)
             {
@@ -183,17 +186,40 @@ namespace DungeonGO2.Battle.View.Screen
             DrawNotices(s);
         }
 
+        /// <summary>
+        /// 펫 발밑의 아군 표시: 파란 납작한 타원(가로 12, 세로 3)과 검은 테두리 점. 적의 타겟 고리(노랑)와 색과 모양이 다르다.
+        /// 펫 자리도 누를 자리다. 눌러도 타겟이 되지 않지만 빈 전장(건너뛰기)으로 치지 않는다.
+        /// </summary>
+        private void DrawCompanion(CompanionView companion)
+        {
+            var mark = ScreenLayout.AllyMarkOf(companion.Feet);
+            _p.Rect(mark.x + 2, mark.y, mark.width - 4, 1, Palette.Outline, RingOrder);
+            _p.Rect(mark.x, mark.y + 1, mark.width, 1, Palette.Outline, RingOrder);
+            _p.Rect(mark.x + 1, mark.y + 1, mark.width - 2, 1, Palette.Blue, RingOrder);
+            _p.Rect(mark.x + 2, mark.y + 2, mark.width - 4, 1, Palette.Outline, RingOrder);
+            _p.Rect(mark.x + 3, mark.y, mark.width - 6, 1, Palette.Blue, RingOrder);
+            _targets.Add(new HudTarget(companion.Tap, HudButton.None, -1, null));
+        }
+
         private void DrawPlayer(UnitSnapshot unit, HudUnit hud, HudStatus[] statuses, SpriteBox box, HudScene s)
         {
             var block = ScreenLayout.PlayerBlockOf(box, hud?.MaxEnergy ?? 0, statuses.Length);
             _headTops[unit.UnitId] = block.Top;
-            // 플레이어 둘레와 펫도 누를 자리다. 눌러도 하는 일은 없지만 빈 전장(건너뛰기)으로 치지 않는다.
+            var hpText = $"{unit.Hp}/{unit.MaxHp}";
+            if (hpText != _playerHpText)
+            {
+                _playerHpText = hpText;
+                _playerHpSize = G7.Measure(hpText, outline: true);
+            }
+
+            var number = ScreenLayout.PlayerNumberOf(block, _playerHpSize);
+            // 플레이어 둘레(긴 HP 숫자까지)와 펫도 누를 자리다. 눌러도 하는 일은 없지만 빈 전장(건너뛰기)으로 치지 않는다.
             var bottom = block.Energy.yMax;
-            _targets.Add(new HudTarget(new RectInt(block.Hp.x, block.Top.y, block.Hp.width, bottom - block.Top.y), HudButton.None, -1, null));
-            if (s.HasPet) _targets.Add(new HudTarget(ScreenLayout.Pet, HudButton.None, -1, null));
+            var right = Math.Max(block.Hp.xMax, number.xMax);
+            _targets.Add(new HudTarget(new RectInt(block.Hp.x, block.Top.y, right - block.Hp.x, bottom - block.Top.y), HudButton.None, -1, null));
             if (block.Statuses.HasValue) StatusRow(block.Statuses.Value.x, block.Statuses.Value.y, statuses);
             PixelShapes.HpBar(_p, block.Hp.x, block.Hp.y, block.Hp.width, block.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
-            _p.Text(G7, $"{unit.Hp}/{unit.MaxHp}", block.Number.x, block.Number.y, Palette.White, OverlayOrder, TextAlign.Center, Palette.Outline);
+            _p.Text(G7, hpText, number.x, number.y, Palette.White, OverlayOrder, TextAlign.Left, Palette.Outline);
             if (hud?.Energy != null && hud.MaxEnergy > 0)
             {
                 PixelShapes.Cells(_p, block.Energy.x, block.Energy.y, hud.MaxEnergy, hud.Energy.Value, 9, 6, OverlayOrder);
@@ -261,8 +287,6 @@ namespace DungeonGO2.Battle.View.Screen
             }
         }
 
-        private static int UnitOrder(int feetCanvasY) => 1000 - ScreenLayout.ToWorldPx(new Vector2Int(0, feetCanvasY)).y;
-
         // ---------------------------------------------------------------- 위 막대
 
         private void DrawTopBar(HudScene s)
@@ -310,6 +334,16 @@ namespace DungeonGO2.Battle.View.Screen
             _p.Rect(at.x + 2, at.y + 13, 12, 1, enemy ? Palette.Red : Palette.Blue, PanelOrder);
         }
 
+        /// <summary>펫 그림의 불투명 상자를 칸 안쪽 16×16 가운데에 놓는다. 16 보다 크면 위를 자른다.</summary>
+        private void PetIcon(Sprite sprite, RectInt at)
+        {
+            var box = _boxes.Of(sprite);
+            var width = Mathf.Min(16, box.Right - box.Left);
+            var height = Mathf.Min(16, box.Bottom - box.Top);
+            var part = new RectInt(box.Left, box.Bottom - height, width, height);
+            _p.SpritePart(sprite, part, at.x + 1 + (16 - width) / 2, at.y + 1 + (16 - height) / 2, PanelOrder);
+        }
+
         // ---------------------------------------------------------------- 아래 판
 
         private void DrawBottom(HudScene s)
@@ -324,7 +358,12 @@ namespace DungeonGO2.Battle.View.Screen
                 _p.Rect(at.x, at.y, 18, 18, Palette.Outline, PanelOrder);
                 _p.Rect(at.x + 1, at.y + 1, 16, 16, passive.Lit ? Palette.White : Palette.Stone2, PanelOrder);
                 _p.Rect(at.x + 2, at.y + 2, 14, 14, Palette.Stone1, PanelOrder);
-                _p.Sprite(passive.FromPet ? _art.pet : _art.PassiveIcon(passive.SkillId), at.x + 1, at.y + 1, PanelOrder);
+                if (passive.FromPet && passive.PetSprite != null) PetIcon(passive.PetSprite, at);
+                else _p.Sprite(_art.PassiveIcon(passive.SkillId), at.x + 1, at.y + 1, PanelOrder);
+                if (passive.RoundsLeft.HasValue)
+                {
+                    _p.Text(G7, passive.RoundsLeft.Value.ToString(), at.xMax - 1, at.yMax - 8, Palette.White, PanelOrder + 1, TextAlign.Right, Palette.Outline);
+                }
             }
 
             _p.Text(G9, s.Hint ?? "", ScreenLayout.Width / 2, ScreenLayout.HintY, s.AutoBattle ? Palette.Gold : Palette.White, PanelOrder, TextAlign.Center);
@@ -433,14 +472,16 @@ namespace DungeonGO2.Battle.View.Screen
         private void DrawPicks(IReadOnlyList<PickView> picks, int pressed, RectInt visible)
         {
             _p.Rect(visible.x, visible.y, visible.width, visible.height, Palette.Dim, ResultOrder);
+            // 판이 8 개를 넘으면 줄 사이를 1px 로 줄이고 윗줄 자리까지 쓴다. 고르기는 화면 전체를 덮는 창이라 윗줄을 가려도 된다.
             var rowHeight = 27;
-            var height = 30 + picks.Count * (rowHeight + 2) + 6;
-            var y = Mathf.Max(28, (ScreenLayout.Height - ScreenLayout.SafeBottom - height) / 2);
+            var gap = picks.Count > 8 ? 1 : 2;
+            var height = 30 + picks.Count * (rowHeight + gap) + 6;
+            var y = Mathf.Max(picks.Count > 8 ? 4 : 28, (ScreenLayout.Height - ScreenLayout.SafeBottom - height) / 2);
             PixelShapes.Panel(_p, 10, y, 160, height, ResultOrder);
             _p.Text(G11, "판 고르기", ScreenLayout.Width / 2, y + 8, Palette.Gold, ResultOrder, TextAlign.Center, Palette.Outline);
             for (var i = 0; i < picks.Count; i++)
             {
-                var row = new RectInt(16, y + 28 + i * (rowHeight + 2), 148, rowHeight);
+                var row = new RectInt(16, y + 28 + i * (rowHeight + gap), 148, rowHeight);
                 var face = PixelShapes.Button(_p, row.x, row.y, row.width, row.height, ButtonKind.Stone, pressed == i, ResultOrder);
                 var label = _p.Text(G9, picks[i].Label, face.x + 4, face.y + 2, Palette.White, ResultOrder);
                 _p.Text(G7, picks[i].Detail, face.x + 4, face.y + 2 + label.y + 1, Palette.Stone4, ResultOrder);

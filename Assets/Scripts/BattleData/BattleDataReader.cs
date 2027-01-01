@@ -13,7 +13,7 @@ namespace DungeonGO2.Battle.Data
     /// Assets/Data/Battle 형식의 JSON 을 전투 설정으로 읽는다. 파일을 찾지 않고 내용만 받아, 테스트는 파일에서, 화면은 에셋에서 같은 읽기를 쓴다.
     /// 스킬·상태 파일과 판 파일의 유닛은 터미널 도구(Tools/BattleCli)처럼 모르는 칸, 겹친 칸, 자리에 맞지 않는 값을 거절한다.
     /// </summary>
-    public sealed class BattleDataReader
+    public sealed partial class BattleDataReader
     {
         private readonly XElement _config;
         private readonly IReadOnlyDictionary<string, StatusDef> _statuses;
