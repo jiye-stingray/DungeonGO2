@@ -90,6 +90,10 @@ namespace DungeonGO2.Tests.EditMode.Run
             run.FinishBattle(Result.Win, 1);
             Assert.That(run.Phase, Is.EqualTo(RunPhase.Offer));
             Assert.That(run.PreviewBattle().Player.StartHp, Is.EqualTo(run.State.Hp), "다친 채 이긴 런의 HP 로 시작한다");
+
+            var lost = RunFixture.WinAll(data, 11, untilBattle: 2);
+            lost.FinishBattle(Result.Lose, 0);
+            Assert.That(lost.PreviewBattle().Player.StartHp, Is.Not.EqualTo(0), "진 런의 미리보기도 싸울 수 있는 판이다");
             Assert.That(run.PreviewBattle().BattleId, Is.EqualTo(data.Battle(3, 0).BattleId));
             Assert.That(run.PreviewBattle().Player.Skills.Count(skill => skill.Source == SkillSource.Run), Is.EqualTo(run.Owned.Count(card => data.Catalog[card.AugmentId].IsSkill)));
         }

@@ -93,7 +93,8 @@ namespace DungeonGO2.Run
             var next = Phase == RunPhase.Offer || Phase == RunPhase.Replace ? _state.BattleIndex + 1 : _state.BattleIndex;
             var setup = _data.Battle(next, 0);
             Equip(setup.Player, _state.Owned);
-            setup.Player.StartHp = _state.Hp;
+            // 진 런은 HP 가 0 이라 시작 플레이어의 HP 를 둔다.
+            if (_state.Hp > 0) setup.Player.StartHp = _state.Hp;
             return setup;
         }
 
