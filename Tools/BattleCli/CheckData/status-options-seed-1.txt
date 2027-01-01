@@ -208,81 +208,238 @@ unit 3 Enemy Normal mon_2 slot=2 hp=170 atk=10 spd=8 immune=StatMod
 199 TurnStarted actor=0
 200 StatusTicked actor=0 target=0 status=14:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=958 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
 201 EnergyChanged actor=0 target=0 amount=1 energy=5
-202 ActionChosen actor=0 action=Skill skill=0:rally targets=1 energy=5->4 by=AutoBattle
-203 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=1 resolved=1
-204 TargetsResolved actor=0 type=Self requested=0 resolved=0
-205 StatusApplied actor=0 target=0 status=15:status_stat_mod stacks=1 turns=2 refreshed=True
-206 StatusApplied actor=0 target=1 status=16:status_stat_mod stacks=2 turns=3 refreshed=True
-207 StatChanged actor=0 target=1 stat=Def before=15 after=10
-208 Damaged actor=0 target=1 kind=Skill skill=0:rally damage=57 hp=23 steps=base:60,defense:54.5,bonus:54.5,crit:54.5 layers=Defense:90.9,Attacker:100,Target:100,Crit:100,Variance:104.5
-209 StatusExpired actor=0 target=0 status=13:status_shield
-210 ShieldChanged actor=0 target=0 skill=1:ward amount=-60 applied=-22 shield=0
-211 StatusExpired actor=0 target=0 status=14:ember
-212 TurnStarted actor=1
-213 ActionChosen actor=1 action=BasicAttack targets=0
-214 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
-215 Damaged actor=1 target=0 kind=Basic damage=6 hp=952 steps=base:20,defense:6.6,bonus:6.6,crit:6.6 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:103.8
-216 TurnStarted actor=3
-217 ActionChosen actor=3 action=BasicAttack targets=0
-218 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-219 Damaged actor=3 target=0 kind=Basic damage=3 hp=949 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:95.1
-220 RoundStarted round=10 queue=0,1,3
-221 TurnStarted actor=0
-222 EnergyChanged actor=0 target=0 amount=1 energy=5
-223 ActionChosen actor=0 action=Skill skill=0:rally targets=1 energy=5->4 by=AutoBattle
-224 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=1 resolved=1
-225 TargetsResolved actor=0 type=Self requested=0 resolved=0
-226 StatusApplied actor=0 target=0 status=15:status_stat_mod stacks=1 turns=2 refreshed=True
-227 StatusApplied actor=0 target=1 status=16:status_stat_mod stacks=2 turns=3 refreshed=True
-228 Damaged actor=0 target=1 kind=Skill skill=0:rally damage=52 hp=0 steps=base:60,defense:54.5,bonus:54.5,crit:54.5 layers=Defense:90.9,Attacker:100,Target:100,Crit:100,Variance:95.5
-229 UnitDied actor=0 target=1
-230 StatusRemoved actor=0 target=1 status=16:status_stat_mod reason=Death
-231 StatChanged actor=0 target=1 stat=Def before=10 after=20
-232 FocusChanged from=1 to=3 reason=Default
-233 TurnStarted actor=3
-234 ActionChosen actor=3 action=BasicAttack targets=0
-235 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-236 Damaged actor=3 target=0 kind=Basic damage=3 hp=946 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:104.9
-237 RoundStarted round=11 queue=0,3
-238 TurnStarted actor=0
-239 EnergyChanged actor=0 target=0 amount=1 energy=5
-240 ActionChosen actor=0 action=Skill skill=0:rally targets=3 energy=5->4 by=AutoBattle
-241 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=3 resolved=3
-242 TargetsResolved actor=0 type=Self requested=0 resolved=0
-243 StatusApplied actor=0 target=0 status=15:status_stat_mod stacks=1 turns=2 refreshed=True
-244 StatusApplied actor=0 target=3 status=17:venom stacks=2 turns=-
-245 Damaged actor=0 target=3 kind=Skill skill=0:rally damage=52 hp=100 steps=base:60,defense:50,bonus:50,crit:50 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:104.8
-246 TurnStarted actor=3
-247 StatusTicked actor=0 target=3 status=17:venom kind=Dot skill=0:rally damage=18 hp=82 steps=base:18,defense:18,bonus:18,crit:18 layers=Target:100
-248 ActionChosen actor=3 action=BasicAttack targets=0
-249 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-250 Damaged actor=3 target=0 kind=Basic damage=3 hp=943 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:103.7
-251 RoundStarted round=12 queue=0,3
-252 TurnStarted actor=0
-253 EnergyChanged actor=0 target=0 amount=1 energy=5
-254 ActionChosen actor=0 action=Skill skill=0:rally targets=3 energy=5->4 by=AutoBattle
-255 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=3 resolved=3
-256 TargetsResolved actor=0 type=Self requested=0 resolved=0
-257 StatusApplied actor=0 target=0 status=15:status_stat_mod stacks=1 turns=2 refreshed=True
-258 StatusApplied actor=0 target=3 status=17:venom stacks=3 turns=- refreshed=True
-259 Damaged actor=0 target=3 kind=Skill skill=0:rally damage=48 hp=34 steps=base:60,defense:50,bonus:50,crit:50 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:97.1
-260 TurnStarted actor=3
-261 StatusTicked actor=0 target=3 status=17:venom kind=Dot skill=0:rally damage=27 hp=7 steps=base:27,defense:27,bonus:27,crit:27 layers=Target:100
-262 ActionChosen actor=3 action=BasicAttack targets=0
-263 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
-264 Damaged actor=3 target=0 kind=Basic damage=3 hp=940 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:102.9
-265 RoundStarted round=13 queue=0,3
-266 TurnStarted actor=0
-267 EnergyChanged actor=0 target=0 amount=1 energy=5
-268 ActionChosen actor=0 action=Skill skill=0:rally targets=3 energy=5->4 by=AutoBattle
-269 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=3 resolved=3
-270 TargetsResolved actor=0 type=Self requested=0 resolved=0
-271 StatusApplied actor=0 target=0 status=15:status_stat_mod stacks=1 turns=2 refreshed=True
-272 StatusApplied actor=0 target=3 status=17:venom stacks=3 turns=- refreshed=True
-273 Damaged actor=0 target=3 kind=Skill skill=0:rally damage=49 hp=0 steps=base:60,defense:50,bonus:50,crit:50 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.3
-274 UnitDied actor=0 target=3
-275 StatusRemoved actor=0 target=3 status=17:venom reason=Death
-276 FocusChanged from=3 to=- reason=Default
-277 StatusRemoved actor=0 target=0 status=15:status_stat_mod reason=BattleEnd
-278 StatChanged actor=0 target=0 stat=Atk before=120 after=100
-279 BattleEnded result=Win reason=EnemiesDefeated round=13
+202 ActionChosen actor=0 action=Skill skill=2:quake targets=1,3 energy=5->4 by=AutoBattle
+203 TargetsResolved actor=0 type=AllEnemies requested=1,3 resolved=1,3
+204 StatusApplied actor=0 target=1 status=17:rust stacks=1 turns=2
+205 StatChanged actor=0 target=1 stat=Def before=15 after=7
+206 StatusApplied actor=0 target=3 status=18:daze stacks=1 turns=1
+207 StatusApplied actor=0 target=3 status=19:sting stacks=1 turns=3
+208 StatusExpired actor=0 target=0 status=13:status_shield
+209 ShieldChanged actor=0 target=0 skill=1:ward amount=-60 applied=-22 shield=0
+210 StatusExpired actor=0 target=0 status=14:ember
+211 TurnStarted actor=1
+212 ActionChosen actor=1 action=BasicAttack targets=0
+213 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
+214 Damaged actor=1 target=0 kind=Basic damage=6 hp=952 steps=base:20,defense:6.6,bonus:6.6,crit:6.6 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:104.2
+215 TurnStarted actor=3
+216 StatusTicked actor=0 target=3 status=19:sting kind=Dot skill=2:quake damage=6 hp=146 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+217 ActionSkipped actor=3 cause=daze
+218 StatusExpired actor=0 target=3 status=18:daze
+219 RoundStarted round=10 queue=0,1,3
+220 TurnStarted actor=0
+221 EnergyChanged actor=0 target=0 amount=1 energy=5
+222 ActionChosen actor=0 action=Skill skill=1:ward targets=0 energy=5->4 by=AutoBattle
+223 TargetsResolved actor=0 type=Self requested=0 resolved=0
+224 ShieldChanged actor=0 target=0 skill=1:ward amount=60 applied=60 shield=60
+225 StatusApplied actor=0 target=0 status=20:status_shield stacks=1 turns=2
+226 ShieldChanged actor=0 target=0 skill=1:ward amount=10 applied=10 shield=70
+227 StatusApplied actor=0 target=0 status=21:ember stacks=1 turns=2
+228 StatusExpired actor=0 target=0 status=15:status_stat_mod
+229 StatChanged actor=0 target=0 stat=Atk before=120 after=100
+230 TurnStarted actor=1
+231 ActionChosen actor=1 action=BasicAttack targets=0
+232 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
+233 Damaged actor=1 target=0 kind=Basic damage=6 absorbed=6 hpDamage=0 hp=952 steps=base:20,defense:6.6,bonus:6.6,crit:6.6 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:101.9
+234 StatusExpired actor=0 target=1 status=16:status_stat_mod
+235 StatChanged actor=0 target=1 stat=Def before=7 after=10
+236 StatusExpired actor=0 target=1 status=17:rust
+237 StatChanged actor=0 target=1 stat=Def before=10 after=20
+238 TurnStarted actor=3
+239 StatusTicked actor=0 target=3 status=19:sting kind=Dot skill=2:quake damage=6 hp=140 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+240 ActionChosen actor=3 action=BasicAttack targets=0
+241 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+242 Damaged actor=3 target=0 kind=Basic damage=3 absorbed=3 hpDamage=0 hp=952 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:95.1
+243 RoundStarted round=11 queue=0,1,3
+244 TurnStarted actor=0
+245 StatusTicked actor=0 target=0 status=21:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=952 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
+246 EnergyChanged actor=0 target=0 amount=1 energy=5
+247 ActionChosen actor=0 action=Skill skill=2:quake targets=1,3 energy=5->4 by=AutoBattle
+248 TargetsResolved actor=0 type=AllEnemies requested=1,3 resolved=1,3
+249 StatusApplied actor=0 target=1 status=22:rust stacks=1 turns=2
+250 StatChanged actor=0 target=1 stat=Def before=20 after=10
+251 StatusApplied actor=0 target=3 status=23:daze stacks=1 turns=1
+252 TurnStarted actor=1
+253 ActionChosen actor=1 action=BasicAttack targets=0
+254 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
+255 Damaged actor=1 target=0 kind=Basic damage=6 absorbed=6 hpDamage=0 hp=952 steps=base:20,defense:6.6,bonus:6.6,crit:6.6 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:102
+256 TurnStarted actor=3
+257 StatusTicked actor=0 target=3 status=19:sting kind=Dot skill=2:quake damage=6 hp=134 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+258 ActionSkipped actor=3 cause=daze
+259 StatusExpired actor=0 target=3 status=19:sting
+260 StatusExpired actor=0 target=3 status=23:daze
+261 RoundStarted round=12 queue=0,1,3
+262 TurnStarted actor=0
+263 StatusTicked actor=0 target=0 status=21:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=952 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
+264 EnergyChanged actor=0 target=0 amount=1 energy=5
+265 ActionChosen actor=0 action=Skill skill=0:rally targets=1 energy=5->4 by=AutoBattle
+266 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=1 resolved=1
+267 TargetsResolved actor=0 type=Self requested=0 resolved=0
+268 StatusApplied actor=0 target=0 status=24:status_stat_mod stacks=1 turns=2
+269 StatChanged actor=0 target=0 stat=Atk before=100 after=120
+270 StatusApplied actor=0 target=1 status=25:status_stat_mod stacks=1 turns=3
+271 StatChanged actor=0 target=1 stat=Def before=10 after=7
+272 Damaged actor=0 target=1 kind=Skill skill=0:rally damage=53 hp=27 steps=base:60,defense:56,bonus:56,crit:56 layers=Defense:93.5,Attacker:100,Target:100,Crit:100,Variance:95.2
+273 StatusExpired actor=0 target=0 status=20:status_shield
+274 ShieldChanged actor=0 target=0 skill=1:ward amount=-60 applied=-25 shield=0
+275 StatusExpired actor=0 target=0 status=21:ember
+276 TurnStarted actor=1
+277 ActionChosen actor=1 action=BasicAttack targets=0
+278 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
+279 Damaged actor=1 target=0 kind=Basic damage=6 hp=946 steps=base:20,defense:6.6,bonus:6.6,crit:6.6 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:100.3
+280 StatusExpired actor=0 target=1 status=22:rust
+281 StatChanged actor=0 target=1 stat=Def before=7 after=15
+282 TurnStarted actor=3
+283 ActionChosen actor=3 action=BasicAttack targets=0
+284 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+285 Damaged actor=3 target=0 kind=Basic damage=3 hp=943 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:99.3
+286 RoundStarted round=13 queue=0,1,3
+287 TurnStarted actor=0
+288 EnergyChanged actor=0 target=0 amount=1 energy=5
+289 ActionChosen actor=0 action=Skill skill=1:ward targets=0 energy=5->4 by=AutoBattle
+290 TargetsResolved actor=0 type=Self requested=0 resolved=0
+291 ShieldChanged actor=0 target=0 skill=1:ward amount=60 applied=60 shield=60
+292 StatusApplied actor=0 target=0 status=26:status_shield stacks=1 turns=2
+293 ShieldChanged actor=0 target=0 skill=1:ward amount=10 applied=10 shield=70
+294 StatusApplied actor=0 target=0 status=27:ember stacks=1 turns=2
+295 TurnStarted actor=1
+296 ActionChosen actor=1 action=BasicAttack targets=0
+297 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
+298 Damaged actor=1 target=0 kind=Basic damage=6 absorbed=6 hpDamage=0 hp=943 steps=base:20,defense:6.6,bonus:6.6,crit:6.6 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:104.8
+299 TurnStarted actor=3
+300 ActionChosen actor=3 action=BasicAttack targets=0
+301 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+302 Damaged actor=3 target=0 kind=Basic damage=3 absorbed=3 hpDamage=0 hp=943 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:103
+303 RoundStarted round=14 queue=0,1,3
+304 TurnStarted actor=0
+305 StatusTicked actor=0 target=0 status=27:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=943 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
+306 EnergyChanged actor=0 target=0 amount=1 energy=5
+307 ActionChosen actor=0 action=Skill skill=2:quake targets=1,3 energy=5->4 by=AutoBattle
+308 TargetsResolved actor=0 type=AllEnemies requested=1,3 resolved=1,3
+309 StatusApplied actor=0 target=1 status=28:rust stacks=1 turns=2
+310 StatChanged actor=0 target=1 stat=Def before=15 after=7
+311 StatusApplied actor=0 target=3 status=29:daze stacks=1 turns=1
+312 StatusApplied actor=0 target=3 status=30:sting stacks=1 turns=3
+313 StatusExpired actor=0 target=0 status=24:status_stat_mod
+314 StatChanged actor=0 target=0 stat=Atk before=120 after=100
+315 TurnStarted actor=1
+316 ActionChosen actor=1 action=BasicAttack targets=0
+317 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
+318 Damaged actor=1 target=0 kind=Basic damage=6 absorbed=6 hpDamage=0 hp=943 steps=base:20,defense:6.6,bonus:6.6,crit:6.6 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:102.2
+319 StatusExpired actor=0 target=1 status=25:status_stat_mod
+320 StatChanged actor=0 target=1 stat=Def before=7 after=10
+321 TurnStarted actor=3
+322 StatusTicked actor=0 target=3 status=30:sting kind=Dot skill=2:quake damage=6 hp=128 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+323 ActionSkipped actor=3 cause=daze
+324 StatusExpired actor=0 target=3 status=29:daze
+325 RoundStarted round=15 queue=0,1,3
+326 TurnStarted actor=0
+327 StatusTicked actor=0 target=0 status=27:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=943 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
+328 EnergyChanged actor=0 target=0 amount=1 energy=5
+329 ActionChosen actor=0 action=Skill skill=0:rally targets=1 energy=5->4 by=AutoBattle
+330 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=1 resolved=1
+331 TargetsResolved actor=0 type=Self requested=0 resolved=0
+332 StatusApplied actor=0 target=0 status=31:status_stat_mod stacks=1 turns=2
+333 StatChanged actor=0 target=0 stat=Atk before=100 after=120
+334 StatusApplied actor=0 target=1 status=32:status_stat_mod stacks=1 turns=3
+335 StatChanged actor=0 target=1 stat=Def before=10 after=7
+336 Damaged actor=0 target=1 kind=Skill skill=0:rally damage=54 hp=0 steps=base:60,defense:56,bonus:56,crit:56 layers=Defense:93.5,Attacker:100,Target:100,Crit:100,Variance:97.6
+337 UnitDied actor=0 target=1
+338 StatusRemoved actor=0 target=1 status=28:rust reason=Death
+339 StatChanged actor=0 target=1 stat=Def before=7 after=15
+340 StatusRemoved actor=0 target=1 status=32:status_stat_mod reason=Death
+341 StatChanged actor=0 target=1 stat=Def before=15 after=20
+342 FocusChanged from=1 to=3 reason=Default
+343 StatusExpired actor=0 target=0 status=26:status_shield
+344 ShieldChanged actor=0 target=0 skill=1:ward amount=-60 applied=-25 shield=0
+345 StatusExpired actor=0 target=0 status=27:ember
+346 TurnStarted actor=3
+347 StatusTicked actor=0 target=3 status=30:sting kind=Dot skill=2:quake damage=6 hp=122 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+348 ActionChosen actor=3 action=BasicAttack targets=0
+349 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+350 Damaged actor=3 target=0 kind=Basic damage=3 hp=940 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:100.8
+351 RoundStarted round=16 queue=0,3
+352 TurnStarted actor=0
+353 EnergyChanged actor=0 target=0 amount=1 energy=5
+354 ActionChosen actor=0 action=Skill skill=1:ward targets=0 energy=5->4 by=AutoBattle
+355 TargetsResolved actor=0 type=Self requested=0 resolved=0
+356 ShieldChanged actor=0 target=0 skill=1:ward amount=60 applied=60 shield=60
+357 StatusApplied actor=0 target=0 status=33:status_shield stacks=1 turns=2
+358 ShieldChanged actor=0 target=0 skill=1:ward amount=10 applied=10 shield=70
+359 StatusApplied actor=0 target=0 status=34:ember stacks=1 turns=2
+360 TurnStarted actor=3
+361 StatusTicked actor=0 target=3 status=30:sting kind=Dot skill=2:quake damage=6 hp=116 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+362 ActionChosen actor=3 action=BasicAttack targets=0
+363 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+364 Damaged actor=3 target=0 kind=Basic damage=3 absorbed=3 hpDamage=0 hp=940 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:103.7
+365 StatusExpired actor=0 target=3 status=30:sting
+366 RoundStarted round=17 queue=0,3
+367 TurnStarted actor=0
+368 StatusTicked actor=0 target=0 status=34:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=940 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
+369 EnergyChanged actor=0 target=0 amount=1 energy=5
+370 ActionChosen actor=0 action=Skill skill=2:quake targets=3 energy=5->4 by=AutoBattle
+371 TargetsResolved actor=0 type=AllEnemies requested=3 resolved=3
+372 StatusApplied actor=0 target=3 status=35:daze stacks=1 turns=1
+373 StatusApplied actor=0 target=3 status=36:sting stacks=1 turns=3
+374 StatusExpired actor=0 target=0 status=31:status_stat_mod
+375 StatChanged actor=0 target=0 stat=Atk before=120 after=100
+376 TurnStarted actor=3
+377 StatusTicked actor=0 target=3 status=36:sting kind=Dot skill=2:quake damage=6 hp=110 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+378 ActionSkipped actor=3 cause=daze
+379 StatusExpired actor=0 target=3 status=35:daze
+380 RoundStarted round=18 queue=0,3
+381 TurnStarted actor=0
+382 StatusTicked actor=0 target=0 status=34:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=940 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
+383 EnergyChanged actor=0 target=0 amount=1 energy=5
+384 ActionChosen actor=0 action=Skill skill=0:rally targets=3 energy=5->4 by=AutoBattle
+385 TargetsResolved actor=0 type=SingleEnemy rule=Default requested=3 resolved=3
+386 TargetsResolved actor=0 type=Self requested=0 resolved=0
+387 StatusApplied actor=0 target=0 status=37:status_stat_mod stacks=1 turns=2
+388 StatChanged actor=0 target=0 stat=Atk before=100 after=120
+389 StatusApplied actor=0 target=3 status=38:venom stacks=2 turns=-
+390 Damaged actor=0 target=3 kind=Skill skill=0:rally damage=49 hp=61 steps=base:60,defense:50,bonus:50,crit:50 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.9
+391 StatusExpired actor=0 target=0 status=33:status_shield
+392 ShieldChanged actor=0 target=0 skill=1:ward amount=-60 applied=-37 shield=0
+393 StatusExpired actor=0 target=0 status=34:ember
+394 TurnStarted actor=3
+395 StatusTicked actor=0 target=3 status=36:sting kind=Dot skill=2:quake damage=6 hp=55 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+396 StatusTicked actor=0 target=3 status=38:venom kind=Dot skill=0:rally damage=18 hp=37 steps=base:18,defense:18,bonus:18,crit:18 layers=Target:100
+397 ActionChosen actor=3 action=BasicAttack targets=0
+398 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+399 Damaged actor=3 target=0 kind=Basic damage=3 hp=937 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:101.4
+400 RoundStarted round=19 queue=0,3
+401 TurnStarted actor=0
+402 EnergyChanged actor=0 target=0 amount=1 energy=5
+403 ActionChosen actor=0 action=Skill skill=1:ward targets=0 energy=5->4 by=AutoBattle
+404 TargetsResolved actor=0 type=Self requested=0 resolved=0
+405 ShieldChanged actor=0 target=0 skill=1:ward amount=60 applied=60 shield=60
+406 StatusApplied actor=0 target=0 status=39:status_shield stacks=1 turns=2
+407 ShieldChanged actor=0 target=0 skill=1:ward amount=10 applied=10 shield=70
+408 StatusApplied actor=0 target=0 status=40:ember stacks=1 turns=2
+409 TurnStarted actor=3
+410 StatusTicked actor=0 target=3 status=36:sting kind=Dot skill=2:quake damage=6 hp=31 steps=base:6,defense:6,bonus:6,crit:6 layers=Target:100
+411 StatusTicked actor=0 target=3 status=38:venom kind=Dot skill=0:rally damage=18 hp=13 steps=base:18,defense:18,bonus:18,crit:18 layers=Target:100
+412 ActionChosen actor=3 action=BasicAttack targets=0
+413 TargetsResolved actor=3 type=SingleEnemy rule=Default requested=0 resolved=0
+414 Damaged actor=3 target=0 kind=Basic damage=3 absorbed=3 hpDamage=0 hp=937 steps=base:10,defense:3.3,bonus:3.3,crit:3.3 layers=Defense:33.3,Attacker:100,Target:100,Crit:100,Variance:103.2
+415 StatusExpired actor=0 target=3 status=36:sting
+416 RoundStarted round=20 queue=0,3
+417 TurnStarted actor=0
+418 StatusTicked actor=0 target=0 status=40:ember kind=Dot skill=1:ward damage=15 absorbed=15 hpDamage=0 hp=937 steps=base:15,defense:15,bonus:15,crit:15 layers=Target:100
+419 EnergyChanged actor=0 target=0 amount=1 energy=5
+420 ActionChosen actor=0 action=Skill skill=2:quake targets=3 energy=5->4 by=AutoBattle
+421 TargetsResolved actor=0 type=AllEnemies requested=3 resolved=3
+422 StatusApplied actor=0 target=3 status=41:daze stacks=1 turns=1
+423 StatusApplied actor=0 target=3 status=42:sting stacks=1 turns=3
+424 StatusExpired actor=0 target=0 status=37:status_stat_mod
+425 StatChanged actor=0 target=0 stat=Atk before=120 after=100
+426 TurnStarted actor=3
+427 StatusTicked actor=0 target=3 status=38:venom kind=Dot skill=0:rally damage=18 hp=0 steps=base:18,defense:18,bonus:18,crit:18 layers=Target:100
+428 UnitDied actor=0 target=3
+429 StatusRemoved actor=0 target=3 status=38:venom reason=Death
+430 StatusRemoved actor=0 target=3 status=41:daze reason=Death
+431 StatusRemoved actor=0 target=3 status=42:sting reason=Death
+432 FocusChanged from=3 to=- reason=Default
+433 StatusRemoved actor=0 target=0 status=39:status_shield reason=BattleEnd
+434 ShieldChanged actor=0 target=0 skill=1:ward amount=-60 applied=-52 shield=0
+435 StatusRemoved actor=0 target=0 status=40:ember reason=BattleEnd
+436 BattleEnded result=Win reason=EnemiesDefeated round=20

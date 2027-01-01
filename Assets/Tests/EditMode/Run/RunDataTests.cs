@@ -29,7 +29,7 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(data.Catalog.Config.GradeWeights[AugmentGrade.Rare], Is.EqualTo(25));
             Assert.That(data.Catalog.Config.GradeWeights[AugmentGrade.Legendary], Is.EqualTo(5));
             Assert.That(data.BattleCount, Is.EqualTo(5));
-            Assert.That(data.Plan.WinHealPercent, Is.EqualTo(5));
+            Assert.That(data.Plan.WinHealPercent, Is.EqualTo(10));
         }
 
         /// <summary>기사(강타)와 무기 스킬 하나라 런 칸은 2칸이다(08 규칙 2, 희귀·무기 있음).</summary>
@@ -44,7 +44,6 @@ namespace DungeonGO2.Tests.EditMode.Run
 
         /// <summary>
         /// 진화 스킬은 레벨 2 의 효과를 모두 가지고 하나를 더한다. 코스트는 그대로이고, 능동 스킬은 대상 타입도 그대로다(규칙 5-3, 5-5).
-        /// 발동하지 않는 레벨 1(Always)은 진화로 발동을 얻으므로 트리거와 대상 타입이 바뀔 수 있다(맹독 사냥꾼).
         /// </summary>
         [Test]
         public void TrialData_EvolvedSkills_KeepCostTargetAndEffects()
@@ -56,12 +55,9 @@ namespace DungeonGO2.Tests.EditMode.Run
                 var after = card.EvolvedSkill;
                 Assert.That(after.Id, Is.EqualTo(before.Id + "_evolved"), card.Id);
                 Assert.That(after.Cost, Is.EqualTo(before.Cost), card.Id);
-                if (card.Kind == AugmentKind.ActiveSkill) Assert.That(after.TargetType, Is.EqualTo(before.TargetType), card.Id);
-                if (before.Trigger != SkillTrigger.Always)
-                {
-                    Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
-                    Assert.That(after.TargetType, Is.EqualTo(before.TargetType), card.Id);
-                }
+                Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
+                Assert.That(after.TriggerAction, Is.EqualTo(before.TriggerAction), card.Id);
+                Assert.That(after.TargetType, Is.EqualTo(before.TargetType), card.Id);
                 Assert.That(after.Chance, Is.EqualTo(before.Chance), card.Id);
                 Assert.That(after.Name, Is.Not.EqualTo(before.Name), card.Id);
                 Assert.That(after.Effects.Count, Is.EqualTo(before.Effects.Count + 1), card.Id + " adds one effect");
@@ -81,11 +77,8 @@ namespace DungeonGO2.Tests.EditMode.Run
             {
                 var before = card.Skill.AtLevel(data.Catalog.Config.MaxLevel - 1);
                 var after = card.EvolvedSkill;
-                if (before.Trigger != SkillTrigger.Always)
-                {
-                    Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
-                    Assert.That(after.TriggerParam, Is.EqualTo(before.TriggerParam), card.Id);
-                }
+                Assert.That(after.Trigger, Is.EqualTo(before.Trigger), card.Id);
+                Assert.That(after.TriggerParam, Is.EqualTo(before.TriggerParam), card.Id);
                 Assert.That(after.MaxTriggersPerTurn, Is.EqualTo(before.MaxTriggersPerTurn), card.Id);
                 Assert.That(after.VfxKey, Is.EqualTo(before.VfxKey), card.Id);
                 Assert.That(after.ConditionalDamage == null, Is.EqualTo(before.ConditionalDamage == null), card.Id);

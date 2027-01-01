@@ -7,6 +7,8 @@ namespace DungeonGO2.Battle
     /// <summary>
     /// 자동전투와 패턴이 없는 몬스터가 행동을 고르는 규칙.
     /// 에너지를 모으는 방식(EnergyUse)과 회복 먼저(HealFirst)는 플레이어에게만 쓴다. 몬스터는 언제나 바로 쓰고 회복을 앞세우지 않는다.
+    /// 적이 PreferAoeWhenEnemies 마리 이상이고 쓸 전체 공격이 있으면 전체 공격만 본다. Immediate·SaveForHighestCost 는 그 턴의 후보를,
+    /// Rotate 는 돌려 쓸 스킬을 전체 공격으로 좁힌다.
     /// </summary>
     public sealed class AutoBattlePolicy
     {
@@ -50,6 +52,7 @@ namespace DungeonGO2.Battle
                     if (heal != null) return heal;
                 }
 
+                if (EnergyUse == EnergyUse.Rotate) return Rotate(unit, livingEnemies);
                 if (EnergyUse == EnergyUse.SaveForHighestCost && unit.Energy < SavingGoal(unit)) return null;
             }
 
@@ -70,6 +73,40 @@ namespace DungeonGO2.Battle
                 .Select(skill => skill.Def.Cost)
                 .DefaultIfEmpty(0)
                 .Max();
+        }
+
+        /// <summary>
+        /// Rotate 가 모으는 목표. 에너지 상한 안에 드는 회복이 아닌 능동 스킬 중 이 판에서 가장 덜 쓴 것이다.
+        /// 적이 PreferAoeWhenEnemies 마리 이상이고 그런 전체 공격이 있으면 전체 공격 중에서만 고른다.
+        /// 덜 쓴 횟수가 같으면 SkillPriority 의 코스트 순서, 런 스킬, 목록 순서다.
+        /// 목표를 쓸 에너지가 모이기 전에는 일반 공격으로 모은다. 그런 스킬이 없으면 일반 공격만 한다.
+        /// </summary>
+        public SkillInstance RotateGoal(BattleUnit unit, int livingEnemies)
+        {
+            var maxEnergy = unit.MaxEnergy;
+            var candidates = unit.Skills.Where(skill => skill.Def.Kind == SkillKind.Active && !skill.Def.Heals && skill.Def.Cost <= maxEnergy).ToList();
+            if (livingEnemies >= PreferAoeWhenEnemies && candidates.Any(IsAoe)) candidates = candidates.Where(IsAoe).ToList();
+            return candidates
+                .Select((skill, order) => (Skill: skill, Order: order))
+                .OrderBy(pair => pair.Skill.UsesThisBattle)
+                .ThenBy(pair => CostRank(pair.Skill))
+                .ThenBy(pair => pair.Skill.Source == SkillSource.Run ? 0 : 1)
+                .ThenBy(pair => pair.Order)
+                .Select(pair => pair.Skill)
+                .FirstOrDefault();
+        }
+
+        private SkillInstance Rotate(BattleUnit unit, int livingEnemies)
+        {
+            var goal = RotateGoal(unit, livingEnemies);
+            return goal != null && unit.CanUse(goal) ? goal : null;
+        }
+
+        private int CostRank(SkillInstance skill)
+        {
+            if (SkillPriority == SkillPriority.HighestCost) return -skill.Def.Cost;
+            if (SkillPriority == SkillPriority.LowestCost) return skill.Def.Cost;
+            return 0;
         }
 
         /// <summary>정렬은 같은 코스트의 목록 순서를 지킨다.</summary>

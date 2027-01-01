@@ -201,8 +201,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 auto.PlayerChoices().Select(choice => choice.SkillInstanceId).ToArray());
 
             Assert.AreEqual(Result.Win, auto.Battle.State.Result);
-            Assert.AreEqual(11, auto.Battle.State.Round);
-            Assert.AreEqual(293, auto.Unit(0).CurrentHp);
+            Assert.AreEqual(8, auto.Battle.State.Round);
+            Assert.AreEqual(489, auto.Unit(0).CurrentHp);
             Assert.AreEqual(0, manual.PlayerChoices(Chooser.AutoBattle));
             Assert.AreEqual(WithoutChooserAndRule(auto), WithoutChooserAndRule(manual));
         }

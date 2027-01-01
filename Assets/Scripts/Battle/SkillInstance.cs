@@ -56,6 +56,8 @@ namespace DungeonGO2.Battle
         public int Level => Def.Level;
         /// <summary>지금 유닛 턴에 발동한 횟수.</summary>
         public int TriggersThisTurn { get; internal set; }
+        /// <summary>이 판에서 행동으로 쓴 횟수. 손으로 고른 것도 센다. 에너지를 내고 행동이 확정될 때 오르고, 패시브와 펫 발동은 세지 않는다.</summary>
+        public int UsesThisBattle { get; internal set; }
         /// <summary>OnHpBelow 의 임계치 아래로 이미 내려갔다. 다시 발동할 기회가 없다.</summary>
         public bool HpBelowFired { get; internal set; }
     }

@@ -765,10 +765,10 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(run.State.MaxHp, Is.EqualTo(1000));
 
             run.FinishBattle(Result.Win, 600);
-            Assert.That(run.State.Hp, Is.EqualTo(650), "5% of 1000 is healed after a win");
+            Assert.That(run.State.Hp, Is.EqualTo(700), "10% of 1000 is healed after a win");
             Pick(run, "aug_hp");
             Assert.That(run.State.MaxHp, Is.EqualTo(1100));
-            Assert.That(run.State.Hp, Is.EqualTo(750), "max HP +100 raises the HP by 100");
+            Assert.That(run.State.Hp, Is.EqualTo(800), "max HP +100 raises the HP by 100");
 
             run.FinishBattle(Result.Win, 1090);
             Assert.That(run.State.Hp, Is.EqualTo(1100), "the heal stops at max HP");
@@ -790,10 +790,10 @@ namespace DungeonGO2.Tests.EditMode.Run
             run.FinishBattle(Result.Win, 600);
             Pick(run, "aug_hp");
             var setup = run.PrepareBattle();
-            Assert.That(setup.Player.StartHp, Is.EqualTo(750));
+            Assert.That(setup.Player.StartHp, Is.EqualTo(800));
 
             var player = new BattleSimulation(setup, new TemporaryBattleRules()).State.Units[0];
-            Assert.That(player.CurrentHp, Is.EqualTo(750));
+            Assert.That(player.CurrentHp, Is.EqualTo(800));
             Assert.That(player.MaxHp, Is.EqualTo(run.State.MaxHp));
         }
 
