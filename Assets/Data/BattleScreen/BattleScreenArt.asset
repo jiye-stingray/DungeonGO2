@@ -40,7 +40,6 @@ MonoBehaviour:
   wallTopMid: {fileID: 21300000, guid: 9201abcd3e2984da5b608d6eacebc973, type: 3}
   wallBanner: {fileID: 21300000, guid: 35897f9ee117f4703a073a04467f4f23, type: 3}
   wallHole: {fileID: 21300000, guid: a7385564cf95346b486f82b898e61531, type: 3}
-  pet: {fileID: 21300000, guid: 052203cda8714e23af4f00b2b4af1e0f, type: 3}
   attackIcon: {fileID: 21300000, guid: dd39530d923d4a42bcf6cf07e5397bf5, type: 3}
   skills:
   - key: skill_smash
@@ -89,9 +88,6 @@ MonoBehaviour:
     dark: {fileID: 0}
   - key: passive_opening_shield_large
     sprite: {fileID: 21300000, guid: 70c49f8eb2354c6aa43b6be57a642dcf, type: 3}
-    dark: {fileID: 0}
-  - key: pet_freya_battle
-    sprite: {fileID: 21300000, guid: 052203cda8714e23af4f00b2b4af1e0f, type: 3}
     dark: {fileID: 0}
   fallbackPassive: {fileID: 21300000, guid: 2ceded5b6794481cb3811130bd196d06, type: 3}
   statuses:

@@ -1,0 +1,168 @@
+{
+    "battleId": "b_pet_boss_battle",
+    "speed": 1,
+    "player": {
+        "sourceId": "char_knight",
+        "stats": {
+            "hp": 1000,
+            "atk": 100,
+            "def": 50,
+            "spd": 10,
+            "critRate": 5,
+            "critDmg": 150,
+            "dodge": 5,
+            "accuracy": 100,
+            "energyMax": 3,
+            "energyGainPerTurn": 0,
+            "energyGainPerBasic": 1,
+            "dmgDealt": 0,
+            "dmgTaken": 0,
+            "skillDmg": 0,
+            "basicDmg": 0,
+            "healPower": 0,
+            "shieldPower": 0
+        },
+        "modifiers": [
+            {
+                "stat": "Atk",
+                "kind": "Flat",
+                "value": 20,
+                "source": "Pet",
+                "sourceId": 0
+            },
+            {
+                "stat": "Hp",
+                "kind": "Flat",
+                "value": 100,
+                "source": "Pet",
+                "sourceId": 1
+            },
+            {
+                "stat": "Def",
+                "kind": "Flat",
+                "value": 10,
+                "source": "Pet",
+                "sourceId": 2
+            }
+        ],
+        "initialEnergy": 2,
+        "skills": [
+            {
+                "id": "skill_smash",
+                "source": "Character"
+            },
+            {
+                "id": "skill_fireball",
+                "source": "Weapon"
+            },
+            {
+                "id": "skill_cleave",
+                "source": "Run"
+            }
+        ]
+    },
+    "enemies": [
+        {
+            "sourceId": "mon_slime_king",
+            "unitType": "Boss",
+            "slotIndex": 0,
+            "stats": {
+                "hp": 600,
+                "atk": 50,
+                "def": 20,
+                "spd": 9,
+                "critRate": 0,
+                "critDmg": 150,
+                "dodge": 0,
+                "accuracy": 100,
+                "energyMax": 3,
+                "energyGainPerTurn": 0,
+                "energyGainPerBasic": 1,
+                "dmgDealt": 0,
+                "dmgTaken": 0,
+                "skillDmg": 0,
+                "basicDmg": 0,
+                "healPower": 0,
+                "shieldPower": 0
+            },
+            "initialEnergy": 0,
+            "skills": [
+                {
+                    "id": "skill_king_slam",
+                    "source": "Monster"
+                }
+            ]
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 1,
+            "stats": {
+                "hp": 300,
+                "atk": 40,
+                "def": 20,
+                "spd": 8,
+                "critRate": 0,
+                "critDmg": 150,
+                "dodge": 0,
+                "accuracy": 100,
+                "energyMax": 0,
+                "energyGainPerTurn": 0,
+                "energyGainPerBasic": 0,
+                "dmgDealt": 0,
+                "dmgTaken": 0,
+                "skillDmg": 0,
+                "basicDmg": 0,
+                "healPower": 0,
+                "shieldPower": 0
+            }
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 2,
+            "stats": {
+                "hp": 300,
+                "atk": 40,
+                "def": 20,
+                "spd": 8,
+                "critRate": 0,
+                "critDmg": 150,
+                "dodge": 0,
+                "accuracy": 100,
+                "energyMax": 0,
+                "energyGainPerTurn": 0,
+                "energyGainPerBasic": 0,
+                "dmgDealt": 0,
+                "dmgTaken": 0,
+                "skillDmg": 0,
+                "basicDmg": 0,
+                "healPower": 0,
+                "shieldPower": 0
+            }
+        }
+    ],
+    "companions": [
+        {
+            "slot": 0,
+            "petId": "pet_freya",
+            "skills": [
+                "pet_freya_battle"
+            ]
+        },
+        {
+            "slot": 1,
+            "petId": "pet_moss",
+            "skills": [
+                "pet_moss_battle"
+            ]
+        },
+        {
+            "slot": 2,
+            "petId": "pet_pebble",
+            "skills": [
+                "pet_pebble_battle"
+            ]
+        }
+    ]
+}

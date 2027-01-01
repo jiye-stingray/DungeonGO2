@@ -43,8 +43,6 @@ namespace DungeonGO2.Battle.View.Screen
         public Sprite wallTopMid;
         public Sprite wallBanner;
         public Sprite wallHole;
-        [Tooltip("펫 그림. 지금은 임시 그림(부엉이)이다")]
-        public Sprite pet;
 
         [Header("버튼과 칸")]
         public Sprite attackIcon;

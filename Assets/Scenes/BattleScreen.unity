@@ -346,6 +346,7 @@ MonoBehaviour:
   skills: {fileID: 4900000, guid: 8fe43a8a8e19486cafc73147b29eab5d, type: 3}
   statuses: {fileID: 4900000, guid: f2f8640e38fc4c1883491156d88326a0, type: 3}
   battleConfig: {fileID: 4900000, guid: 99353a0d52e74e0690baf77478da131d, type: 3}
+  pets: {fileID: 4900000, guid: 83d6de9afc2741fca680a8fa7dcda174, type: 3}
   battles:
   - {fileID: 4900000, guid: 3bcbe5a1974c49299b334a1fbfbcc163, type: 3}
   - {fileID: 4900000, guid: 0e5fc48bc054491ab65dc95769470d1f, type: 3}
@@ -354,6 +355,8 @@ MonoBehaviour:
   - {fileID: 4900000, guid: 9f73eff60bff4a278cbe1de520288f4d, type: 3}
   - {fileID: 4900000, guid: 77acef61dda94effb1b60e715e57d88a, type: 3}
   - {fileID: 4900000, guid: 504d6b4f3bc34ed79ecff1a67bb8df81, type: 3}
+  - {fileID: 4900000, guid: 5328e69c89864c74ac61772055935bd1, type: 3}
+  - {fileID: 4900000, guid: a67d0abbab294d918b0c391bce5f758c, type: 3}
   seed: 918273
   showPicker: 1
   toastSeconds: 1.4

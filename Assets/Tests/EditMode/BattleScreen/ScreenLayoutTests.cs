@@ -57,7 +57,19 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
                 block.Energy, block.Statuses.Value,
                 new RectInt(block.Number.x - playerHp.x / 2, block.Number.y, playerHp.x, playerHp.y)
             }));
-            units.Add(("pet", new[] { ScreenLayout.Pet }));
+            // 펫 셋. 칸마다 세 그림 중 어느 것이 서도 되게 세 그림을 합친 상자로 잰다.
+            // 아군 표시는 발밑 그림자처럼 그림 아래 줄에 걸치므로, 그림과 표시를 합친 한 덩어리로 잰다.
+            var pet = boxes.Union(new[] { "imp", "angel", "tiny_slug" }.SelectMany(key => PlaybackArt.units.First(unit => unit.sourceId == key).idle));
+            for (var slot = 0; slot < 3; slot++)
+            {
+                var feet = ScreenLayout.PetFeet(slot);
+                var ink = ScreenLayout.InkRect(feet, pet);
+                var mark = ScreenLayout.AllyMarkOf(feet);
+                var xMin = Mathf.Min(ink.xMin, mark.xMin);
+                var yMin = Mathf.Min(ink.yMin, mark.yMin);
+                var footprint = new RectInt(xMin, yMin, Mathf.Max(ink.xMax, mark.xMax) - xMin, Mathf.Max(ink.yMax, mark.yMax) - yMin);
+                units.Add(($"pet slot {slot} at {feet}", new[] { footprint }));
+            }
 
             for (var order = 0; order < count; order++)
             {

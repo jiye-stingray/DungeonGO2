@@ -25,6 +25,54 @@ MonoBehaviour:
     - {fileID: 21300000, guid: c7c475730c2c549569d9441930f2f3f2, type: 3}
     - {fileID: 21300000, guid: c6a55b12e0972456ea6ad2c03e24f349, type: 3}
     hit: {fileID: 21300000, guid: 53ca5053485b142de9fa59fd4042226f, type: 3}
+  - sourceId: char_knight
+    idle:
+    - {fileID: 21300000, guid: 16e0e4751a4de4e7097da34da1eefdd7, type: 3}
+    - {fileID: 21300000, guid: e23e86026bdd9441ba97c161318c3831, type: 3}
+    - {fileID: 21300000, guid: 5db852e0e97a74586a1a703b29bbe823, type: 3}
+    - {fileID: 21300000, guid: 4e1db8762216843dc86162fab6b00dc7, type: 3}
+    run:
+    - {fileID: 21300000, guid: 4e46cd461a9be4e00bd01ab1d0c4144e, type: 3}
+    - {fileID: 21300000, guid: d8780b762b52f437aa849d52c495b4a1, type: 3}
+    - {fileID: 21300000, guid: c7c475730c2c549569d9441930f2f3f2, type: 3}
+    - {fileID: 21300000, guid: c6a55b12e0972456ea6ad2c03e24f349, type: 3}
+    hit: {fileID: 21300000, guid: 53ca5053485b142de9fa59fd4042226f, type: 3}
+  - sourceId: imp
+    idle:
+    - {fileID: 21300000, guid: 12e0cfc253306447e9e9f56dfc126638, type: 3}
+    - {fileID: 21300000, guid: 698417c389e6f4559a4419022ea3227d, type: 3}
+    - {fileID: 21300000, guid: 7b307c5551d0c44ffbf24b9278770a96, type: 3}
+    - {fileID: 21300000, guid: e075aef1ed59146d7a1eeca23e438915, type: 3}
+    run:
+    - {fileID: 21300000, guid: 6e02fe55f46964e1b9061e610668c5a2, type: 3}
+    - {fileID: 21300000, guid: a3d7ed4c2fe7042a78875403d092484d, type: 3}
+    - {fileID: 21300000, guid: b49b09f153e0d4f69b9d77c25df80b7a, type: 3}
+    - {fileID: 21300000, guid: 67f3bc3c752444d8e9ef63cee2eff0ca, type: 3}
+    hit: {fileID: 0}
+  - sourceId: angel
+    idle:
+    - {fileID: 21300000, guid: ab2b43091519c45b494a88d4ea1f1380, type: 3}
+    - {fileID: 21300000, guid: 336040fbc56d9425cba442b879c0d666, type: 3}
+    - {fileID: 21300000, guid: 14f88c43c63014ac790ce4b4b9107c6e, type: 3}
+    - {fileID: 21300000, guid: 5294667568abd42baa99677fc891c849, type: 3}
+    run:
+    - {fileID: 21300000, guid: b16ba794969454f9191cbd361b74c1e5, type: 3}
+    - {fileID: 21300000, guid: bc9c491fad21c48a3aedfaee3fcc1fb9, type: 3}
+    - {fileID: 21300000, guid: 8de179c1f84f542f7aedc9581642b9bf, type: 3}
+    - {fileID: 21300000, guid: 39d6c1e610e5b435582b564d5a06b67b, type: 3}
+    hit: {fileID: 0}
+  - sourceId: tiny_slug
+    idle:
+    - {fileID: 21300000, guid: 390f97f7b8a4c4034a3598ae6584693b, type: 3}
+    - {fileID: 21300000, guid: 6b640f21d9ad94593b6fa4d029488390, type: 3}
+    - {fileID: 21300000, guid: d83cab39c96d444869928a216241c0c7, type: 3}
+    - {fileID: 21300000, guid: ea8e2314357b24d6486d7eb2f77a9aed, type: 3}
+    run:
+    - {fileID: 21300000, guid: 390f97f7b8a4c4034a3598ae6584693b, type: 3}
+    - {fileID: 21300000, guid: 6b640f21d9ad94593b6fa4d029488390, type: 3}
+    - {fileID: 21300000, guid: d83cab39c96d444869928a216241c0c7, type: 3}
+    - {fileID: 21300000, guid: ea8e2314357b24d6486d7eb2f77a9aed, type: 3}
+    hit: {fileID: 0}
   - sourceId: mon_slime_king
     idle:
     - {fileID: 21300000, guid: 89e88371e73ee477e9df3a2cf3e4a3a3, type: 3}

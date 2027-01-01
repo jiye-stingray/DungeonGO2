@@ -102,8 +102,26 @@ namespace DungeonGO2.Battle.View.Screen
         /// <summary>벽 두 줄 아래의 바닥.</summary>
         public const int FloorTop = 56;
 
-        public static readonly Vector2Int PlayerFeet = new Vector2Int(34, 176);
-        public static readonly RectInt Pet = new RectInt(4, 160, 16, 16);
+        public static readonly Vector2Int PlayerFeet = new Vector2Int(40, 176);
+        /// <summary>펫 발 가운데의 x. 플레이어 왼쪽에 세로로 선다(09 규칙 5-1).</summary>
+        public const int PetFeetX = 10;
+        /// <summary>펫 줄 사이. 작은 몬스터(16px)와 발밑 표시가 겹치지 않는 거리다.</summary>
+        public const int PetStep = 20;
+
+        /// <summary>장착 칸의 펫이 서는 발 가운데. 칸 0 이 가운데(플레이어와 같은 높이), 칸 1 이 위, 칸 2 가 아래다.</summary>
+        public static Vector2Int PetFeet(int slot)
+        {
+            switch (slot)
+            {
+                case 0: return new Vector2Int(PetFeetX, PlayerFeet.y);
+                case 1: return new Vector2Int(PetFeetX, PlayerFeet.y - PetStep);
+                case 2: return new Vector2Int(PetFeetX, PlayerFeet.y + PetStep);
+                default: throw new ArgumentOutOfRangeException(nameof(slot), "companion slot is 0 to 2");
+            }
+        }
+
+        /// <summary>펫 발밑의 아군 표시(가로 12, 세로 3). 발 가운데 바로 아래다.</summary>
+        public static RectInt AllyMarkOf(Vector2Int feet) => new RectInt(feet.x - 6, feet.y - 1, 12, 3);
 
         public const int PortraitX = 30;
         public const int PortraitY = 4;

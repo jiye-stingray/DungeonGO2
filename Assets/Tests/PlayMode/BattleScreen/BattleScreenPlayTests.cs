@@ -248,7 +248,7 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
 
         [UnityTest]
         public IEnumerator Buttons_PlayABattleToTheEndLikeTheRulesAlone(
-            [Values("sample-battle", "skill-battle", "boss-battle", "status-battle")] string battle)
+            [Values("sample-battle", "skill-battle", "boss-battle", "status-battle", "pet-five-battle")] string battle)
         {
             var index = BattleIndex(battle);
             Assert.GreaterOrEqual(index, 0, battle);
@@ -603,6 +603,111 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             yield return null;
             Assert.AreEqual(Result.Lose, _screen.Result.Result);
             Shot("7-defeat", palette: false);
+        }
+
+        /// <summary>
+        /// 펫 셋이 플레이어 왼쪽 칸 자리에 서고, 타겟이 되지 않으며, 패시브 칸이 다음 발동까지 남은 라운드를 보이고,
+        /// 배틀 스킬이 그 펫 자리에서 돌진해 나간다. 그래픽 장치가 있으면 처음과 돌진 순간을 찍는다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Pets_StandBesideThePlayerCountDownAndLungeFromTheirSpot([Values("pet-five-battle", "pet-boss-battle")] string battle)
+        {
+            var draws = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
+            void Shot(string name)
+            {
+                if (!draws) return;
+                var canvas = Render(ScreenLayout.Width, ScreenLayout.Height);
+                AssertPalette(canvas, name);
+                Save(canvas, "pets/" + name);
+                Object.Destroy(canvas);
+            }
+
+            var index = BattleIndex(battle);
+            Assert.GreaterOrEqual(index, 0, battle);
+            yield return Pick(index);
+            yield return WaitForInput();
+
+            var pets = _screen.director.CompanionViews.ToArray();
+            Assert.AreEqual(3, pets.Length, "펫 셋이 선다");
+            var companions = _screen.Battle.State.Companions.OrderBy(companion => companion.CompanionId).ToArray();
+            for (var i = 0; i < pets.Length; i++)
+            {
+                Assert.AreEqual(ScreenLayout.ToWorldPx(ScreenLayout.PetFeet(companions[i].Slot)), pets[i].Home, $"칸 {companions[i].Slot} 의 자리");
+                Assert.IsTrue(pets[i].Visible);
+                Assert.IsNotNull(pets[i].CurrentSprite);
+            }
+
+            Assert.AreEqual(3, pets.Select(pet => pet.CurrentSprite.texture).Distinct().Count(), "펫마다 그림이 다르다");
+            Assert.IsFalse(_screen.Hud.Targets.Any(target => target.UnitId.HasValue && target.UnitId.Value < 0), "펫은 누를 수 있는 대상이 아니다");
+
+            var expected = new Dictionary<string, int> { ["pet_freya_battle"] = 2, ["pet_moss_battle"] = 3, ["pet_pebble_battle"] = 3 };
+            var petPassives = _screen.LastScene.Passives.Where(passive => passive.FromPet).ToArray();
+            Assert.AreEqual(3, petPassives.Length);
+            foreach (var passive in petPassives)
+            {
+                Assert.IsNotNull(passive.PetSprite, passive.SkillId);
+                Assert.AreEqual(expected[passive.SkillId], passive.RoundsLeft, passive.SkillId + " 의 남은 라운드");
+            }
+
+            Shot(battle + "-start");
+
+            var lunged = new HashSet<int>();
+            var pending = false;
+            void OnGroup(PlaybackGroup group)
+            {
+                foreach (var cue in group.Cues.Where(cue => cue.Kind == CueKind.Lunge && cue.CompanionId.HasValue))
+                {
+                    if (lunged.Add(cue.CompanionId.Value)) pending = true;
+                }
+            }
+
+            _screen.director.GroupStarted += OnGroup;
+            Tap(HudButton.Auto);
+            yield return null;
+            yield return SetSpeedByTaps(1);
+            var moved = new HashSet<int>();
+            var shot = false;
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null && moved.Count < 3; frame++)
+            {
+                if (pending)
+                {
+                    pending = false;
+                    Time.captureDeltaTime = 1f / 30;
+                    for (var i = 0; i < 8; i++)
+                    {
+                        yield return null;
+                        var away = false;
+                        for (var p = 0; p < pets.Length; p++)
+                        {
+                            if ((Vector2)pets[p].transform.localPosition == (Vector2)DungeonGO2.Battle.View.PixelSnap.ToWorld(pets[p].Home)) continue;
+                            moved.Add(p);
+                            away = true;
+                        }
+
+                        if (away && !shot)
+                        {
+                            Shot(battle + "-lunge");
+                            shot = true;
+                        }
+                    }
+
+                    Time.captureDeltaTime = 0.05f;
+                }
+
+                yield return null;
+            }
+
+            _screen.director.GroupStarted -= OnGroup;
+            Assert.AreEqual(3, lunged.Count, "펫 셋이 모두 배틀 스킬을 썼다");
+            Assert.AreEqual(3, moved.Count, "펫 셋이 모두 제자리에서 움직였다");
+            for (var frame = 0; frame < MaxFrames && _screen.Result == null; frame++)
+            {
+                if (_screen.Playing) _screen.Skip();
+                yield return null;
+            }
+
+            yield return null;
+            Assert.AreEqual(Result.Win, _screen.Result.Result);
         }
 
         /// <summary>

@@ -51,6 +51,8 @@ namespace DungeonGO2.Battle.Playback
         public int? UnitId { get; private set; }
         /// <summary>Lunge 가 향하는 상대.</summary>
         public IReadOnlyList<int> TargetIds { get; private set; }
+        /// <summary>펫의 스킬이 낸 Lunge 면 그 펫의 번호(BattleCompanion.CompanionId). 이때 UnitId 인 주인은 제자리에 있고 펫이 돌진한다.</summary>
+        public int? CompanionId { get; private set; }
         public int Round { get; private set; }
         /// <summary>쉴드가 막기 전의 피해.</summary>
         public int Damage { get; private set; }
@@ -72,8 +74,8 @@ namespace DungeonGO2.Battle.Playback
 
         internal static PlaybackCue TurnStart(int seq, int unitId) => new PlaybackCue(CueKind.TurnStart, seq, unitId);
 
-        internal static PlaybackCue Lunge(int seq, int actorId, IReadOnlyList<int> targetIds) =>
-            new PlaybackCue(CueKind.Lunge, seq, actorId) { TargetIds = ReadOnlyItems.Of(targetIds) };
+        internal static PlaybackCue Lunge(int seq, int actorId, IReadOnlyList<int> targetIds, int? companionId = null) =>
+            new PlaybackCue(CueKind.Lunge, seq, actorId) { TargetIds = ReadOnlyItems.Of(targetIds), CompanionId = companionId };
 
         internal static PlaybackCue Hit(int seq, int targetId, DamageResult damage, int shieldAfter) =>
             new PlaybackCue(CueKind.Hit, seq, targetId)

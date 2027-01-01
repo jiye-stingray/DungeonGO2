@@ -237,6 +237,21 @@ namespace DungeonGO2.Tests.EditMode.Hero
             Assert.AreEqual(string.Join(",", original.Enemies.Select(e => e.SourceId + e.SlotIndex)), string.Join(",", read.Enemies.Select(e => e.SourceId + e.SlotIndex)));
         }
 
+        /// <summary>전투 화면에서 펫 셋을 보이는 판은 기사와 펫 셋을 조립한 것이고 적은 원래 판의 적이다.</summary>
+        [TestCase("pet-five-battle.json", "skill-battle.json", 5)]
+        [TestCase("pet-boss-battle.json", "boss-battle.json", 3)]
+        public void ScreenPetBattles_AreTheAssembledPartyWithThreePets(string battle, string enemiesFrom, int enemies)
+        {
+            var read = BattleDataFile.Battle(battle);
+            var party = PartyAssembler.Assemble(KnightLoadout(Pet("pet_freya"), Pet("pet_moss"), Pet("pet_pebble")));
+
+            Assert.AreEqual(Describe(party.Player), Describe(read.Player));
+            Assert.AreEqual(3, read.Companions.Count);
+            Assert.AreEqual(enemies, read.Enemies.Count);
+            Assert.AreEqual(string.Join(",", BattleDataFile.Battle(enemiesFrom).Enemies.Select(e => e.SourceId + e.SlotIndex + e.UnitType)),
+                string.Join(",", read.Enemies.Select(e => e.SourceId + e.SlotIndex + e.UnitType)));
+        }
+
         [Test]
         public void Reader_ReadsTheKnightAndThreePets()
         {

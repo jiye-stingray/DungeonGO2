@@ -41,6 +41,25 @@ namespace DungeonGO2.Battle.View
             Render(0, unit.IsAlive, null, 0);
         }
 
+        /// <summary>
+        /// 펫 하나의 그림. 펫은 유닛이 아니라 HP 가 없고 늘 보인다. UnitId 는 유닛과 겹치지 않게 -1 - companionId 다.
+        /// 펫의 스킬이 낸 돌진(PlaybackCue.CompanionId)만 이 그림이 한다.
+        /// </summary>
+        public void InitCompanion(int companionId, UnitSprites sprites, BattlePlaybackSettings settings, Material material, Material flashMaterial, Vector2Int home)
+        {
+            UnitId = -1 - companionId;
+            Side = Side.Ally;
+            _sprites = sprites;
+            _settings = settings;
+            _home = home;
+            _material = material;
+            _flashMaterial = flashMaterial;
+
+            _renderer = gameObject.AddComponent<SpriteRenderer>();
+            if (material != null) _renderer.sharedMaterial = material;
+            Render(0, true, null, 0);
+        }
+
         /// <summary>유닛 그림 자체가 움직이는 동작. Render 가 그리는 것은 이것뿐이다.</summary>
         public static bool Animates(CueKind kind)
         {

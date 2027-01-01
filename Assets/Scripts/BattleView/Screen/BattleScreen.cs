@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DungeonGO2.Battle.Data;
 using DungeonGO2.Battle.Playback;
+using DungeonGO2.Hero;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
@@ -25,6 +26,8 @@ namespace DungeonGO2.Battle.View.Screen
         public TextAsset skills;
         public TextAsset statuses;
         public TextAsset battleConfig;
+        [Tooltip("pets.json. 판의 펫(petId)이 어느 그림으로 서는지 읽는다")]
+        public TextAsset pets;
         [Tooltip("판 고르기에 보일 판. Assets/Data/Battle 의 판 JSON")]
         public TextAsset[] battles = new TextAsset[0];
         public int seed = 918273;
@@ -42,6 +45,11 @@ namespace DungeonGO2.Battle.View.Screen
         public int temporaryReward = 120;
 
         private BattleDataReader _reader;
+        /// <summary>petId → 펫 정의. pets 가 없으면 비어 있고 펫은 petId 의 그림을 찾는다.</summary>
+        private Dictionary<string, PetDef> _pets = new Dictionary<string, PetDef>();
+        private readonly List<CompanionView> _companions = new List<CompanionView>();
+        /// <summary>companionId → 패시브 칸에 그릴 펫 그림.</summary>
+        private readonly Dictionary<int, Sprite> _companionSprites = new Dictionary<int, Sprite>();
         private BattleHudPainter _hud;
         private Transform _canvasRoot;
         private LiveBattle _live;
@@ -93,6 +101,7 @@ namespace DungeonGO2.Battle.View.Screen
         private void Start()
         {
             _reader = new BattleDataReader(skills.bytes, statuses.bytes, battleConfig.bytes);
+            if (pets != null) _pets = _reader.Pets(pets.bytes).ToDictionary(pet => pet.Id);
             var root = new GameObject("HUD Canvas");
             root.transform.SetParent(transform, false);
             root.transform.localPosition = PixelSnap.ToWorld(new Vector2Int(-ScreenLayout.Width / 2, ScreenLayout.Height / 2));
@@ -149,6 +158,18 @@ namespace DungeonGO2.Battle.View.Screen
             }
 
             director.Begin(_live.Start);
+            _companions.Clear();
+            _companionSprites.Clear();
+            foreach (var companion in _live.State.Companions)
+            {
+                var feet = ScreenLayout.PetFeet(companion.Slot);
+                var key = companion.PetId != null && _pets.TryGetValue(companion.PetId, out var pet) && pet.SpriteKey != null ? pet.SpriteKey : companion.PetId;
+                var sprites = director.art.For(key, Side.Ally);
+                director.AddCompanion(companion.CompanionId, sprites, ScreenLayout.ToWorldPx(feet));
+                _companions.Add(new CompanionView { CompanionId = companion.CompanionId, Slot = companion.Slot, Feet = feet });
+                _companionSprites[companion.CompanionId] = sprites.idle.Length > 0 ? sprites.idle[0] : null;
+            }
+
             Debug.Log($"전투 화면: {setup.BattleId} seed={seed}");
         }
 
@@ -518,7 +539,7 @@ namespace DungeonGO2.Battle.View.Screen
                 scene.Feet = _feet;
                 scene.AutoBattle = _live.State.AutoBattle;
                 scene.WaitingForInput = AwaitingInput;
-                scene.HasPet = _live.State.Companions.Count > 0;
+                scene.Companions = _companions;
                 FillPlayer(scene, now);
                 scene.Hint = Hint(scene);
                 foreach (var notice in _notices.Where(item => item.Value.Until > now)) scene.Notices[notice.Key] = notice.Value.Text;
@@ -554,14 +575,26 @@ namespace DungeonGO2.Battle.View.Screen
                 };
             }).ToArray();
 
-            scene.Passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill => new PassiveView
+            scene.Passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill =>
             {
-                InstanceId = skill.InstanceId,
-                SkillId = skill.Def.Id,
-                FromPet = skill.SourceRef.Kind == SourceKind.Companion,
-                Lit = _passiveLitUntil.TryGetValue(skill.InstanceId, out var until) && until > now
+                var fromPet = skill.SourceRef.Kind == SourceKind.Companion;
+                return new PassiveView
+                {
+                    InstanceId = skill.InstanceId,
+                    SkillId = skill.Def.Id,
+                    FromPet = fromPet,
+                    PetSprite = fromPet && _companionSprites.TryGetValue(skill.SourceRef.Id, out var sprite) ? sprite : null,
+                    RoundsLeft = fromPet && skill.Def.Trigger == SkillTrigger.OnEveryNRounds ? RoundsLeft(scene.Hud.Round, skill.Def.TriggerParam.Value) : (int?)null,
+                    Lit = _passiveLitUntil.TryGetValue(skill.InstanceId, out var until) && until > now
+                };
             }).ToList();
         }
+
+        /// <summary>
+        /// N 라운드마다 라운드 끝에 발동하는 펫 스킬이 다음에 발동할 때까지 남은 라운드. 이번 라운드 끝이면 1 이다.
+        /// 첫 라운드 전(round 0)은 첫 라운드를 센다. 발동한 라운드가 끝나고 다음 라운드가 시작하면 다시 N 이다.
+        /// </summary>
+        internal static int RoundsLeft(int round, int period) => period - (Math.Max(round, 1) - 1) % period;
 
         /// <summary>아래 판의 안내 한 줄.</summary>
         private string Hint(HudScene scene)
