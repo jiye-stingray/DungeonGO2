@@ -450,7 +450,7 @@ namespace DungeonGO2.Battle.View.Screen
                 return;
             }
 
-            if ((onField || (down?.UnitId != null)) && ScreenLayout.Field.Contains(canvas) && Playing) Skip();
+            if (onField && !up.HasValue && ScreenLayout.Field.Contains(canvas) && Playing) Skip();
         }
 
         private static bool Same(HudTarget a, HudTarget b) => a.Button == b.Button && a.Index == b.Index && a.UnitId == b.UnitId;
@@ -459,7 +459,7 @@ namespace DungeonGO2.Battle.View.Screen
         {
             if (target.UnitId.HasValue)
             {
-                if (!TapEnemy(target.UnitId.Value) && Playing) Skip();
+                TapEnemy(target.UnitId.Value);
                 return;
             }
 

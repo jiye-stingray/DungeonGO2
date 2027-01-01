@@ -152,6 +152,7 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
 
                 if (battle.Step() == StepResult.Ended) break;
                 steps++;
+                Assert.Less(steps, 10000, "전투가 끝나지 않는다. 입력 기록이 빠졌을 수 있다");
             }
 
             Assert.AreEqual(inputs.Count, next, "남은 입력이 있다");

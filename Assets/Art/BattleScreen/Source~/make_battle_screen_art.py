@@ -42,6 +42,11 @@ DARK_ICONS = [
     (SPRITES, 'icon_skill_fireball'),
     (SPRITES, 'icon_skill_cleave'),
     (FRAMES, 'flask_big_red'),
+    (FRAMES, 'flask_big_yellow'),
+    (FRAMES, 'flask_big_green'),
+    (FRAMES, 'flask_big_blue'),
+    (FRAMES, 'skull'),
+    (FRAMES, 'bomb_f0'),
 ]
 
 GLYPH_COLOR = (0xfd, 0xf7, 0xed, 255)

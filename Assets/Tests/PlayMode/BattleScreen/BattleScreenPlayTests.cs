@@ -209,6 +209,7 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
 
                 if (battle.Step() == StepResult.Ended) break;
                 steps++;
+                Assert.Less(steps, 10000, "전투가 끝나지 않는다. 입력 기록이 빠졌을 수 있다");
             }
 
             Assert.AreEqual(inputs.Count, next, "남은 입력이 있다");
@@ -307,6 +308,11 @@ namespace DungeonGO2.Tests.PlayMode.BattleScreen
             Assert.IsFalse(_screen.TapEnemy(other), "재생 중에는 마커를 옮기지 않는다");
             Assert.AreEqual(focus, _screen.Battle.State.Focus.UnitId);
             Assert.IsFalse(_screen.PressAttack(), "재생 중에는 공격을 받지 않는다");
+            var enemy = _screen.Hud.Targets.First(target => target.UnitId == other);
+            var position = _screen.director.Cursor.PositionMs;
+            Tap(enemy.Rect);
+            Assert.IsFalse(_screen.director.IsFinished, "적을 눌러도 건너뛰지 않는다(건너뛰기는 빈 전장)");
+            Assert.AreEqual(position, _screen.director.Cursor.PositionMs);
             Assert.AreEqual(steps + 1, _screen.Battle.Steps);
         }
 

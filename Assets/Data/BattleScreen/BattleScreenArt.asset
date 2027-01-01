@@ -55,6 +55,21 @@ MonoBehaviour:
   - key: skill_heal
     sprite: {fileID: 21300000, guid: f85d1bd72b43b42988cd089c902b8290, type: 3}
     dark: {fileID: 21300000, guid: fd75d568bf014810baaa5ae31b56d009, type: 3}
+  - key: skill_war_cry
+    sprite: {fileID: 21300000, guid: 3a4e904482208471d849469e563a958f, type: 3}
+    dark: {fileID: 21300000, guid: 81b9c004563f4e838921dc0c6f008dde, type: 3}
+  - key: skill_venom
+    sprite: {fileID: 21300000, guid: 843c220e7a0b648ec8d953766efb207f, type: 3}
+    dark: {fileID: 21300000, guid: 28e4445710814aeca80ce7f141837c5e, type: 3}
+  - key: skill_shield_bash
+    sprite: {fileID: 21300000, guid: 427cf5553203c45eba85e817a0135efa, type: 3}
+    dark: {fileID: 21300000, guid: 953572bc578d4848a98e59ae1994028d, type: 3}
+  - key: skill_arrow
+    sprite: {fileID: 21300000, guid: 6a06eb7e0c3d64546b5ed00ac553f892, type: 3}
+    dark: {fileID: 21300000, guid: 1a7e4b3181a04e14b72f8ea0d57a5c95, type: 3}
+  - key: skill_execute
+    sprite: {fileID: 21300000, guid: ce3d5c01ec8ad4abc940e9248eb3e96f, type: 3}
+    dark: {fileID: 21300000, guid: 1c4a695de957471d943270da8655f1ff, type: 3}
   fallbackSkill:
     key: 
     sprite: {fileID: 21300000, guid: eb2af7743fd74d4da930a8abadd8e6ab, type: 3}

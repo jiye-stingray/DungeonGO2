@@ -92,8 +92,13 @@ namespace DungeonGO2.Battle.View.Screen
             DrawTopBar(s);
             DrawBottom(s);
             if (s.Toast != null) DrawToast(s.Toast);
-            if (s.Result != null) DrawResult(s.Result, s.Pressed, fit.VisibleCanvas);
-            if (s.Picks != null) DrawPicks(s.Picks, s.PickPressed, fit.VisibleCanvas);
+            if (s.Result != null || s.Picks != null)
+            {
+                // 창 뒤의 버튼과 유닛은 어두운 막 아래라 누를 수 없다.
+                _targets.Clear();
+                if (s.Result != null) DrawResult(s.Result, s.Pressed, fit.VisibleCanvas);
+                if (s.Picks != null) DrawPicks(s.Picks, s.PickPressed, fit.VisibleCanvas);
+            }
             _p.End();
         }
 
