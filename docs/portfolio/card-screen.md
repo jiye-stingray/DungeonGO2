@@ -16,4 +16,28 @@
 
 `Assets/Scenes/RunScreen.unity` 를 플레이한다.
 
-그림은 아래에 채운다.
+| 장면 | 그림 (180×320 을 3배) |
+|---|---|
+| 첫 3택 | ![첫 3택](images/card-screen/1-offer.png) |
+| 레벨업과 진화 카드 | ![진화](images/card-screen/2-evolve.png) |
+| 스킬 칸이 가득 찬 새 스킬 | ![교체 필요](images/card-screen/3-needs-replace.png) |
+| 교체 화면 | ![교체](images/card-screen/4-replace.png) |
+| 버릴 칸을 고름 | ![버릴 칸](images/card-screen/5-replace-chosen.png) |
+| 고른 직후, 번쩍임이 칸으로 날아감 | ![번쩍임](images/card-screen/6a-picked-flash.png) |
+| 고른 직후, 칸에 닿음 | ![고른 직후](images/card-screen/6-picked.png) |
+| 건너뛰기 한 번 누름 | ![건너뛰기](images/card-screen/7-skip-armed.png) |
+| 엘리트를 이긴 뒤 | ![엘리트](images/card-screen/9-elite.png) |
+| 런 결과(얻은 카드 목록) | ![런 결과](images/card-screen/8-run-result.png) |
+| 진화한 맹독침으로 싸우는 다음 판 | ![다음 판](images/card-screen/battle-after-evolve.png) |
+
+시안(왼쪽)과 유니티(오른쪽): ![첫 3택 비교](images/card-screen/compare-first.png) ![교체 비교](images/card-screen/compare-replace.png)
+
+유니티 화면과 타일셋 원본 조각을 같은 6배로: ![타일셋 비교](images/card-screen/tileset-compare.png)
+
+- 모든 캡처의 색이 팩 66색 안이다. 런 결과 창 뒤를 어둡게 하는 막(전투 결과 창과 같은 것)의 6색만 예외다. 모든 캡처가 180×320 의 정수배 칸으로 고르다.
+- 540×960, 1080×1920, 1170×2532(세로로 긴 노치 화면)에서 누를 자리가 모두 보이는 캔버스 안에 있는지 캡처 테스트가 본다.
+
+## 남은 것
+
+- 시험 런에는 펫이 없어 패시브 줄의 펫 칸이 비어 있다. 시험 런의 시작 플레이어를 캐릭터 조립으로 바꾸는 일(이슈 43)에서 채워진다.
+- 맹독 사냥꾼 카드 한 줄은 폭(118px) 때문에 "공격에 독, 독 3 적 +50%" 로 줄였다. "스킬 피해" 가 오른다는 말이 빠졌다.
