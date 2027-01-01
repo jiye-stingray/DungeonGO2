@@ -23,7 +23,10 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
     public sealed class RunScenePlayTests
     {
         private const string Scene = "RunScreen";
-        private const int MaxFrames = 20000;
+        /// <summary>
+        /// 기다리는 한도는 실제 시간이다. 카드 화면의 입력 막기와 연출은 실제 시간으로 흐르므로, 프레임 수로 기다리면 프레임이 빠른 곳에서 먼저 바닥난다.
+        /// </summary>
+        private const float TimeoutSeconds = 120f;
 
         private RunScreen _run;
         private BattleScreenView _battle;
@@ -31,6 +34,8 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         private readonly List<string> _battleLines = new List<string>();
 
         private Scene _previousScene;
+
+        private static float Deadline() => Time.realtimeSinceStartup + TimeoutSeconds;
 
         /// <summary>RunScreen 씬을 덧붙여 읽고 활성 씬으로 둔다. 테스트가 만드는 오브젝트도 그 씬에 생긴다.</summary>
         [UnitySetUp]
@@ -97,9 +102,9 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         /// <summary>전투 화면의 판을 자동전투와 건너뛰기로 끝내고 결과 창의 "계속"을 누른다. 진 판에는 "다시"가 없다.</summary>
         private IEnumerator PlayBattle()
         {
-            for (var frame = 0; frame < MaxFrames && (_battle.Battle == null || !HudHas(HudButton.Auto) && _battle.Result == null); frame++) yield return null;
+            for (var deadline = Deadline(); Time.realtimeSinceStartup < deadline && (_battle.Battle == null || !HudHas(HudButton.Auto) && _battle.Result == null);) yield return null;
             if (!_battle.Battle.State.AutoBattle && _battle.Result == null) TapHud(HudButton.Auto);
-            for (var frame = 0; frame < MaxFrames && _battle.Result == null; frame++)
+            for (var deadline = Deadline(); Time.realtimeSinceStartup < deadline && _battle.Result == null;)
             {
                 if (_battle.Playing) _battle.Skip();
                 yield return null;
@@ -115,7 +120,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
 
         private IEnumerator UntilOfferOrEnd()
         {
-            for (var frame = 0; frame < MaxFrames; frame++)
+            for (var deadline = Deadline(); Time.realtimeSinceStartup < deadline;)
             {
                 if (_run.Flow != null && _run.Flow.InputOpen || _run.RunResult != null) yield break;
                 yield return null;
@@ -151,7 +156,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
                     choices.Add(RunChoice.Replace(slot));
                 }
 
-                for (var frame = 0; frame < MaxFrames && _run.Flow != null; frame++) yield return null;
+                for (var deadline = Deadline(); Time.realtimeSinceStartup < deadline && _run.Flow != null;) yield return null;
                 afterPick?.Invoke();
             }
         }
