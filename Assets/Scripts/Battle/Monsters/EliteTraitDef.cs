@@ -17,11 +17,13 @@ namespace DungeonGO2.Battle.Monsters
             var changes = statChanges ?? throw new ArgumentException("elite trait " + id + ": statChanges is null");
             if (changes.Keys.Any(stat => !Enum.IsDefined(typeof(StatType), stat))) throw new ArgumentException("elite trait " + id + ": statChanges has an unknown stat");
             if (changes.Values.Any(value => value.Tenths == 0)) throw new ArgumentException("elite trait " + id + ": a stat change of 0 does nothing");
+            // 에너지가 바뀌면 그 몬스터의 패턴을 낼 수 있는지가 달라진다. 특성은 패턴을 건드리지 않는다.
+            if (changes.Keys.Any(BattleSetup.EnergyStats.Contains)) throw new ArgumentException("elite trait " + id + ": energy stats cannot change");
             if (changes.Count == 0 == (passive == null)) throw new ArgumentException("elite trait " + id + ": give statChanges or one passive, not both");
             if (passive != null && passive.Kind != SkillKind.Passive) throw new ArgumentException("elite trait " + id + ": " + passive.Id + " is not a passive");
             Id = id;
             Name = name;
-            StatChanges = changes.OrderBy(pair => pair.Key).ToDictionary(pair => pair.Key, pair => pair.Value);
+            StatChanges = new ReadOnlyDictionaryView<StatType, StatNumber>(changes.OrderBy(pair => pair.Key).ToDictionary(pair => pair.Key, pair => pair.Value));
             Passive = passive;
         }
 

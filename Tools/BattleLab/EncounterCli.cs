@@ -111,9 +111,7 @@ namespace DungeonGO2.BattleLab
 
         private const string None = "-";
 
-        private static string Percent(double value) => value.ToString("F1", CultureInfo.InvariantCulture);
-
-        private static string Signed(double value) => (value >= 0 ? "+" : "") + Percent(value);
+        private static string Percent(double? value) => LabCli.F(value, 1);
 
         private static string Stopped(EncounterRow row) =>
             (row.Unfinished > 0 ? " unfinished=" + row.Unfinished : "") + (row.Errors > 0 ? " errors=" + row.Errors + " " + row.FirstError : "");
@@ -128,8 +126,8 @@ namespace DungeonGO2.BattleLab
             text.AppendLine();
             text.AppendLine("depth  node   encounter                 trait            win%   hpLost%  rounds  gap");
             foreach (var row in report.Rows)
-                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0,5}  {1,-6} {2,-25} {3,-15} {4,6}  {5,7}  {6,6:F1}  {7}{8}",
-                    row.Depth, row.Node, row.Encounter, row.Trait ?? None, Percent(row.WinPercent), Percent(row.HpLostPercent), row.RoundsMean,
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0,5}  {1,-6} {2,-25} {3,-15} {4,6}  {5,7}  {6,6}  {7}{8}",
+                    row.Depth, row.Node, row.Encounter, row.Trait ?? None, Percent(row.WinPercent), Percent(row.HpLostPercent), LabCli.F(row.RoundsMean, 1),
                     row.Gap ? "GAP" : "", Stopped(row)));
 
             if (report.RelicRows.Count > 0)
@@ -137,11 +135,8 @@ namespace DungeonGO2.BattleLab
                 text.AppendLine();
                 text.AppendLine("relic                win%   diff%p  hpLost%  diff%p  gaps   (all rows without a trait, same seeds)");
                 foreach (var line in EncounterLab.RelicLines(report))
-                {
-                    var gaps = line.Relic == null ? report.Rows.Count(row => row.Trait == null && row.Gap) : report.RelicRows.Count(row => row.Relic == line.Relic && row.Gap);
                     text.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0,-18} {1,6}  {2,6}  {3,7}  {4,6}  {5,4}",
-                        line.Relic ?? None, Percent(line.Win), Signed(line.Win - line.BaseWin), Percent(line.HpLost), Signed(line.HpLost - line.BaseHpLost), gaps));
-                }
+                        line.Relic ?? None, Percent(line.WinPercent), LabCli.Signed(line.WinDiff, 1), Percent(line.HpLostPercent), LabCli.Signed(line.HpLostDiff, 1), line.Gaps));
 
                 foreach (var row in report.RelicRows.Where(row => row.Unfinished + row.Errors > 0))
                     text.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} depth {1} {2}:{3}", row.Relic, row.Depth, row.Encounter, Stopped(row)));
@@ -157,7 +152,7 @@ namespace DungeonGO2.BattleLab
             foreach (var row in report.Rows.Concat(report.RelicRows))
                 text.AppendLine(string.Join(",", LabCli.Whole(row.Depth), row.Node, row.Encounter, row.Trait ?? None, row.Relic ?? None,
                     LabCli.Whole(row.Games), LabCli.Whole(row.Finished), LabCli.Whole(row.Wins), LabCli.Whole(row.Unfinished), LabCli.Whole(row.Errors),
-                    Percent(row.WinPercent), Percent(row.HpLostPercent), row.RoundsMean.ToString("F2", CultureInfo.InvariantCulture), row.Gap ? "1" : "0"));
+                    Percent(row.WinPercent), Percent(row.HpLostPercent), LabCli.F(row.RoundsMean, 2), row.Gap ? "1" : "0"));
             return text.ToString();
         }
     }

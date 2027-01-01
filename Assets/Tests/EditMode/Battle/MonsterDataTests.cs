@@ -4,14 +4,14 @@ using System.Text.RegularExpressions;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.Monsters;
 using NUnit.Framework;
-using static DungeonGO2.Tests.EditMode.Battle.MonsterDataFile;
+using static DungeonGO2.Tests.EditMode.Battle.MonsterRelicData;
 
 namespace DungeonGO2.Tests.EditMode.Battle
 {
     /// <summary>기획서 12 의 몬스터·패턴·구성·특성 데이터가 기획서의 표와 같고, 잘못된 파일은 읽을 때 거절한다.</summary>
     public sealed class MonsterDataTests
     {
-        private static MonsterBook Book => MonsterDataFile.Book;
+        private static MonsterBook Book => MonsterRelicData.Book;
 
         private static string Stats(MonsterDef monster) =>
             string.Join("/", new[] { StatType.Hp, StatType.Atk, StatType.Def, StatType.Spd }.Select(stat => monster.BaseStats[stat].ToString()));
@@ -149,7 +149,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         private static void Rejects(string file, Func<string, string> change, string message)
         {
-            var error = Assert.Throws<ArgumentException>(() => MonsterDataFile.ReadBook(file, change));
+            var error = Assert.Throws<ArgumentException>(() => MonsterRelicData.ReadBook(file, change));
             StringAssert.Contains(message, error.Message);
         }
 
@@ -205,8 +205,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void DepthWithoutEncounter_IsRejected()
         {
-            Rejects("encounters.json", text => Once(text, "\"minDepth\": 14,\n            \"maxDepth\": 14", "\"minDepth\": 13,\n            \"maxDepth\": 13"),
-                "has no Boss encounter at depth 14");
+            Rejects("encounters.json", text => Once(text, "\"Boss\": {\n                    \"minDepth\": 14", "\"Boss\": {\n                    \"minDepth\": 13"),
+                "has no Boss encounter at depth 13");
             Rejects("encounters.json", text => Regex.Replace(text, "\"minDepth\": 4,\n            \"maxDepth\": 13", "\"minDepth\": 5,\n            \"maxDepth\": 13"),
                 "has no Elite encounter at depth 4");
         }
@@ -232,6 +232,21 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             Rejects("encounters.json", text => Regex.Replace(text, "\"encounters\": \\[.*\\]\\s*\\}\\s*$", "\"encounters\": []\n}", RegexOptions.Singleline),
                 "monsters, tables and encounters must not be empty");
+        }
+
+        [Test]
+        public void EncounterDepthsOutsideTheTable_AreRejected()
+        {
+            Rejects("encounters.json", text => Regex.Replace(text, "(\"id\": \"enc_orc_warrior\",.*?\"minDepth\": )4", "${1}3", RegexOptions.Singleline),
+                "encounter enc_orc_warrior: depths 3~13 go outside Elite depths 4~13");
+            Rejects("encounters.json", text => Regex.Replace(text, "\"maxDepth\": 14", "\"maxDepth\": 1000"), "maxDepth must be 999 or less");
+        }
+
+        /// <summary>특성이 에너지를 바꾸면 그 몬스터의 패턴을 낼 수 있는지가 달라진다.</summary>
+        [Test]
+        public void TraitChangingEnergy_IsRejected()
+        {
+            Rejects("elite-traits.json", text => Once(text, "\"spd\": 5", "\"energyMax\": -2"), "elite trait trait_swift: energy stats cannot change");
         }
 
         [Test]

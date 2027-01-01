@@ -46,13 +46,14 @@ namespace DungeonGO2.Battle.Monsters
                     break;
             }
 
-            var hasEnergy = unitType == UnitType.Boss || actives > 0;
-            if (hasEnergy && initialEnergy == null) throw new ArgumentException(Fail("initialEnergy is required for " + unitType + " with active skills"));
-            if (!hasEnergy && initialEnergy != null) throw new ArgumentException(Fail("initialEnergy is not allowed without active skills"));
-            if (initialEnergy < 0 || initialEnergy > baseStats[StatType.EnergyMax].Whole) throw new ArgumentException(Fail("initialEnergy must be between 0 and EnergyMax"));
-            if (!hasEnergy && new[] { StatType.EnergyMax, StatType.EnergyGainPerTurn, StatType.EnergyGainPerBasic }.Any(stat => baseStats[stat].Tenths != 0))
+            bool hasEnergy;
+            try
             {
-                throw new ArgumentException(Fail("energy stats must be 0 without active skills"));
+                hasEnergy = BattleSetup.CheckEnergy(unitType, actives > 0, baseStats, initialEnergy);
+            }
+            catch (ArgumentException e)
+            {
+                throw new ArgumentException(Fail(e.Message));
             }
 
             if (unitType == UnitType.Boss && pattern == null) throw new ArgumentException(Fail("a Boss monster needs a pattern"));
@@ -62,10 +63,10 @@ namespace DungeonGO2.Battle.Monsters
                 var missing = pattern.Unresolved(owned);
                 if (missing != null) throw new ArgumentException(Fail("pattern " + pattern.Id + " names " + missing + ", not one of its active skills"));
                 // 모자라면 일반 공격하고 같은 자리에 머무르므로(12 규칙 4-5), 언젠가 낼 수 없는 스킬은 패턴을 거기서 멈춰 세운다.
-                // 에너지는 정수로 충전된다. 0.5 같은 값은 충전하지 않는다.
+                // 에너지는 정수로 충전된다(0.5 는 0 이다). 충전이 없으면 에너지는 줄기만 해 코스트가 있는 스킬은 언젠가 낼 수 없다.
                 var charges = baseStats[StatType.EnergyGainPerBasic].Whole > 0 || baseStats[StatType.EnergyGainPerTurn].Whole > 0;
-                var stuck = owned.Where(skill => pattern.SkillIds.Contains(skill.Id))
-                    .FirstOrDefault(skill => skill.Cost > baseStats[StatType.EnergyMax].Whole || (!charges && skill.Cost > initialEnergy));
+                var stuck = owned.Where(skill => pattern.SkillIds.Any(action => PatternDef.Names(action, skill)))
+                    .FirstOrDefault(skill => skill.Cost > baseStats[StatType.EnergyMax].Whole || (!charges && skill.Cost > 0));
                 if (stuck != null) throw new ArgumentException(Fail("pattern " + pattern.Id + " can never pay for " + stuck.Id));
             }
 

@@ -56,6 +56,7 @@ namespace DungeonGO2.BattleLabTests
             var report = Small(startHp: 30);
 
             Assert.IsTrue(report.Rows.All(row => row.HpLostPercent <= 30.0 + 1e-9));
+            Assert.IsTrue(report.Rows.All(row => row.HpLostPercent.HasValue));
             Assert.AreEqual(300, EncounterLab.StartHp(1000, 30));
             Assert.AreEqual(1, EncounterLab.StartHp(2, 1));
         }
@@ -94,6 +95,35 @@ namespace DungeonGO2.BattleLabTests
             CollectionAssert.AreEqual(new[] { true, true, false, false, false }, rows.Select(row => row.Gap));
         }
 
+        /// <summary>승패가 난 판이 없는 줄은 차이 비교와 유물 평균에서 빠진다. 남은 줄이 하나면 차이가 없다.</summary>
+        [Test]
+        public void RowsWithoutFinishedGames_AreLeftOutOfComparisons()
+        {
+            var empty = new EncounterRow { Depth = 2, Node = EncounterNode.Battle, Games = 10 };
+            var rows = new[] { Row(2, EncounterNode.Battle, 100, 5), empty };
+
+            EncounterLab.MarkGaps(rows, 20);
+
+            Assert.IsNull(empty.WinPercent);
+            Assert.IsFalse(rows[0].Gap);
+            var report = new EncounterReport(new EncounterOptions(), rows, new[] { new EncounterRow { Depth = 2, Node = EncounterNode.Battle, Relic = "relic_red_fang", Games = 10 } });
+            var lines = EncounterLab.RelicLines(report);
+            Assert.AreEqual(100.0, lines[0].WinPercent);
+            Assert.IsNull(lines[1].WinPercent);
+            Assert.IsNull(lines[1].WinDiff);
+        }
+
+        /// <summary>판을 만들 수 없는 입력은 병렬 실행 전에 한 줄 오류로 거절한다.</summary>
+        [Test]
+        public void ChapterTooLargeForTheStats_IsRejectedCleanly()
+        {
+            var (code, output, error) = Cli("--encounters", "enc_chapter_1", "--games", "1", "--chapter", "35", "--threads", "1");
+
+            Assert.AreEqual(1, code);
+            Assert.IsEmpty(output);
+            Assert.AreEqual(1, error.Trim().Split('\n').Length, error);
+        }
+
         /// <summary>끝나지 않은 판은 승률의 분모에 넣지 않고 따로 센다.</summary>
         [Test]
         public void UnfinishedGames_AreLeftOutOfTheWinRate()
@@ -103,7 +133,7 @@ namespace DungeonGO2.BattleLabTests
 
             Assert.Greater(row.Unfinished, 0);
             Assert.AreEqual(row.Games, row.Finished + row.Unfinished + row.Errors);
-            Assert.AreEqual(row.Finished == 0 ? 0 : 100.0 * row.Wins / row.Finished, row.WinPercent);
+            Assert.AreEqual(row.Finished == 0 ? (double?)null : 100.0 * row.Wins / row.Finished, row.WinPercent);
             StringAssert.Contains("unfinished=", EncounterCli.WriteTable(report));
         }
 

@@ -113,10 +113,10 @@ namespace DungeonGO2.BattleLab
         public static string DisplayName(string battlePath) => Path.GetFileNameWithoutExtension(battlePath);
 
         private static GameResult[] Play(Options options, Func<int, BattleSimulation> create, PolicyChoice policy) =>
-            Play(options.Games, options.Seed, options.Threads, options.StepLimit, create, policy.Create);
+            Play(options.Seed, options.Games, options.Threads, options.StepLimit, create, policy.Create);
 
         /// <summary>시드 firstSeed 부터 games 판을 병렬로 돌린다. 결과는 시드 순서의 자리에 넣으므로 스레드 수와 상관없이 같다. 플레이 방식은 스레드마다 하나 만든다.</summary>
-        internal static GameResult[] Play(int games, int firstSeed, int threads, int stepLimit, Func<int, BattleSimulation> create, Func<PlayStyle> style)
+        internal static GameResult[] Play(int firstSeed, int games, int threads, int stepLimit, Func<int, BattleSimulation> create, Func<PlayStyle> style)
         {
             var results = new GameResult[games];
             Parallel.For(0, games, new ParallelOptions { MaxDegreeOfParallelism = threads },

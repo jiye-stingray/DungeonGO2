@@ -8,7 +8,7 @@ using DungeonGO2.Battle.Relics;
 namespace DungeonGO2.Tests.EditMode.Battle
 {
     /// <summary>Assets/Data/Monster 와 Assets/Data/Relic 의 JSON 을 게임과 같은 읽기로. 글자를 바꿔 읽으면 잘못된 데이터를 만든다.</summary>
-    internal static class MonsterDataFile
+    internal static class MonsterRelicData
     {
         private static MonsterBook _book;
         private static RelicBook _relics;

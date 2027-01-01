@@ -47,13 +47,26 @@ namespace DungeonGO2.BattleLab
         /// <summary>예외가 난 판.</summary>
         public int Errors { get; set; }
         public string FirstError { get; set; }
-        /// <summary>승패가 난 판에서 잃은 HP(시작 HP − 끝 HP)의 평균을 최대 HP 의 퍼센트로. 진 판은 끝 HP 를 0 으로 센다.</summary>
-        public double HpLostPercent { get; set; }
-        public double RoundsMean { get; set; }
+        /// <summary>승패가 난 판에서 잃은 HP(시작 HP − 끝 HP)의 평균을 최대 HP 의 퍼센트로. 진 판은 끝 HP 를 0 으로 센다. 승패가 난 판이 없으면 null 이다.</summary>
+        public double? HpLostPercent { get; set; }
+        public double? RoundsMean { get; set; }
         /// <summary>같은 유물·진행도·노드 안에서 승률이나 잃은 HP 의 가장 큰 값과 가장 작은 값의 차이가 기준을 넘는다.</summary>
         public bool Gap { get; set; }
 
-        public double WinPercent => Finished == 0 ? 0 : 100.0 * Wins / Finished;
+        /// <summary>승패가 난 판이 없으면 null 이다.</summary>
+        public double? WinPercent => Finished == 0 ? (double?)null : 100.0 * Wins / Finished;
+    }
+
+    /// <summary>유물 하나(Relic 이 null 이면 유물 없음)를 가진 특성 없는 줄 묶음의 평균과, 유물 없음과의 차이.</summary>
+    internal sealed class RelicLine
+    {
+        public string Relic { get; set; }
+        public double? WinPercent { get; set; }
+        public double? HpLostPercent { get; set; }
+        public double? WinDiff { get; set; }
+        public double? HpLostDiff { get; set; }
+        /// <summary>그 묶음에서 GAP 이 붙은 줄 수.</summary>
+        public int Gaps { get; set; }
     }
 
     internal sealed class EncounterReport
@@ -108,6 +121,8 @@ namespace DungeonGO2.BattleLab
                         seed => data.Setup(encounter, depth, options, null, relic, seed)));
             }
 
+            // 판을 돌리기 전에 모든 판을 한 번 만들어 본다. 잘못된 입력(큰 챕터의 스탯 넘침 같은)이 병렬 실행 안이 아니라 여기서 ArgumentException 으로 나온다.
+            foreach (var job in jobs.Concat(relicJobs)) BattleFiles.Start(job.Make(options.Seed));
             foreach (var job in jobs.Concat(relicJobs)) Play(options, style, job.Row, job.Make);
             var rows = jobs.Select(job => job.Row).ToArray();
             var relicRows = relicJobs.Select(job => job.Row).ToArray();
@@ -128,21 +143,26 @@ namespace DungeonGO2.BattleLab
 
         /// <summary>
         /// 같은 유물·진행도·노드의 줄끼리만 비교한다. 노드가 다르면 일부러 난이도가 다르다.
-        /// 한 판마다 HP 가 가득 찬 채로 시작하면 승률이 모두 100% 일 수 있으므로 잃은 HP 도 함께 본다.
+        /// 한 판마다 HP 가 가득 찬 채로 시작하면 승률이 모두 100% 일 수 있으므로 잃은 HP 도 함께 본다. 승패가 난 판이 없는 줄은 비교에서 빠진다.
         /// </summary>
         internal static void MarkGaps(IReadOnlyList<EncounterRow> rows, double gapPoints)
         {
+            bool Spread(IEnumerable<double?> values)
+            {
+                var known = values.Where(value => value.HasValue).Select(value => value.Value).ToArray();
+                return known.Length > 1 && known.Max() - known.Min() > gapPoints;
+            }
+
             foreach (var group in rows.GroupBy(row => (row.Relic, row.Depth, row.Node)))
             {
-                var gap = group.Max(row => row.WinPercent) - group.Min(row => row.WinPercent) > gapPoints
-                    || group.Max(row => row.HpLostPercent) - group.Min(row => row.HpLostPercent) > gapPoints;
+                var gap = Spread(group.Select(row => row.WinPercent)) || Spread(group.Select(row => row.HpLostPercent));
                 foreach (var row in group) row.Gap = gap;
             }
         }
 
         private static void Play(EncounterOptions options, Func<PlayStyle> style, EncounterRow row, Func<int, BattleSetup> make)
         {
-            var games = Experiment.Play(options.Games, options.Seed, options.Threads, options.StepLimit, seed => BattleFiles.Start(make(seed)), style);
+            var games = Experiment.Play(options.Seed, options.Games, options.Threads, options.StepLimit, seed => BattleFiles.Start(make(seed)), style);
             var finished = games.Where(game => game.Finished).ToArray();
             row.Games = games.Length;
             row.Finished = finished.Length;
@@ -150,23 +170,32 @@ namespace DungeonGO2.BattleLab
             row.Unfinished = games.Count(game => game.Outcome == Outcome.Unfinished);
             row.Errors = games.Count(game => game.Outcome == Outcome.Error);
             row.FirstError = games.FirstOrDefault(game => game.Error != null)?.Error;
-            row.HpLostPercent = finished.Length == 0 ? 0 : finished.Average(game =>
+            row.HpLostPercent = finished.Length == 0 ? (double?)null : finished.Average(game =>
                 100.0 * (StartHp(game.PlayerMaxHp, options.StartHpPercent) - (game.Outcome == Outcome.Win ? game.PlayerHp : 0)) / game.PlayerMaxHp);
-            row.RoundsMean = finished.Length == 0 ? 0 : finished.Average(game => game.Rounds);
+            row.RoundsMean = finished.Length == 0 ? (double?)null : finished.Average(game => game.Rounds);
         }
 
         /// <summary>최대 HP 의 percent 퍼센트를 버린 값. 1 보다 작아지지 않는다.</summary>
         internal static int StartHp(int maxHp, int percent) => Math.Max(1, (int)((long)maxHp * percent / 100));
 
-        /// <summary>유물 없음(Relic 이 null)과 유물마다, 특성 없는 줄 묶음의 승률과 잃은 HP 평균. 줄마다 판 수가 같아 줄 평균이 판 평균이다.</summary>
-        internal static IEnumerable<(string Relic, double Win, double HpLost, double BaseWin, double BaseHpLost)> RelicLines(EncounterReport report)
+        /// <summary>
+        /// 유물 없음(특성 없는 줄)과 유물마다의 줄 묶음. 줄마다 판 수가 같아 줄 평균이 판 평균이다. 승패가 난 판이 없는 줄은 평균에서 빠진다.
+        /// 비교 집단은 여기서만 정한다.
+        /// </summary>
+        internal static IReadOnlyList<RelicLine> RelicLines(EncounterReport report)
         {
-            var baseline = report.Rows.Where(row => row.Trait == null).ToArray();
-            var baseWin = baseline.Average(row => row.WinPercent);
-            var baseHp = baseline.Average(row => row.HpLostPercent);
-            yield return (null, baseWin, baseHp, baseWin, baseHp);
-            foreach (var group in report.RelicRows.GroupBy(row => row.Relic))
-                yield return (group.Key, group.Average(row => row.WinPercent), group.Average(row => row.HpLostPercent), baseWin, baseHp);
+            RelicLine Line(string relic, IReadOnlyList<EncounterRow> rows, RelicLine baseline) => new RelicLine
+            {
+                Relic = relic,
+                WinPercent = rows.Average(row => row.WinPercent),
+                HpLostPercent = rows.Average(row => row.HpLostPercent),
+                WinDiff = rows.Average(row => row.WinPercent) - (baseline?.WinPercent ?? rows.Average(row => row.WinPercent)),
+                HpLostDiff = rows.Average(row => row.HpLostPercent) - (baseline?.HpLostPercent ?? rows.Average(row => row.HpLostPercent)),
+                Gaps = rows.Count(row => row.Gap)
+            };
+
+            var none = Line(null, report.Rows.Where(row => row.Trait == null).ToArray(), null);
+            return report.RelicRows.GroupBy(row => row.Relic).Select(group => Line(group.Key, group.ToArray(), none)).Prepend(none).ToArray();
         }
 
         private sealed class LabData

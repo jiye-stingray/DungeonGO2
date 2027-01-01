@@ -84,7 +84,11 @@ namespace DungeonGO2.Battle.Monsters
         {
             string Fail(string message) => "encounter " + encounter.Id + ": " + message;
             var table = Tables.FirstOrDefault(candidate => candidate.Id == encounter.TableId) ?? throw new ArgumentException(Fail("unknown table " + encounter.TableId));
-            if (!table.Required.ContainsKey(encounter.Node)) throw new ArgumentException(Fail("table " + table.Id + " has no " + encounter.Node + " depths"));
+            if (!table.Required.TryGetValue(encounter.Node, out var allowed)) throw new ArgumentException(Fail("table " + table.Id + " has no " + encounter.Node + " depths"));
+            if (encounter.Depths.Min < allowed.Min || encounter.Depths.Max > allowed.Max)
+            {
+                throw new ArgumentException(Fail("depths " + encounter.Depths.Min + "~" + encounter.Depths.Max + " go outside " + encounter.Node + " depths " + allowed.Min + "~" + allowed.Max));
+            }
             if (encounter.MonsterIds.Count > maxEnemies) throw new ArgumentException(Fail("has more than " + maxEnemies + " monsters"));
             var missing = encounter.MonsterIds.FirstOrDefault(id => !_monsters.ContainsKey(id));
             if (missing != null) throw new ArgumentException(Fail("unknown monster " + missing));

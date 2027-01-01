@@ -10,10 +10,14 @@ namespace DungeonGO2.Battle.Monsters
     /// <summary>진행도 범위. 양 끝을 포함한다.</summary>
     public readonly struct DepthRange
     {
+        /// <summary>진행도의 상한. 빠진 진행도를 하나씩 세어 보는 검사가 끝없이 돌지 않게 한다.</summary>
+        public const int MaxDepth = 999;
+
         public DepthRange(int min, int max)
         {
             if (min < 0) throw new ArgumentException("minDepth is negative");
             if (max < min) throw new ArgumentException("maxDepth is lower than minDepth");
+            if (max > MaxDepth) throw new ArgumentException("maxDepth must be " + MaxDepth + " or less");
             Min = min;
             Max = max;
         }
@@ -60,7 +64,7 @@ namespace DungeonGO2.Battle.Monsters
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("encounter table id is empty");
             if (required == null || required.Count == 0) throw new ArgumentException("encounter table " + id + ": depths is empty");
             Id = id;
-            Required = required.OrderBy(pair => pair.Key).ToDictionary(pair => pair.Key, pair => pair.Value);
+            Required = new ReadOnlyDictionaryView<EncounterNode, DepthRange>(required.OrderBy(pair => pair.Key).ToDictionary(pair => pair.Key, pair => pair.Value));
         }
 
         public string Id { get; }
