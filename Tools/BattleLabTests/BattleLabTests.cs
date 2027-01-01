@@ -129,6 +129,7 @@ namespace DungeonGO2.BattleLabTests
             var report = Experiment.Run(options);
             foreach (var comparison in report.Comparisons)
             {
+                Assert.That(comparison.A.Finished + comparison.B.Finished, Is.EqualTo(400), comparison.A.Battle);
                 var same = comparison.A.Games.Zip(comparison.B.Games, (a, b) =>
                     a.Outcome == b.Outcome && a.Rounds == b.Rounds && a.PlayerHp == b.PlayerHp && a.EnemyHpLeft == b.EnemyHpLeft);
                 Assert.That(same.All(equal => equal), comparison.A.Battle);
