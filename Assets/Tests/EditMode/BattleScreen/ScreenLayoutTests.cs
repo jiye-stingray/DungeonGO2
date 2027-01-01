@@ -53,7 +53,8 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
             var block = ScreenLayout.PlayerBlockOf(player, 3, StatusChips);
             units.Add(("player", new[]
             {
-                ScreenLayout.InkRect(ScreenLayout.PlayerFeet, player), block.Hp, block.Energy, block.Statuses.Value,
+                ScreenLayout.InkRect(ScreenLayout.PlayerFeet, player), new RectInt(block.Hp.x, block.Hp.y - 2, block.Hp.width, block.Hp.height + 2),
+                block.Energy, block.Statuses.Value,
                 new RectInt(block.Number.x - playerHp.x / 2, block.Number.y, playerHp.x, playerHp.y)
             }));
             units.Add(("pet", new[] { ScreenLayout.Pet }));
@@ -64,7 +65,9 @@ namespace DungeonGO2.Tests.EditMode.BattleScreen
                 var box = Frames(boxes, boss ? "mon_slime_king" : normal).Flipped;
                 var feet = ScreenLayout.EnemyFeet(order, count, bossOrder);
                 var head = ScreenLayout.EnemyHeadOf(feet, box, boss, true, boss ? 3 : 0, boss ? bossHp.y : 0, StatusChips);
-                var rects = new List<RectInt> { ScreenLayout.InkRect(feet, box), head.Hp, head.Statuses.Value };
+                // HP 줄은 쉴드 줄(윗변을 같이 쓰며 2px 위)까지 한 덩어리로 잰다.
+                var hpAndShield = new RectInt(head.Hp.x, head.Hp.y - 2, head.Hp.width, head.Hp.height + 2);
+                var rects = new List<RectInt> { ScreenLayout.InkRect(feet, box), hpAndShield, head.Statuses.Value };
                 if (head.Energy.HasValue) rects.Add(head.Energy.Value);
                 if (head.Number.HasValue) rects.Add(new RectInt(head.Number.Value.x - bossHp.x / 2, head.Number.Value.y, bossHp.x, bossHp.y));
                 units.Add(($"enemy {order}{(boss ? " (boss)" : "")} at {feet}", rects.ToArray()));

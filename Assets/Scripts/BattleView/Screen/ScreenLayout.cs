@@ -186,7 +186,7 @@ namespace DungeonGO2.Battle.View.Screen
             return new RectInt(sprite.x + box.Left, sprite.y + box.Top, box.Right - box.Left, box.Bottom - box.Top);
         }
 
-        /// <summary>적 머리 위에 쌓는 것의 자리. 아래에서 위로 HP 줄, 쉴드 줄, 보스 에너지, 보스 HP 숫자, 상태 칩 줄이다.</summary>
+        /// <summary>적 머리 위에 쌓는 것의 자리. 아래에서 위로 HP 줄, 쉴드 줄, 보스 에너지, 보스 HP 숫자, 상태 칩 줄이다. Hp 는 쉴드 줄을 뺀 HP 줄이다.</summary>
         public static EnemyHead EnemyHeadOf(Vector2Int feet, SpriteBox box, bool boss, bool shield, int maxEnergy, int hpTextHeight, int statusCount)
         {
             var ink = InkRect(feet, box);
@@ -194,6 +194,8 @@ namespace DungeonGO2.Battle.View.Screen
             var barWidth = boss ? 28 : 20;
             var top = ink.y - 6;
             var hp = new RectInt(cx - barWidth / 2, top, barWidth, 4);
+            // 쉴드 줄은 HP 줄 윗변을 같이 쓰며 2px 위로 올라온다(PixelShapes.HpBar).
+            if (shield) top -= 2;
             RectInt? energy = null;
             RectInt? number = null;
             RectInt? statuses = null;
@@ -211,7 +213,7 @@ namespace DungeonGO2.Battle.View.Screen
 
             if (statusCount > 0)
             {
-                top -= shield ? 12 : 10;
+                top -= 10;
                 var width = statusCount * StatusChipWidth;
                 statuses = new RectInt(cx - width / 2, top, width, 8);
             }

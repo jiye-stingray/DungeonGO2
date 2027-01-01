@@ -451,7 +451,20 @@ namespace DungeonGO2.Battle.View.Screen
                 return;
             }
 
-            if (onField && !up.HasValue && ScreenLayout.Field.Contains(canvas) && Playing) Skip();
+            if (onField && !up.HasValue && ScreenLayout.Field.Contains(canvas) && !OnAnyUnit(canvas) && Playing) Skip();
+        }
+
+        /// <summary>사망 연출 중이라 HUD 가 탭 자리를 지운 유닛도 그림이 남아 있으면 빈 전장이 아니다.</summary>
+        private bool OnAnyUnit(Vector2Int canvas)
+        {
+            foreach (var unit in _feet)
+            {
+                if (!_boxes.TryGetValue(unit.Key, out var box)) continue;
+                var side = _live.State.Units[unit.Key].Side;
+                if (ScreenLayout.InkRect(unit.Value, side == Side.Enemy ? box.Flipped : box).Contains(canvas)) return true;
+            }
+
+            return false;
         }
 
         private static bool Same(HudTarget a, HudTarget b) => a.Button == b.Button && a.Index == b.Index && a.UnitId == b.UnitId;
