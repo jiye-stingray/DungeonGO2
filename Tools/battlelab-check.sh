@@ -57,9 +57,11 @@ cli="$PWD/Tools/BattleCli/bin/Debug/net10.0/BattleCli.dll"
 for battle in Assets/Data/Run/trial-*-battle.json; do
   python3 - "$battle" Assets/Data/Battle/sample-battle.json "$tmp/with-player.json" <<'PY'
 import json, sys
-battle = json.load(open(sys.argv[1], encoding="utf-8"))
-battle["player"] = json.load(open(sys.argv[2], encoding="utf-8"))["player"]
-json.dump(battle, open(sys.argv[3], "w", encoding="utf-8"))
+# 판 파일은 글자 그대로 두고 맨 앞 { 뒤에 플레이어만 끼운다. 겹친 키 같은 것도 BattleCli 가 그대로 본다.
+text = open(sys.argv[1], encoding="utf-8").read()
+player = json.dumps(json.load(open(sys.argv[2], encoding="utf-8"))["player"])
+at = text.index("{") + 1
+open(sys.argv[3], "w", encoding="utf-8").write(text[:at] + '"player": ' + player + "," + text[at:])
 PY
   "$dotnet" "$cli" --battle "$tmp/with-player.json" --seed 918273 | tail -n 1 | grep -F " BattleEnded "
 done

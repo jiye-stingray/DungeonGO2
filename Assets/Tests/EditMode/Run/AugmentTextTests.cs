@@ -52,8 +52,10 @@ namespace DungeonGO2.Tests.EditMode.Run
         }
 
         /// <summary>스킬 수치가 바뀌면 문구의 숫자도 따라 바뀐다. 소수로 바꿔도 따라간다. 문구 파일에는 숫자가 없다.</summary>
-        [Test]
-        public void Numbers_FollowTheSkillData()
+        [TestCase("137.5")]
+        [TestCase("104.0")]
+        [TestCase("131")]
+        public void Numbers_FollowTheSkillData(string other)
         {
             var skills = File.ReadAllText(RunFixture.Find("Data", "Battle", "skills.json"));
             // 독침 정의 뒤에 처음 나오는 레벨 표가 독침의 것이다. 그 레벨 2 계수만 다른 값으로 바꾼다.
@@ -62,7 +64,6 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(venom >= 0 && levelTwo.Success, "the venom level table is in skills.json");
             var number = levelTwo.Groups[1];
             Assert.That(Texts.Change(Card("aug_venom"), 2), Is.EqualTo(number.Value + "%"), "the card shows the level 2 value of skills.json");
-            var other = (decimal.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) + 7.5m).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var changed = skills.Substring(0, number.Index) + other + skills.Substring(number.Index + number.Length);
             Assert.That(changed, Is.Not.EqualTo(skills), "the venom level table is in skills.json");
             var files = new RunFixture().Files();
@@ -70,18 +71,37 @@ namespace DungeonGO2.Tests.EditMode.Run
             var data = RunData.Read(files);
             var texts = AugmentTexts.Read(File.ReadAllBytes(RunFixture.Find("Data", "Run", "augment-texts.json")), data.Catalog);
 
-            Assert.That(texts.Change(data.Catalog["aug_venom"], 2), Is.EqualTo(other + "%"));
+            // 적은 값을 스탯 수의 글자(소수점 아래 0 은 빼고 한 자리)로 바꾼 것이 카드에 보인다.
+            var shown = DungeonGO2.Battle.StatNumber.FromTenths((long)(decimal.Parse(other, System.Globalization.CultureInfo.InvariantCulture) * 10)).ToString();
+            Assert.That(texts.Change(data.Catalog["aug_venom"], 2), Is.EqualTo(shown + "%"));
             Assert.That(Shape(texts.Change(data.Catalog["aug_venom"], 2)), Is.EqualTo("#%"), "a decimal value has the same shape");
             Assert.That(TextFieldsWithNumbers(File.ReadAllText(RunFixture.Find("Data", "Run", "augment-texts.json"))), Is.Empty, "card texts hold no numbers outside placeholders");
         }
 
-        /// <summary>문구 칸(line, change 의 value, evolved, newChip) 가운데 자리표 밖에 숫자를 적은 것.</summary>
-        private static string[] TextFieldsWithNumbers(string json) =>
-            System.Text.RegularExpressions.Regex.Matches(json, "\"(line|value|evolved|newChip)\"\\s*:\\s*\"([^\"]*)\"")
-                .Cast<System.Text.RegularExpressions.Match>()
-                .Select(field => field.Groups[2].Value)
-                .Where(text => System.Text.RegularExpressions.Regex.Replace(text, "\\{[^}]*\\}", "").Any(char.IsDigit))
-                .ToArray();
+        /// <summary>문구 칸(line, change 의 value, evolved, newChip) 가운데 자리표 밖에 숫자를 적은 것. JSON 으로 읽어 이스케이프를 푼 글자를 본다.</summary>
+        private static string[] TextFieldsWithNumbers(string json)
+        {
+            using (var reader = System.Runtime.Serialization.Json.JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json), System.Xml.XmlDictionaryReaderQuotas.Max))
+            {
+                return System.Xml.Linq.XElement.Load(reader).Descendants()
+                    .Where(field => !field.HasElements && new[] { "line", "value", "evolved", "newChip" }.Contains(field.Name.LocalName))
+                    .Select(field => field.Value)
+                    .Where(text => System.Text.RegularExpressions.Regex.Replace(text, "\\{[^}]*\\}", "").Any(char.IsDigit))
+                    .ToArray();
+            }
+        }
+
+        /// <summary>JSON 이스케이프는 풀어서 본다. 따옴표 뒤의 숫자는 잡고, 유니코드 이스케이프의 숫자는 문구 숫자가 아니다.</summary>
+        [TestCase("공격력 \\\"강\\\" 130% 회복", true)]
+        [TestCase("\\uD53C\\uD574 {coef}%", false)]
+        public void TextFieldEscapes_AreRead(string line, bool caught)
+        {
+            var json = File.ReadAllText(RunFixture.Find("Data", "Run", "augment-texts.json"));
+            var value = CardField(json, "aug_heal", "line");
+            var written = json.Substring(0, value.Index) + line + json.Substring(value.Index + value.Length);
+
+            Assert.That(TextFieldsWithNumbers(written).Length, Is.EqualTo(caught ? 1 : 0));
+        }
 
         /// <summary>자리표 대신 숫자를 적은 문구 칸은 어느 칸이든 잡는다. 칸 밖의 JSON(중괄호, 키)은 보지 않는다.</summary>
         [TestCase("line")]
