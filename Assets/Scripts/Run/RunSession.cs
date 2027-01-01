@@ -212,16 +212,22 @@ namespace DungeonGO2.Run
         /// 3택 하나를 뽑는다. 후보는 진화한 카드와 이미 가진 캐릭터·무기 스킬의 카드를 뺀 것이다(규칙 4-1).
         /// 난수는 (런 시드, 3택 번호)의 줄기라 전투의 난수 사용과 무관하다(규칙 4-8).
         /// </summary>
-        private AugmentOffer Draw(int offerIndex, IReadOnlyList<OwnedAugment> owned, bool guaranteeRare)
+        private AugmentOffer Draw(int offerIndex, IReadOnlyList<OwnedAugment> owned, bool guaranteeRare) =>
+            AugmentDraw.Draw(Config, Candidates(_data, owned), offerIndex, RunSeeds.Offer(_state.RunSeed, offerIndex), NeedsActive(_data, owned), guaranteeRare);
+
+        /// <summary>뽑기 후보. 진화한 카드와, 캐릭터·무기가 가진 스킬의 카드를 뺀다(규칙 4-1, 5-6). 카드 묶음의 순서다.</summary>
+        private static List<AugmentDef> Candidates(RunData data, IReadOnlyList<OwnedAugment> owned)
         {
-            var evolved = new HashSet<string>(owned.Where(card => IsEvolved(card)).Select(card => card.AugmentId));
-            var candidates = _data.Catalog.Augments
+            var maxLevel = data.Catalog.Config.MaxLevel;
+            var evolved = new HashSet<string>(owned.Where(card => data.Catalog[card.AugmentId].IsSkill && card.Level >= maxLevel).Select(card => card.AugmentId));
+            return data.Catalog.Augments
                 .Where(card => !evolved.Contains(card.Id))
-                .Where(card => !card.IsSkill || (!_data.OwnSkillIds.Contains(card.Skill.Id) && !_data.OwnSkillIds.Contains(card.EvolvedSkill.Id)))
+                .Where(card => !card.IsSkill || (!data.OwnSkillIds.Contains(card.Skill.Id) && !data.OwnSkillIds.Contains(card.EvolvedSkill.Id)))
                 .ToList();
-            var activeCount = owned.Count(card => card.SlotIndex.HasValue);
-            return AugmentDraw.Draw(Config, candidates, offerIndex, RunSeeds.Offer(_state.RunSeed, offerIndex), activeCount < _data.RunSlotCount, guaranteeRare);
         }
+
+        /// <summary>런 칸이 비어 있어 첫 장을 능동 스킬에서 뽑는가(규칙 4-4).</summary>
+        private static bool NeedsActive(RunData data, IReadOnlyList<OwnedAugment> owned) => owned.Count(card => card.SlotIndex.HasValue) < data.RunSlotCount;
 
         /// <summary>진화한 스킬 카드인가. 스탯 카드는 진화하지 않는다.</summary>
         public bool IsEvolved(OwnedAugment owned) => _data.Catalog[owned.AugmentId].IsSkill && owned.Level >= Config.MaxLevel;
@@ -291,27 +297,22 @@ namespace DungeonGO2.Run
                 if (state.Offer.OfferIndex != state.BattleIndex) throw new ArgumentException("offerIndex must be the battle index");
                 if (state.Offer.AugmentIds.Count != data.Catalog.Config.Choices) throw new ArgumentException("offer must have " + data.Catalog.Config.Choices + " augments");
 
-                // 떠 있는 카드는 뽑기 후보였어야 한다(규칙 4-1, 5-6).
-                foreach (var id in state.Offer.AugmentIds)
+                // 3택은 뽑을 때와 같은 후보에서 왔어야 한다. 보유 카드는 3택이 뜬 뒤로 바뀌지 않으므로 지금 보유로 후보를 다시 구한다.
+                var candidates = Candidates(data, state.Owned);
+                var outside = state.Offer.AugmentIds.FirstOrDefault(id => candidates.All(card => card.Id != id));
+                if (outside != null) throw new ArgumentException("offer has " + outside + ", which the draw does not offer (evolved, or a skill the player already has)");
+                var cards = state.Offer.AugmentIds.Select(id => data.Catalog[id]).ToList();
+
+                // 런 칸이 비었고 능동 후보가 있으면 능동 스킬이 한 장 있다(규칙 4-4).
+                if (NeedsActive(data, state.Owned) && candidates.Any(card => card.Kind == AugmentKind.ActiveSkill) && cards.All(card => card.Kind != AugmentKind.ActiveSkill))
                 {
-                    var card = data.Catalog[id];
-                    var mine = state.Owned.FirstOrDefault(owned => owned.AugmentId == id);
-                    if (card.IsSkill && mine != null && mine.Level >= data.Catalog.Config.MaxLevel) throw new ArgumentException("offer has the evolved augment " + id);
-                    if (card.IsSkill && (data.OwnSkillIds.Contains(card.Skill.Id) || data.OwnSkillIds.Contains(card.EvolvedSkill.Id)))
-                    {
-                        throw new ArgumentException("offer has " + id + " whose skill the player already has");
-                    }
+                    throw new ArgumentException("offer needs an active skill while a run slot is empty");
                 }
 
-                if (state.Offer.GuaranteeRare && state.Offer.AugmentIds.All(id => data.Catalog[id].Grade == AugmentGrade.Common))
-                {
-                    throw new ArgumentException("offer guarantees a rare augment but has none");
-                }
-
-                // 엘리트·보스 판 뒤에는 희귀 이상 후보가 있는 한 보장한다(규칙 4-5).
-                var rareExists = data.Catalog.Augments.Any(card => card.Grade != AugmentGrade.Common);
-                if (data.GuaranteesRare(state.BattleIndex) && rareExists && !state.Offer.GuaranteeRare) throw new ArgumentException("offer after an elite or boss must guarantee a rare augment");
-                if (!data.GuaranteesRare(state.BattleIndex) && state.Offer.GuaranteeRare) throw new ArgumentException("offer guarantees a rare augment after a normal battle");
+                // 희귀 보장은 엘리트·보스 판 뒤에 희귀 이상 후보가 있을 때 붙고, 붙었으면 희귀 이상이 있다(규칙 4-5).
+                var guaranteed = data.GuaranteesRare(state.BattleIndex) && candidates.Any(card => card.Grade != AugmentGrade.Common);
+                if (state.Offer.GuaranteeRare != guaranteed) throw new ArgumentException("offer guaranteeRare must be " + guaranteed.ToString().ToLowerInvariant());
+                if (guaranteed && cards.All(card => card.Grade == AugmentGrade.Common)) throw new ArgumentException("offer guarantees a rare augment but has none");
             }
 
             var firstRunSlot = SkillSlots.Count - data.RunSlotCount;

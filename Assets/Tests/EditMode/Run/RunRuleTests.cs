@@ -384,19 +384,39 @@ namespace DungeonGO2.Tests.EditMode.Run
             var evolved = new[] { new OwnedAugment("aug_heal", 3, 0, 2) };
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, evolved, plain)), Throws.ArgumentException.With.Message.Contains("evolved"));
             var rare = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, true);
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, none, rare)), Throws.ArgumentException.With.Message.Contains("guarantees a rare"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, none, rare)), Throws.ArgumentException.With.Message.Contains("guaranteeRare must be false"));
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Won, 4, evolved, null)), Throws.ArgumentException.With.Message.Contains("ended run"));
             var fourth = new AugmentOffer(3, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, none, plain)), Throws.ArgumentException.With.Message.Contains("offerIndex"));
             var two = new AugmentOffer(0, new[] { "aug_heal", "aug_atk_training" }, false);
             Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 0, none, two)), Throws.ArgumentException.With.Message.Contains("must have 3"));
             var afterElite = new AugmentOffer(2, new[] { "aug_heal", "aug_atk_training", "aug_hp_training" }, false);
-            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 2, none, afterElite)), Throws.ArgumentException.With.Message.Contains("after an elite"));
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 2, none, afterElite)), Throws.ArgumentException.With.Message.Contains("guaranteeRare must be true"));
             var hp0 = new RunState(1, RunPhase.Battle, 1, 0, 1000, 0, none, null, null, Array.Empty<RunPick>());
             Assert.That(() => RunSession.Restore(data, hp0), Throws.ArgumentException.With.Message.Contains("at least 1 hp"));
             var wrongMax = new RunState(1, RunPhase.Battle, 1, 900, 1200, 0, none, null, null, Array.Empty<RunPick>());
             Assert.That(() => RunSession.Restore(data, wrongMax), Throws.ArgumentException.With.Message.Contains("maxHp"));
             Assert.That(RunSession.Restore(data, State(RunPhase.Offer, 3, none, fourth)).Phase, Is.EqualTo(RunPhase.Offer));
+            var noActive = new AugmentOffer(3, new[] { "aug_counter", "aug_atk_training", "aug_hp_training" }, false);
+            Assert.That(() => RunSession.Restore(data, State(RunPhase.Offer, 3, none, noActive)), Throws.ArgumentException.With.Message.Contains("needs an active skill"));
+        }
+
+        /// <summary>하나뿐인 희귀 이상 카드가 진화해 후보에서 빠지면, 엘리트 판 뒤의 3택도 보장 없이 뜨고 그 상태를 그대로 잇는다.</summary>
+        [Test]
+        public void R4_9_OfferWithoutRareCandidates_RestoresAfterAnElite()
+        {
+            var cards = RunFixture.Cards().Replace("\"grade\":\"Rare\"", "\"grade\":\"Common\"").Replace("\"CritRate\",\"kind\":\"Flat\"", "\"Atk\",\"kind\":\"Flat\"");
+            var data = new RunFixture { Augments = cards, Run = RunFixture.Plan(5, "trial-1-battle.json", "trial-3-battle.json", "trial-1-battle.json") }.Read();
+            var rare = data.Catalog.Augments.Where(card => card.Grade != AugmentGrade.Common).ToList();
+            Assert.That(rare.Select(card => card.Id), Is.EqualTo(new[] { "aug_cleave" }));
+
+            var owned = new[] { new OwnedAugment("aug_cleave", 3, 0, 2) };
+            var state = new RunState(1, RunPhase.Battle, 1, 1000, 1000, 1, owned, null, null, Array.Empty<RunPick>());
+            var run = RunSession.Restore(data, state);
+            run.FinishBattle(Result.Win, 900);
+
+            Assert.That(run.Offer.GuaranteeRare, Is.False);
+            Assert.That(RunSession.Restore(data, run.State).Offer.AugmentIds, Is.EqualTo(run.Offer.AugmentIds));
         }
 
         /// <summary>캐릭터·무기가 가진 스킬의 카드가 3택에 있는 상태는 잇지 않는다(규칙 4-1).</summary>

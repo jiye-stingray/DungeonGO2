@@ -147,6 +147,18 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(data.Battle(0, 1).Enemies.Count, Is.EqualTo(before));
         }
 
+        /// <summary>player 의 키 순서만 다른 판은 같은 플레이어다.</summary>
+        [Test]
+        public void Read_SamePlayerWithAnotherKeyOrder_IsAccepted()
+        {
+            var text = RunFixture.TrialBattle(2);
+            var reordered = text.Replace("\"sourceId\": \"char_knight\",", "").Replace("\"initialEnergy\": 2,", "\"initialEnergy\": 2, \"sourceId\": \"char_knight\",");
+            Assert.That(reordered, Is.Not.EqualTo(text));
+            var fixture = new RunFixture().Battle("trial-2-battle.json", reordered);
+
+            Assert.That(fixture.Read().BattleCount, Is.EqualTo(5));
+        }
+
         [Test]
         public void Read_StartPlayerWithRunSkill_IsRejected()
         {

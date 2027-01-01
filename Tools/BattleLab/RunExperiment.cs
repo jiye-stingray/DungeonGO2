@@ -99,10 +99,10 @@ namespace DungeonGO2.BattleLab
         public static RunResult Play(RunData data, CardPicker picker, Func<AutoBattlePolicy, BattleState, PlayStyle> play, int seed, int stepLimit)
         {
             var result = new RunResult { Seed = seed };
-            var run = new RunSession(data, seed);
             var random = RunSeeds.Player(seed, PickerSalt);
             try
             {
+                var run = new RunSession(data, seed);
                 while (!run.IsOver)
                 {
                     if (run.Phase == RunPhase.Battle)

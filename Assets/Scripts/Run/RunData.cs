@@ -178,8 +178,20 @@ namespace DungeonGO2.Run
             return Encoding.UTF8.GetBytes("[" + joined + "]");
         }
 
-        /// <summary>판 파일의 player. 없으면 null 이다.</summary>
-        public static XElement Player(byte[] battle) => Parse(battle).Element("player");
+        /// <summary>판 파일의 player 를 키 순서와 상관없이 견줄 수 있게 객체의 키를 이름순으로 늘어놓은 것. 없으면 null 이다.</summary>
+        public static XElement Player(byte[] battle)
+        {
+            var player = Parse(battle).Element("player");
+            return player == null ? null : Sorted(player);
+        }
+
+        /// <summary>JSON 객체는 키 순서가 뜻이 없으므로 이름순으로, 배열은 그대로 둔다.</summary>
+        private static XElement Sorted(XElement element)
+        {
+            var children = element.Elements().Select(Sorted);
+            if ((string)element.Attribute("type") == "object") children = children.OrderBy(Name, StringComparer.Ordinal);
+            return new XElement(element.Name, element.Attributes(), children, element.HasElements ? null : element.Value);
+        }
 
         /// <summary>JSON 배열 글에서 바깥 대괄호를 뗀 안쪽.</summary>
         private static string Inner(byte[] array)
