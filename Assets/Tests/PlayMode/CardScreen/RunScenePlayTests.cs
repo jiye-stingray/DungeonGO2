@@ -40,6 +40,15 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             Assert.IsNotNull(_battle, "씬에 전투 화면이 있다");
         }
 
+        /// <summary>빈 씬으로 바꿔 RunScreen 씬을 내린다. 남겨 두면 뒤에 도는 테스트의 카메라에 런 화면이 찍힌다.</summary>
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            var loaded = SceneManager.GetSceneByName(Scene);
+            SceneManager.SetActiveScene(SceneManager.CreateScene("Empty " + Guid.NewGuid()));
+            if (loaded.isLoaded) yield return SceneManager.UnloadSceneAsync(loaded);
+        }
+
         /// <summary>씬의 런이 시작된 뒤 그 시드로 새 런을 연다. 판마다 런을 적는 기록과 판 결과 기록을 건다.</summary>
         private IEnumerator Begin(int seed)
         {
