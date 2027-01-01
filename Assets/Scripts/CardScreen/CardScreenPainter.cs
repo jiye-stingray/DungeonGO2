@@ -165,43 +165,10 @@ namespace DungeonGO2.CardScreen
 
         // ---------------------------------------------------------------- 전장
 
-        /// <summary>전투 화면과 같은 벽·바닥(BattleHudPainter 의 전장과 같은 타일 자리)을 한 단계 어둡게. 캔버스 밖 위아래도 깐다.</summary>
+        /// <summary>전투 화면과 같은 벽·바닥(<see cref="BattleField"/>)을 한 단계 어둡게.</summary>
         private void DrawField(RectInt visible)
         {
-            var field = ScreenLayout.Field;
-            var top = Mathf.Min(field.y, field.y + Mathf.FloorToInt((visible.yMin - field.y) / 16f) * 16);
-            var bottom = Mathf.Max(field.yMax, visible.yMax);
-            for (var y = top; y < bottom; y += 16)
-            {
-                for (var x = 0; x < ScreenLayout.Width; x += 16)
-                {
-                    var width = Mathf.Min(16, ScreenLayout.Width - x);
-                    var row = (y - field.y) / 16;
-                    if (y == field.y)
-                    {
-                        Tile(_b.wallMid, x, y, width);
-                        Tile(_b.wallTopMid, x, y, width);
-                    }
-                    else if (row == 1)
-                    {
-                        var column = x / 16;
-                        Tile(column == 2 || column == 8 ? _b.wallBanner : column == 5 ? _b.wallHole : _b.wallMid, x, y, width);
-                    }
-                    else
-                    {
-                        Tile(FloorAt(x / 16, row), x, y, width);
-                    }
-                }
-            }
-        }
-
-        /// <summary>BattleHudPainter.FloorAt 과 같은 자리 정하기. 전투가 끝나고 같은 바닥이 어두워지게 한다.</summary>
-        private Sprite FloorAt(int column, int row)
-        {
-            var floors = _b.floors;
-            if (floors.Length == 0) return null;
-            var hash = ((column * 73856093) ^ (row * 19349663)) & 0x7fffffff;
-            return hash % 13 < 6 || floors.Length == 1 ? floors[0] : floors[1 + hash / 13 % (floors.Length - 1)];
+            foreach (var tile in BattleField.Tiles(_b, visible)) Tile(tile.Sprite, tile.X, tile.Y, tile.Width);
         }
 
         private void Tile(Sprite sprite, int x, int y, int width)
@@ -364,7 +331,7 @@ namespace DungeonGO2.CardScreen
                 _p.Rect(at.x, at.y, 18, 18, Palette.Outline, Order);
                 _p.Rect(at.x + 1, at.y + 1, 16, 16, light ? Palette.White : Palette.Stone2, Order);
                 _p.Rect(at.x + 2, at.y + 2, 14, 14, Palette.Stone1, Order);
-                var icon = cell.FromPet ? _b.pet : _b.PassiveIcon(cell.Skill.Id);
+                var icon = _b.PassiveIcon(cell.Skill.Id);
                 _p.Sprite(icon, at.x + 1 + (16 - PixelSnap.Width(icon)) / 2, at.y + 1 + (16 - PixelSnap.Height(icon)) / 2, Order);
             }
 

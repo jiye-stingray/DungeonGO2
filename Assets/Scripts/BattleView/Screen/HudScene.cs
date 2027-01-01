@@ -52,6 +52,8 @@ namespace DungeonGO2.Battle.View.Screen
         public int EnemiesLeft;
         /// <summary>임시 보상. 보상 시스템이 생기면 바꾼다.</summary>
         public int Reward;
+        /// <summary>진 판을 "다시"로 되돌릴 수 있다. 아니면 진 판도 "계속" 하나다(런 도중).</summary>
+        public bool CanRetry = true;
     }
 
     /// <summary>판 고르기 목록 한 줄.</summary>

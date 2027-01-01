@@ -12,8 +12,8 @@ namespace DungeonGO2.CardScreen
         /// <summary>판이 끝나고 플레이어가 다음으로 넘어가기로 했다. 결과(Win, Lose)와 끝났을 때 플레이어의 HP 다.</summary>
         public event Action<Result, int> Finished;
 
-        /// <summary>판을 시작해 화면에 보인다.</summary>
-        public abstract void Play(BattleSetup setup);
+        /// <summary>판을 시작해 화면에 보인다. makeSetup 은 부를 때마다 같은 판을 새로 만든다(런의 PrepareBattle).</summary>
+        public abstract void Play(Func<BattleSetup> makeSetup);
 
         /// <summary>판을 감춘다. 카드 화면이나 런 결과가 뜰 때 부른다. 감춘 동안은 입력을 받지 않는다.</summary>
         public abstract void Hide();
@@ -29,9 +29,10 @@ namespace DungeonGO2.CardScreen
         private BattleSetup _pending;
         private int _playedFrame;
 
-        public override void Play(BattleSetup setup)
+        public override void Play(Func<BattleSetup> makeSetup)
         {
-            _pending = setup ?? throw new ArgumentNullException(nameof(setup));
+            if (makeSetup == null) throw new ArgumentNullException(nameof(makeSetup));
+            _pending = makeSetup();
             _playedFrame = Time.frameCount;
         }
 

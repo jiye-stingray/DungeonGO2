@@ -1,0 +1,44 @@
+using System;
+using DungeonGO2.Battle;
+using DungeonGO2.Battle.View.Screen;
+using UnityEngine;
+
+namespace DungeonGO2.CardScreen
+{
+    /// <summary>
+    /// 판을 전투 화면(BattleScreen)으로 직접 하게 한다. 결과 창의 "계속"을 누르면 결과와 플레이어의 남은 HP 를 런에 알린다.
+    /// 런 도중에는 진 판을 "다시"로 되돌릴 수 없다. 카드 화면이나 런 결과가 떠 있는 동안 전투 화면은 입력을 받지 않는다.
+    /// </summary>
+    public sealed class ScreenBattleHost : RunBattleHost
+    {
+        public BattleScreen screen;
+
+        private bool _subscribed;
+
+        private void Awake()
+        {
+            screen.AllowRetry = false;
+            screen.Closed += OnClosed;
+            _subscribed = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (_subscribed && screen != null) screen.Closed -= OnClosed;
+        }
+
+        public override void Play(Func<BattleSetup> makeSetup)
+        {
+            screen.enabled = true;
+            screen.StartBattle(makeSetup);
+        }
+
+        public override void Hide() => screen.enabled = false;
+
+        private void OnClosed(ResultView result)
+        {
+            var hp = result.Result == Result.Win ? screen.Battle.State.Units[0].CurrentHp : 0;
+            Finish(result.Result, hp);
+        }
+    }
+}

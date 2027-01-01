@@ -78,6 +78,17 @@ namespace DungeonGO2.Battle.View.Screen
 
         private static int Floor(int value, int by) => (int)Math.Floor(value / (double)by);
 
+        /// <summary>
+        /// 기기 화면의 점(왼쪽 아래가 0)을 캔버스의 원본 px 로. 픽셀 퍼펙트 카메라가 작은 화면에 그려 키우므로
+        /// 카메라의 변환 대신 이 자리로 잰다.
+        /// </summary>
+        public Vector2Int ToCanvas(Vector2 screenPoint)
+        {
+            var origin = CanvasOrigin;
+            var fromTop = ScreenHeight - screenPoint.y;
+            return new Vector2Int(Mathf.FloorToInt((screenPoint.x - origin.x) / Zoom), Mathf.FloorToInt((fromTop - origin.y) / Zoom));
+        }
+
         public override string ToString() => $"zoom={Zoom} shift={ShiftPx} origin={CanvasOrigin} visible={VisibleCanvas}";
     }
 }

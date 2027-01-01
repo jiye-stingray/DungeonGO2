@@ -103,6 +103,8 @@ namespace DungeonGO2.Battle.View.Screen
         public event Action<ResultView> Ended;
         /// <summary>밖에서 시작한 판(StartBattle(Func))의 결과 창에서 계속이나 나가기를 눌렀다. 판마다 한 번만 알리고, 판 고르기를 열지 않는다.</summary>
         public event Action<ResultView> Closed;
+        /// <summary>진 판을 결과 창의 "다시"로 되돌릴 수 있다. 런 도중에는 끈다(지면 런이 끝난다).</summary>
+        public bool AllowRetry { get; set; } = true;
 
         private void Start()
         {
@@ -289,9 +291,10 @@ namespace DungeonGO2.Battle.View.Screen
             if (_part != null) director.Skip();
         }
 
-        /// <summary>결과 창의 "다시": 같은 판을 같은 시드로 처음부터.</summary>
+        /// <summary>결과 창의 "다시": 같은 판을 같은 시드로 처음부터. AllowRetry 가 꺼져 있으면 무시한다.</summary>
         public void Retry()
         {
+            if (!AllowRetry) return;
             if (_external != null) Begin(Made(_external));
             else StartBattle(_battleIndex);
         }
@@ -359,7 +362,8 @@ namespace DungeonGO2.Battle.View.Screen
                 Reason = state.EndReason,
                 Round = state.Round,
                 EnemiesLeft = state.Units.Count(unit => unit.Side == Side.Enemy && unit.IsAlive),
-                Reward = temporaryReward
+                Reward = temporaryReward,
+                CanRetry = AllowRetry
             };
             Ended?.Invoke(_result);
         }
@@ -465,16 +469,8 @@ namespace DungeonGO2.Battle.View.Screen
             }
         }
 
-        /// <summary>
-        /// 기기 화면의 점(왼쪽 아래가 0)을 캔버스의 원본 px 로. 픽셀 퍼펙트 카메라가 작은 화면에 그려 키우므로
-        /// 카메라의 변환 대신 ScreenFit 의 자리로 잰다.
-        /// </summary>
-        public Vector2Int ToCanvas(Vector2 screenPoint)
-        {
-            var origin = _fit.CanvasOrigin;
-            var fromTop = _fit.ScreenHeight - screenPoint.y;
-            return new Vector2Int(Mathf.FloorToInt((screenPoint.x - origin.x) / _fit.Zoom), Mathf.FloorToInt((fromTop - origin.y) / _fit.Zoom));
-        }
+        /// <summary>기기 화면의 점(왼쪽 아래가 0)을 캔버스의 원본 px 로(<see cref="ScreenFit.ToCanvas"/>).</summary>
+        public Vector2Int ToCanvas(Vector2 screenPoint) => _fit.ToCanvas(screenPoint);
 
         // ---------------------------------------------------------------- 입력
 

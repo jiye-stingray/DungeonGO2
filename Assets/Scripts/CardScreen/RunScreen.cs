@@ -106,7 +106,7 @@ namespace DungeonGO2.CardScreen
             Flow = null;
             _down = null;
             var index = Run.State.BattleIndex;
-            battleHost.Play(Run.PrepareBattle());
+            battleHost.Play(Run.PrepareBattle);
             BattleStarted?.Invoke(index);
         }
 
@@ -242,11 +242,6 @@ namespace DungeonGO2.CardScreen
         }
 
         /// <summary>기기 화면의 점(왼쪽 아래가 0)을 캔버스의 원본 px 로.</summary>
-        public Vector2Int ToCanvas(Vector2 screenPoint)
-        {
-            var origin = _fit.CanvasOrigin;
-            var fromTop = _fit.ScreenHeight - screenPoint.y;
-            return new Vector2Int(Mathf.FloorToInt((screenPoint.x - origin.x) / _fit.Zoom), Mathf.FloorToInt((fromTop - origin.y) / _fit.Zoom));
-        }
+        public Vector2Int ToCanvas(Vector2 screenPoint) => _fit.ToCanvas(screenPoint);
     }
 }

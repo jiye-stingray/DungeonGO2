@@ -11,11 +11,8 @@
         "DungeonGO2.Battle.View",
         "DungeonGO2.Battle.Data",
         "DungeonGO2.Run",
-<<<<<<< HEAD
-        "DungeonGO2.CardScreen"
-=======
+        "DungeonGO2.CardScreen",
         "DungeonGO2.Hero"
->>>>>>> origin/dev
     ],
     "includePlatforms": [
         "Editor"

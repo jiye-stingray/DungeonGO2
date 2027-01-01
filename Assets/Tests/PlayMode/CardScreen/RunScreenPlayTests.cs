@@ -48,9 +48,9 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             private bool _pending;
             private int _playedFrame;
 
-            public override void Play(BattleSetup setup)
+            public override void Play(Func<BattleSetup> makeSetup)
             {
-                Last = setup;
+                Last = makeSetup();
                 _pending = true;
                 _playedFrame = Time.frameCount;
             }
