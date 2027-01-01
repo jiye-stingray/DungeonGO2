@@ -47,7 +47,7 @@ namespace DungeonGO2.CardScreen
     }
 
     /// <summary>
-    /// 다음 판에 들고 가는 스킬 칸 4개와 패시브 줄. 런의 다음 판(<see cref="RunSession.PreviewBattle"/>)과 보유 카드로 만든다.
+    /// 다음 판에 들고 가는 스킬 칸 4개와 패시브 줄. 런의 다음 판(<see cref="ICardRun.PreviewBattle"/>)과 보유 카드로 만든다.
     /// 칸은 잠긴 캐릭터·무기 스킬이 앞이고 런 카드는 그 카드의 칸이다. 패시브는 그 판의 전투가 놓은 순서다.
     /// </summary>
     public sealed class Loadout
@@ -61,7 +61,9 @@ namespace DungeonGO2.CardScreen
         public IReadOnlyList<SlotView> Slots { get; }
         public IReadOnlyList<PassiveCell> Passives { get; }
 
-        public static Loadout Of(RunSession run)
+        public static Loadout Of(RunSession run) => Of(new RunCardRun(run ?? throw new ArgumentNullException(nameof(run))));
+
+        public static Loadout Of(ICardRun run)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
             var setup = run.PreviewBattle();
@@ -77,9 +79,10 @@ namespace DungeonGO2.CardScreen
 
             for (var i = 0; i < slots.Length; i++) slots[i] = slots[i] ?? new SlotView(null, SkillSource.Run, null, false);
 
-            var pets = run.Data.StartLoadout().Pets.Where(pet => pet != null).ToDictionary(pet => pet.Def.Id, pet => pet.Def);
-            var passiveCards = run.Owned.Where(card => run.Data.Catalog[card.AugmentId].Kind == AugmentKind.Passive).ToDictionary(card => run.SkillOf(card).Id);
-            var passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill =>
+            var pets = run.Pets;
+            var passiveCards = run.Owned.Where(card => run.Catalog[card.AugmentId].Kind == AugmentKind.Passive).ToDictionary(card => run.SkillOf(card).Id);
+            // 런에서 온 패시브 가운데 카드가 아닌 것(유물)은 런 막대와 전투 위 벽에 따로 보이므로 이 줄에 두지 않는다.
+            var passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive && (skill.Source != SkillSource.Run || passiveCards.ContainsKey(skill.Def.Id))).Select(skill =>
             {
                 var pet = skill.SourceRef.Kind == SourceKind.Companion ? pets[battle.Companions.First(companion => companion.CompanionId == skill.SourceRef.Id).PetId] : null;
                 var card = skill.Source == SkillSource.Run ? passiveCards[skill.Def.Id] : null;

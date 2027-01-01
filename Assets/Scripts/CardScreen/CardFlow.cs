@@ -36,40 +36,42 @@ namespace DungeonGO2.CardScreen
     public enum CardStage { Offer, Replace, Picked }
 
     /// <summary>
-    /// 한 번의 3택 화면. 입력은 시간 하나(초)와 탭뿐이고, 런에 내는 선택은 모두 <see cref="RunSession.Submit"/> 로 간다.
-    /// 카드 규칙(레벨, 칸, 교체 여부)은 런의 창구(<see cref="RunSession.Preview"/>, <see cref="RunSession.Choices"/>)에서 받는다.
+    /// 한 번의 3택 화면. 입력은 시간 하나(초)와 탭뿐이고, 고른 것은 모두 <see cref="ICardRun"/> 으로 낸다.
+    /// 카드 규칙(레벨, 칸, 교체 여부)은 그 창구(<see cref="ICardRun.Preview"/>, <see cref="ICardRun.CanReplace"/>)에서 받는다. 시험 런과 모험이 같이 쓴다.
     /// 그리는 쪽은 이 흐름의 값만 읽는다. 엔진을 참조하지 않아 시간을 손으로 넣어 시험한다.
     /// </summary>
     public sealed class CardFlow
     {
-        private readonly RunSession _run;
+        private readonly ICardRun _run;
         private readonly CardTimings _t;
         private readonly float _shownAt;
         private float _now;
         private float? _skipArmedAt;
         private int _frame;
 
-        public CardFlow(RunSession run, AugmentTexts texts, CardTimings timings, float now)
+        public CardFlow(RunSession run, AugmentTexts texts, CardTimings timings, float now) : this(new RunCardRun(run), texts, timings, now) { }
+
+        public CardFlow(ICardRun run, AugmentTexts texts, CardTimings timings, float now)
         {
             _run = run ?? throw new ArgumentNullException(nameof(run));
             if (texts == null) throw new ArgumentNullException(nameof(texts));
             _t = timings ?? throw new ArgumentNullException(nameof(timings));
-            if (run.Phase != RunPhase.Offer) throw new InvalidOperationException("the run is not showing an offer");
+            if (!run.ShowingOffer) throw new InvalidOperationException("the run is not showing an offer");
             _shownAt = _now = now;
-            BattleNumber = run.State.BattleIndex + 1;
-            BattleCount = run.Data.BattleCount;
-            Elite = run.Data.GuaranteesRare(run.State.BattleIndex);
-            Cards = Enumerable.Range(0, run.Offer.AugmentIds.Count).Select(i => CardFace.Of(run.Preview(i), texts)).ToList();
+            PlaceLabel = run.PlaceLabel;
+            PlaceValue = run.PlaceValue;
+            Elite = run.Elite;
+            Cards = Enumerable.Range(0, run.OfferCount).Select(i => CardFace.Of(run.Preview(i), texts)).ToList();
             Before = Loadout.Of(run);
             Stage = CardStage.Offer;
         }
 
-        public RunSession Run => _run;
+        public ICardRun Run => _run;
         public CardTimings Timings => _t;
         public IReadOnlyList<CardFace> Cards { get; }
-        /// <summary>방금 이긴 판의 번호(1 부터)와 판 수.</summary>
-        public int BattleNumber { get; }
-        public int BattleCount { get; }
+        /// <summary>위 막대 왼쪽의 작은 글자("전투", "스테이지")와 그 아래 값(방금 이긴 판 "2/5", 모험의 방 "2-3").</summary>
+        public string PlaceLabel { get; }
+        public string PlaceValue { get; }
         /// <summary>엘리트나 보스가 있던 판이라 희귀 이상을 보장한 3택이다.</summary>
         public bool Elite { get; }
         public CardStage Stage { get; private set; }
@@ -171,8 +173,8 @@ namespace DungeonGO2.CardScreen
         {
             if (!InputOpen || index < 0 || index >= Cards.Count) return false;
             _skipArmedAt = null;
-            if (!_run.Submit(RunChoice.Pick(index))) return false;
-            if (_run.Phase == RunPhase.Replace)
+            if (!_run.Pick(index)) return false;
+            if (_run.ShowingReplace)
             {
                 Stage = CardStage.Replace;
                 ChosenSlot = null;
@@ -194,7 +196,7 @@ namespace DungeonGO2.CardScreen
                 return true;
             }
 
-            if (!_run.Submit(RunChoice.Skip)) return false;
+            if (!_run.Skip()) return false;
             _skipArmedAt = null;
             Skipped = true;
             Finish(null, null);
@@ -204,7 +206,7 @@ namespace DungeonGO2.CardScreen
         /// <summary>교체 화면의 칸 줄을 누른다. 잠긴 칸은 런의 선택에 없어 반응이 없다. 고른 칸을 다시 누르면 풀린다.</summary>
         public bool TapSlot(int slot)
         {
-            if (Stage != CardStage.Replace || !_run.Choices().Contains(RunChoice.Replace(slot))) return false;
+            if (Stage != CardStage.Replace || !_run.CanReplace(slot)) return false;
             ChosenSlot = ChosenSlot == slot ? (int?)null : slot;
             return true;
         }
@@ -214,7 +216,7 @@ namespace DungeonGO2.CardScreen
         {
             if (Stage != CardStage.Replace || !ChosenSlot.HasValue) return false;
             var slot = ChosenSlot.Value;
-            if (!_run.Submit(RunChoice.Replace(slot))) return false;
+            if (!_run.Replace(slot)) return false;
             Finish(Picked, slot);
             return true;
         }
@@ -222,7 +224,7 @@ namespace DungeonGO2.CardScreen
         /// <summary>교체 화면의 "취소". 카드는 그대로 3택으로 돌아가고 입력 막기는 다시 하지 않는다(규칙 6-4, 명세 11-7-3).</summary>
         public bool TapCancel()
         {
-            if (Stage != CardStage.Replace || !_run.Submit(RunChoice.Cancel)) return false;
+            if (Stage != CardStage.Replace || !_run.Cancel()) return false;
             Stage = CardStage.Offer;
             Picked = null;
             ChosenSlot = null;
