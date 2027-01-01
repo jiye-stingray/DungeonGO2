@@ -17,22 +17,22 @@
 
 | 파일 | 맡는 일 |
 |---|---|
-| `Save/SaveData.cs` | 저장 자료: `SaveData`(설정, 캐릭터, 펫, 런), `GameSettings`, `CharacterCollection`, `OwnedPet`, `PetCollection`, `SavedRun`(런 순서 이름 + `RunState`). 값의 규칙은 생성자가 본다. `SavedRun.Resume(RunData)` 가 런을 잇거나 이유를 돌려준다 |
+| `Save/SaveData.cs` | 저장 자료: `SaveData`(설정, 캐릭터, 펫, 런), `GameSettings`, `CharacterCollection`, `OwnedPet`, `PetCollection`, `SavedRun`(런 순서 이름 + `RunState`). 값의 규칙은 생성자가 본다. `SavedRun.Resume(RunData)` 가 런을 잇거나 이유를 돌려준다. 진화 상한·장착 칸 수는 `Hero`·`Battle` 의 상수를 쓴다 |
 | `Save/SaveFormat.cs` | 형식 이름·버전, JSON 쓰기와 엄격한 읽기, 옛 버전 옮기기(`SaveMigration`), 읽지 못한 이유(`SaveProblem`) |
 | `Save/SaveJson.cs` | 사람이 읽기 좋은 JSON 쓰기(두 칸 들여쓰기, 칸 순서 고정)와 엄격한 읽기 도우미. 읽기는 런 데이터와 같은 DataContractJson 이라 새 패키지가 없다 |
 | `Save/SaveStore.cs` | 저장소 창구 `ISaveStorage`, 저장·읽기와 되살리기(`SaveStore`), 읽은 결과와 알림(`SaveLoad`, `SaveNotice`) |
 | `SaveDevice/FileSaveStorage.cs` | 폴더 하나의 파일 저장소. System.IO 만 써서 .NET 테스트도 같은 파일을 컴파일한다 |
 | `SaveDevice/DeviceSave.cs` | `DeviceSave.Open()` — 기기의 쓰기 폴더에 저장소를 연다 |
 
-의존 방향: `Save` → `Run` → `Battle`. `Save` 는 `Hero` 를 모른다. 캐릭터·펫은 키와 숫자만 담고, 정의와 맞추는 일은 조립(연결 단계)이 한다.
+의존 방향: `Save` → `Run`, `Hero` → `Battle`. 캐릭터·펫은 키와 숫자만 담고(상수만 `Hero` 의 것을 쓴다), 정의와 맞추는 일은 조립(연결 단계)이 한다.
 
 ### 창구
 
 ```
 var store = DeviceSave.Open();
-var load = store.Load();                       // 지금 → 임시 → 바로 앞 순으로 읽는다
+var load = store.Load(runData);                // 지금 → 임시 → 바로 앞 순으로, 읽히고 런까지 이어지는 첫 것
 var data = load.Data ?? NewPlayer();           // 읽을 것이 없으면 부르는 쪽이 새 저장을 만든다
-var run = load.ResumeRun(runData);             // 잇지 못하면 런만 비우고 RunDiscarded 알림
+var run = load.Run;                            // 어느 저장의 런도 잇지 못하면 null, 런만 비우고 RunDiscarded 알림
 foreach (var notice in load.Notices) Show(notice.Kind);
 ...
 store.Save(load.Data.WithRun(SavedRun.Of(run))); // 차례가 바뀔 때마다. 전투 중에는 부르지 않는다

@@ -47,7 +47,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         public void EmptySave_WritesEmptyCollectionsAndNoRun()
         {
             var json = Json(SaveData.Empty);
-            StringAssert.Contains("\"owned\": {}", json);
+            StringAssert.Contains("\"owned\": []", json);
             StringAssert.Contains("\"slots\": [null, null, null]", json);
             StringAssert.Contains("\"run\": null", json);
             Assert.AreEqual(json, Json(SaveFormat.Current.Read(Encoding.UTF8.GetBytes(json))));
@@ -65,10 +65,26 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual("  \"format\": \"dungeongo2-save\",", lines[1]);
             Assert.AreEqual("  \"version\": 1,", lines[2]);
             Assert.IsTrue(text.EndsWith("}\n", StringComparison.Ordinal));
-            StringAssert.Contains("\"기사\": 2", text);
+            StringAssert.Contains("\"characterId\": \"기사\"", text);
             StringAssert.Contains("\"phase\": \"Offer\"", text);
             Assert.IsFalse(text.Contains("//") || text.Contains("/*") || text.Contains("_comment"), text);
             Assert.IsTrue(lines.All(line => line.Length - line.TrimStart(' ').Length is var indent && indent % 2 == 0), text);
+        }
+
+        /// <summary>어떤 글자의 캐릭터·펫 키도 그대로 돌아온다. JSON 읽기가 형식 힌트로 가로채는 "__type" 도 값이라 괜찮다.</summary>
+        [TestCase("__type")]
+        [TestCase("a b\"c\\d")]
+        [TestCase("기사")]
+        [TestCase("1st")]
+        public void AnyId_ComesBack(string id)
+        {
+            var data = SaveData.Empty
+                .WithCharacters(new CharacterCollection(new Dictionary<string, int> { [id] = 2, ["char_knight"] = 1 }, id))
+                .WithPets(new PetCollection(new[] { new OwnedPet(id, 1, 0) }, new[] { id, null, null }));
+            var again = SaveFormat.Current.Read(SaveFormat.Current.Write(data));
+            Assert.AreEqual(2, again.Characters.Owned[id]);
+            Assert.AreEqual(id, again.Characters.SelectedId);
+            Assert.AreEqual(id, again.Pets.Slots[0]);
         }
 
         [Test]
@@ -170,7 +186,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [TestCase("\"autoBattle\": true", "\"autoBattle\": 1", "settings.autoBattle must be true or false")]
         [TestCase("\"autoBattle\": true", "\"autoBattle\": true, \"volume\": 3", "settings has an unknown key: volume")]
         [TestCase("\"autoBattle\": true", "\"autoBattle\": true, \"autoBattle\": false", "settings has the key autoBattle twice")]
-        [TestCase("\"char_knight\": 4", "\"char_knight\": 0", "char_knight: level must be 1 or more")]
+        [TestCase("\"level\": 4", "\"level\": 0", "char_knight: level must be 1 or more")]
         [TestCase("\"selectedId\": \"char_knight\"", "\"selectedId\": \"char_mage\"", "selectedId char_mage is not owned")]
         [TestCase("\"slots\": [\"pet_moss\", null, \"pet_freya\"]", "\"slots\": [\"pet_moss\", null]", "slots must have 3 entries")]
         [TestCase("\"slots\": [\"pet_moss\", null, \"pet_freya\"]", "\"slots\": [\"pet_moss\", \"pet_moss\", null]", "pet pet_moss is in two slots")]
@@ -229,7 +245,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         public void OldVersion_IsMigratedStepByStep()
         {
             var format = new SaveFormat(SaveFormat.LatestVersion, new[] { new SaveMigration(0, VersionZeroToOne) });
-            var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"speed\": 2, \"autoBattle\": true, \"characters\": {\"owned\": {\"char_knight\": 5}, \"selectedId\": \"char_knight\"}, \"run\": null}";
+            var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"speed\": 2, \"autoBattle\": true, \"characters\": {\"owned\": [{\"characterId\": \"char_knight\", \"level\": 5}], \"selectedId\": \"char_knight\"}, \"run\": null}";
 
             var data = format.Read(Encoding.UTF8.GetBytes(old));
             Assert.AreEqual(2, data.Settings.Speed);
@@ -243,7 +259,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         public void MigrationThatFails_IsBadShape()
         {
             var format = new SaveFormat(SaveFormat.LatestVersion, new[] { new SaveMigration(0, VersionZeroToOne) });
-            var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"characters\": {\"owned\": {}, \"selectedId\": null}, \"run\": null}";
+            var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"characters\": {\"owned\": [], \"selectedId\": null}, \"run\": null}";
             Assert.AreEqual(SaveProblem.BadShape, Assert.Throws<SaveFormatException>(() => format.Read(Encoding.UTF8.GetBytes(old))).Problem);
         }
 

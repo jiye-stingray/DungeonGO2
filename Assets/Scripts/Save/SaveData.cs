@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using DungeonGO2.Battle;
+using DungeonGO2.Hero;
 using DungeonGO2.Run;
 
 namespace DungeonGO2.Save
@@ -84,14 +86,11 @@ namespace DungeonGO2.Save
     /// <summary>플레이어가 가진 펫 하나(09 PetInstance). 정의 대신 키만 담는다.</summary>
     public sealed class OwnedPet
     {
-        /// <summary>진화 단계의 끝(09 규칙 4-2).</summary>
-        public const int MaxEvolution = 2;
-
         public OwnedPet(string petId, int level, int evolution)
         {
             if (string.IsNullOrEmpty(petId)) throw new ArgumentException("a pet id is empty");
             if (level < 1) throw new ArgumentException("pet " + petId + ": level must be 1 or more");
-            if (evolution < 0 || evolution > MaxEvolution) throw new ArgumentException("pet " + petId + ": evolution must be between 0 and " + MaxEvolution);
+            if (evolution < 0 || evolution > PetDef.MaxEvolution) throw new ArgumentException("pet " + petId + ": evolution must be between 0 and " + PetDef.MaxEvolution);
             PetId = petId;
             Level = level;
             Evolution = evolution;
@@ -105,9 +104,6 @@ namespace DungeonGO2.Save
     /// <summary>가진 펫과 장착 칸(09 PetInstance, PetLoadout).</summary>
     public sealed class PetCollection
     {
-        /// <summary>장착 칸 수(09 규칙 1-1).</summary>
-        public const int SlotCount = 3;
-
         public PetCollection(IEnumerable<OwnedPet> owned, IEnumerable<string> slots)
         {
             var pets = (owned ?? throw new ArgumentException("owned is null")).ToArray();
@@ -116,7 +112,8 @@ namespace DungeonGO2.Save
             if (twice != null) throw new ArgumentException("pet " + twice.Key + " is owned twice");
 
             var equipped = (slots ?? throw new ArgumentException("slots is null")).ToArray();
-            if (equipped.Length != SlotCount) throw new ArgumentException("slots must have " + SlotCount + " entries");
+            // 장착 칸 수는 전투의 펫 자리 수와 같다(09 규칙 1-1).
+            if (equipped.Length != BattleSetup.MaxCompanions) throw new ArgumentException("slots must have " + BattleSetup.MaxCompanions + " entries");
             var missing = equipped.FirstOrDefault(id => id != null && pets.All(pet => pet.PetId != id));
             if (missing != null) throw new ArgumentException("slot pet " + missing + " is not owned");
             var inTwo = equipped.Where(id => id != null).GroupBy(id => id).FirstOrDefault(group => group.Count() > 1);
@@ -126,7 +123,7 @@ namespace DungeonGO2.Save
             Slots = Array.AsReadOnly(equipped);
         }
 
-        public static PetCollection Empty { get; } = new PetCollection(Enumerable.Empty<OwnedPet>(), new string[SlotCount]);
+        public static PetCollection Empty { get; } = new PetCollection(Enumerable.Empty<OwnedPet>(), new string[BattleSetup.MaxCompanions]);
 
         /// <summary>얻은 순서.</summary>
         public IReadOnlyList<OwnedPet> Owned { get; }

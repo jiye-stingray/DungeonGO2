@@ -22,7 +22,9 @@ namespace DungeonGO2.Save
         /// <summary>옮길 길이 없는 옛 버전이다.</summary>
         UnsupportedVersion,
         /// <summary>칸이 모자라거나, 모르는 칸이 있거나, 값이 규칙 밖이다.</summary>
-        BadShape
+        BadShape,
+        /// <summary>읽혔지만 그 런을 지금 데이터로 잇지 못하고, 바로 앞 저장의 런은 이어진다. 저장소가 읽을 때만 붙인다.</summary>
+        RunDoesNotFit
     }
 
     public sealed class SaveFormatException : Exception
@@ -144,20 +146,28 @@ namespace DungeonGO2.Save
                 IsNull(run) ? null : ReadRun(run));
         }
 
+        /// <summary>
+        /// 가진 캐릭터는 키 → 레벨(08 CharacterCollection)이지만 JSON 에서는 객체의 목록으로 적는다.
+        /// 키를 JSON 객체의 칸 이름으로 쓰면 "__type" 같은 이름을 읽기(DataContractJson)가 형식 힌트로 가로챈다.
+        /// </summary>
         private static JsonNode Characters(CharacterCollection characters)
         {
-            var owned = new JsonObject();
-            foreach (var pair in characters.Owned) owned.Add(pair.Key, JsonNode.Of(pair.Value));
+            var owned = new JsonArray(characters.Owned.Select(pair => new JsonObject()
+                .Add("characterId", JsonNode.Of(pair.Key))
+                .Add("level", JsonNode.Of(pair.Value))));
             return new JsonObject().Add("owned", owned).Add("selectedId", JsonNode.Of(characters.SelectedId));
         }
 
         private static CharacterCollection ReadCharacters(XElement element)
         {
             Object(element, "characters", "owned", "selectedId");
-            var owned = Object(Field(element, "owned"), "characters.owned", null);
-            return new CharacterCollection(
-                owned.Elements().Select(level => new KeyValuePair<string, int>(Name(level), Whole(level, "characters.owned." + Name(level)))),
-                TextOrNull(Field(element, "selectedId"), "characters.selectedId"));
+            var owned = Array(Field(element, "owned"), "characters.owned").Select((character, i) =>
+            {
+                var what = "characters.owned[" + i + "]";
+                Object(character, what, "characterId", "level");
+                return new KeyValuePair<string, int>(Text(Field(character, "characterId"), what + ".characterId"), Whole(Field(character, "level"), what + ".level"));
+            }).ToList();
+            return new CharacterCollection(owned, TextOrNull(Field(element, "selectedId"), "characters.selectedId"));
         }
 
         private static JsonNode Pets(PetCollection pets)

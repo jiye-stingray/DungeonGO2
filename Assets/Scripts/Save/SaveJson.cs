@@ -215,7 +215,7 @@ namespace DungeonGO2.Save
 
         public static string Type(XElement element) => (string)element.Attribute("type");
 
-        /// <summary>객체이고 키가 allowed 안에 있으며 겹치지 않는가. 빠진 키는 꺼낼 때 본다.</summary>
+        /// <summary>객체이고, 키가 allowed 와 꼭 같으며(빠짐, 모름 없음) 겹치지 않는가.</summary>
         public static XElement Object(XElement element, string what, params string[] allowed)
         {
             if (Type(element) != "object") throw Bad(what + " must be an object");
@@ -224,7 +224,6 @@ namespace DungeonGO2.Save
             var keys = element.Elements().Select(Name).ToList();
             var twice = keys.GroupBy(key => key).FirstOrDefault(group => group.Count() > 1);
             if (twice != null) throw Bad(what + " has the key " + twice.Key + " twice");
-            if (allowed == null) return element;
             var unknown = keys.FirstOrDefault(key => !allowed.Contains(key));
             if (unknown != null) throw Bad(what + " has an unknown key: " + unknown);
             var missing = allowed.FirstOrDefault(key => !keys.Contains(key));

@@ -42,8 +42,8 @@ namespace DungeonGO2.Tests.EditMode.Save
 
                 var storage = new MemoryStorage();
                 new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
-                var load = new SaveStore(storage).Load();
-                var resumed = load.ResumeRun(RunFixture.Trial);
+                var load = new SaveStore(storage).Load(RunFixture.Trial);
+                var resumed = load.Run;
                 Assert.IsNotNull(resumed, "seed " + seed + " step " + k + ": " + string.Join(", ", load.Notices));
                 CollectionAssert.IsEmpty(load.Notices);
                 Assert.AreEqual(Snapshot(run), Snapshot(resumed), "seed " + seed + " step " + k + ": the saved state comes back as it was");
@@ -79,7 +79,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var half = new BattleSimulation(run.PrepareBattle(), new TemporaryBattleRules());
             for (var i = 0; i < 10 && half.Step() != StepResult.Ended; i++) { }
 
-            var resumed = new SaveStore(storage).Load().ResumeRun(RunFixture.Trial);
+            var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
             Assert.AreEqual(RunPhase.Battle, resumed.Phase);
             var again = resumed.PrepareBattle();
             Assert.AreEqual(run.PrepareBattle().Seed, again.Seed);
@@ -100,7 +100,7 @@ namespace DungeonGO2.Tests.EditMode.Save
 
                 var storage = new MemoryStorage();
                 new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
-                var resumed = new SaveStore(storage).Load().ResumeRun(RunFixture.Trial);
+                var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
                 Assert.IsTrue(resumed.Submit(RunChoice.Cancel));
                 Assert.AreEqual(RunPhase.Offer, resumed.Phase);
                 CollectionAssert.AreEqual(run.Offer.AugmentIds, resumed.Offer.AugmentIds);
@@ -118,8 +118,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             var storage = new MemoryStorage();
             new SaveStore(storage).Save(Meta().WithRun(new SavedRun("chapter_1", run.State)));
 
-            var load = new SaveStore(storage).Load();
-            Assert.IsNull(load.ResumeRun(RunFixture.Trial));
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            Assert.IsNull(load.Run);
             Assert.IsNull(load.Data.Run);
             Assert.AreEqual(Json(Meta()), Json(load.Data));
             Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
@@ -136,8 +136,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
 
             var fewer = new RunFixture { Augments = WithoutCard(owned) }.Read();
-            var load = new SaveStore(storage).Load();
-            Assert.IsNull(load.ResumeRun(fewer));
+            var load = new SaveStore(storage).Load(fewer);
+            Assert.IsNull(load.Run);
             Assert.AreEqual(Json(Meta()), Json(load.Data));
             Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
             StringAssert.Contains(owned, load.Notices.Single().Detail);
@@ -152,8 +152,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             new SaveStore(storage).Save(Meta().WithRun(SavedRun.Of(run)));
 
             var shorter = new RunFixture { Run = RunFixture.Plan(5, "trial-1-battle.json", "trial-2-battle.json", "trial-3-battle.json").Replace("\"test\"", "\"trial\"") }.Read();
-            var load = new SaveStore(storage).Load();
-            Assert.IsNull(load.ResumeRun(shorter));
+            var load = new SaveStore(storage).Load(shorter);
+            Assert.IsNull(load.Run);
             Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
         }
 
@@ -170,8 +170,8 @@ namespace DungeonGO2.Tests.EditMode.Save
             var fewerCommons = cards.Replace("\"Common\": 70", "\"Common\": 10");
             Assert.AreNotEqual(cards, fewerCommons);
             var changed = new RunFixture { Augments = fewerCommons }.Read();
-            var load = new SaveStore(storage).Load();
-            var resumed = load.ResumeRun(changed);
+            var load = new SaveStore(storage).Load(changed);
+            var resumed = load.Run;
             Assert.IsNotNull(resumed);
             CollectionAssert.IsEmpty(load.Notices);
             CollectionAssert.AreEqual(run.Offer.AugmentIds, resumed.Offer.AugmentIds);
@@ -187,7 +187,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                 while (!run.IsOver) Step(run);
                 var storage = new MemoryStorage();
                 new SaveStore(storage).Save(SaveData.Empty.WithRun(SavedRun.Of(run)));
-                var resumed = new SaveStore(storage).Load().ResumeRun(RunFixture.Trial);
+                var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
                 Assert.AreEqual(run.Phase, resumed.Phase);
                 Assert.AreEqual(Snapshot(run), Snapshot(resumed));
                 CollectionAssert.IsEmpty(resumed.Choices());

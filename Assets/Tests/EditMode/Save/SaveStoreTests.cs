@@ -20,11 +20,11 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void NothingSaved_LoadsNothingWithoutNotice()
         {
-            var load = new SaveStore(new MemoryStorage()).Load();
+            var load = new SaveStore(new MemoryStorage()).Load(RunFixture.Trial);
             Assert.IsNull(load.Data);
             CollectionAssert.IsEmpty(load.Notices);
             CollectionAssert.IsEmpty(load.Unreadable);
-            Assert.IsNull(load.ResumeRun(RunFixture.Trial));
+            Assert.IsNull(load.Run);
         }
 
         [Test]
@@ -38,7 +38,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             CollectionAssert.AreEquivalent(new[] { SaveStore.MainName, SaveStore.PreviousName }, storage.Files.Keys);
             Assert.AreEqual(Json(Third), storage.Text(SaveStore.MainName));
             Assert.AreEqual(Json(Second), storage.Text(SaveStore.PreviousName));
-            var load = new SaveStore(storage).Load();
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.AreEqual(Json(Third), Json(load.Data));
             Assert.AreEqual(SaveStore.MainName, load.Source);
             CollectionAssert.IsEmpty(load.Notices);
@@ -68,14 +68,14 @@ namespace DungeonGO2.Tests.EditMode.Save
                 Assert.Throws<Crash>(() => new SaveStore(storage).Save(Third), "crash at " + crashAt);
                 storage.CrashAt = null;
 
-                var load = new SaveStore(storage).Load();
+                var load = new SaveStore(storage).Load(RunFixture.Trial);
                 Assert.That(Json(load.Data), Is.EqualTo(Json(Second)).Or.EqualTo(Json(Third)), "crash at " + crashAt);
                 CollectionAssert.IsEmpty(load.Notices, "crash at " + crashAt);
                 // 지금 저장이 그대로 있는 동안 꺼지면 그 쓰기는 없던 것이다. 지금 저장을 옮긴 뒤에 꺼지면 다 쓴 임시 파일이 새 저장이다.
                 Assert.AreEqual(crashAt == count ? Json(Third) : Json(Second), Json(load.Data), "crash at " + crashAt);
 
                 new SaveStore(storage).Save(First);
-                Assert.AreEqual(Json(First), Json(new SaveStore(storage).Load().Data), "save after crash at " + crashAt);
+                Assert.AreEqual(Json(First), Json(new SaveStore(storage).Load(RunFixture.Trial).Data), "save after crash at " + crashAt);
                 Assert.IsFalse(storage.Exists(SaveStore.TempName));
             }
         }
@@ -87,7 +87,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var storage = new MemoryStorage { CrashAt = 1 };
             Assert.Throws<Crash>(() => new SaveStore(storage).Save(First));
             storage.CrashAt = null;
-            var load = new SaveStore(storage).Load();
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.IsNull(load.Data);
             CollectionAssert.IsEmpty(load.Notices);
         }
@@ -105,7 +105,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             new SaveStore(storage).Save(Second);
             storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(main);
 
-            var load = new SaveStore(storage).Load();
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.AreEqual(Json(First), Json(load.Data));
             Assert.AreEqual(SaveStore.PreviousName, load.Source);
             Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
@@ -118,7 +118,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             // 다음 저장은 깨진 파일을 바로 앞 저장 자리에 밀어 넣지 않는다.
             new SaveStore(storage).Save(Third);
             Assert.AreEqual(Json(First), storage.Text(SaveStore.PreviousName));
-            Assert.AreEqual(Json(Third), Json(new SaveStore(storage).Load().Data));
+            Assert.AreEqual(Json(Third), Json(new SaveStore(storage).Load(RunFixture.Trial).Data));
         }
 
         [Test]
@@ -129,7 +129,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes("{broken");
             storage.Files[SaveStore.PreviousName] = new byte[0];
 
-            var load = new SaveStore(storage).Load();
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.IsNull(load.Data);
             Assert.AreEqual(SaveNoticeKind.StartedOver, load.Notices.Single().Kind);
             CollectionAssert.AreEqual(new[] { "save.unreadable-2.json", "save.unreadable-3.json" }, load.Unreadable.Select(file => file.KeptAs));
@@ -139,7 +139,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             StringAssert.Contains("save.unreadable-2.json", load.Notices.Single().Detail);
 
             new SaveStore(storage).Save(First);
-            Assert.AreEqual(Json(First), Json(new SaveStore(storage).Load().Data));
+            Assert.AreEqual(Json(First), Json(new SaveStore(storage).Load(RunFixture.Trial).Data));
         }
 
         [Test]
@@ -147,7 +147,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var storage = new MemoryStorage();
             storage.Files[SaveStore.PreviousName] = Encoding.UTF8.GetBytes("[1, 2");
-            var load = new SaveStore(storage).Load();
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.IsNull(load.Data);
             Assert.AreEqual(SaveNoticeKind.StartedOver, load.Notices.Single().Kind);
             Assert.AreEqual(SaveProblem.NotJson, load.Unreadable.Single().Problem);
@@ -162,7 +162,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             storage.Files[SaveStore.TempName] = SaveFormat.Current.Write(Second);
             storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes("{");
 
-            var load = new SaveStore(storage).Load();
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.AreEqual(Json(Second), Json(load.Data));
             CollectionAssert.IsEmpty(load.Notices);
             Assert.AreEqual(Json(Second), storage.Text(SaveStore.MainName));
@@ -180,7 +180,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var newer = storage.Text(SaveStore.MainName).Replace("\"version\": 1,", "\"version\": 2,");
             storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(newer);
 
-            var load = new SaveStore(storage).Load();
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
             Assert.AreEqual(Json(First), Json(load.Data));
             Assert.AreEqual(SaveProblem.NewerVersion, load.Unreadable.Single().Problem);
             Assert.AreEqual(newer, storage.Text(load.Unreadable.Single().KeptAs));
@@ -192,11 +192,11 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var storage = new MemoryStorage();
             var old = "{\"format\": \"dungeongo2-save\", \"version\": 0, \"settings\": {\"speed\": 2, \"autoBattle\": false}, " +
-                      "\"characters\": {\"owned\": {}, \"selectedId\": null}, \"pets\": {\"owned\": [], \"slots\": [null, null, null]}, \"run\": null}";
+                      "\"characters\": {\"owned\": [], \"selectedId\": null}, \"pets\": {\"owned\": [], \"slots\": [null, null, null]}, \"run\": null}";
             storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(old);
             var format = new SaveFormat(1, new[] { new SaveMigration(0, root => root) });
 
-            var load = new SaveStore(storage, format).Load();
+            var load = new SaveStore(storage, format).Load(RunFixture.Trial);
             Assert.AreEqual(2, load.Data.Settings.Speed);
             CollectionAssert.IsEmpty(load.Notices);
             new SaveStore(storage, format).Save(load.Data);
@@ -210,10 +210,69 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             var storage = new MemoryStorage();
             new SaveStore(storage).Save(Third.WithRun(new SavedRun("old_run", Third.Run.State)));
-            var load = new SaveStore(storage).Load();
-            Assert.IsNull(load.ResumeRun(RunFixture.Trial));
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            Assert.IsNull(load.Run);
             new SaveStore(storage).Save(load.Data);
-            Assert.AreEqual(Json(Meta()), Json(new SaveStore(storage).Load().Data));
+            Assert.AreEqual(Json(Meta()), Json(new SaveStore(storage).Load(RunFixture.Trial).Data));
+        }
+
+        /// <summary>
+        /// 지금 저장은 읽히지만 그 런이 런 규칙에 맞지 않고(손상) 바로 앞 저장의 런은 이어지면, 바로 앞 저장으로 돌아가고 지금 저장은 옆에 남긴다.
+        /// 다음 저장이 좋은 바로 앞 저장을 밀어내지 않는다.
+        /// </summary>
+        [Test]
+        public void RunThatDoesNotFitInMain_GoesBackToThePreviousRun()
+        {
+            var storage = new MemoryStorage();
+            new SaveStore(storage).Save(Third);
+            new SaveStore(storage).Save(Third.WithSettings(new GameSettings(2, false)));
+            var hp = "\"hp\": " + Third.Run.State.Hp + ",";
+            var broken = storage.Text(SaveStore.MainName).Replace(hp, "\"hp\": -1,");
+            Assert.AreNotEqual(storage.Text(SaveStore.MainName), broken);
+            storage.Files[SaveStore.MainName] = Encoding.UTF8.GetBytes(broken);
+
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            Assert.AreEqual(SaveStore.PreviousName, load.Source);
+            Assert.IsNotNull(load.Run);
+            Assert.AreEqual(Json(Third), Json(load.Data));
+            Assert.AreEqual(SaveNoticeKind.RestoredPrevious, load.Notices.Single().Kind);
+            var kept = load.Unreadable.Single();
+            Assert.AreEqual(SaveProblem.RunDoesNotFit, kept.Problem);
+            Assert.AreEqual(broken, storage.Text(kept.KeptAs));
+
+            new SaveStore(storage).Save(load.Data);
+            Assert.AreEqual(Json(Third), storage.Text(SaveStore.PreviousName));
+        }
+
+        /// <summary>지금 저장과 바로 앞 저장의 런을 모두 잇지 못하면(게임 데이터가 바뀜) 지금 저장에서 런만 비운다. 파일은 옮기지 않는다.</summary>
+        [Test]
+        public void RunThatFitsNowhere_IsDiscardedFromTheLatestSave()
+        {
+            var storage = new MemoryStorage();
+            var old = Third.WithRun(new SavedRun("old_run", Third.Run.State));
+            new SaveStore(storage).Save(old);
+            new SaveStore(storage).Save(old.WithSettings(new GameSettings(2, false)));
+
+            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            Assert.AreEqual(SaveStore.MainName, load.Source);
+            Assert.IsNull(load.Run);
+            Assert.IsNull(load.Data.Run);
+            Assert.AreEqual(2, load.Data.Settings.Speed);
+            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
+            CollectionAssert.IsEmpty(load.Unreadable);
+            CollectionAssert.AreEquivalent(new[] { SaveStore.MainName, SaveStore.PreviousName }, storage.Files.Keys);
+        }
+
+        /// <summary>런 데이터 없이 읽으면 런을 잇지 않고 저장한 그대로 둔다.</summary>
+        [Test]
+        public void WithoutRunData_KeepsTheSavedRun()
+        {
+            var storage = new MemoryStorage();
+            new SaveStore(storage).Save(Third);
+            var load = new SaveStore(storage).Load(null);
+            Assert.IsNull(load.Run);
+            Assert.AreEqual(Json(Third), Json(load.Data));
+            CollectionAssert.IsEmpty(load.Notices);
         }
 
         /// <summary>기기에서 쓰는 파일 저장소로 실제 폴더에 쓰고 읽는다.</summary>
@@ -227,12 +286,12 @@ namespace DungeonGO2.Tests.EditMode.Save
                 store.Save(First);
                 store.Save(Third);
                 CollectionAssert.AreEquivalent(new[] { SaveStore.MainName, SaveStore.PreviousName }, Directory.GetFiles(folder).Select(Path.GetFileName));
-                var load = new SaveStore(new FileSaveStorage(folder)).Load();
+                var load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
                 Assert.AreEqual(Json(Third), Json(load.Data));
-                Assert.IsNotNull(load.ResumeRun(RunFixture.Trial));
+                Assert.IsNotNull(load.Run);
 
                 File.WriteAllText(Path.Combine(folder, SaveStore.MainName), "{\"format\"");
-                load = new SaveStore(new FileSaveStorage(folder)).Load();
+                load = new SaveStore(new FileSaveStorage(folder)).Load(RunFixture.Trial);
                 Assert.AreEqual(Json(First), Json(load.Data));
                 Assert.IsTrue(File.Exists(Path.Combine(folder, "save.unreadable-1.json")));
                 Assert.Throws<ArgumentException>(() => new FileSaveStorage(folder).Read("../outside.json"));
