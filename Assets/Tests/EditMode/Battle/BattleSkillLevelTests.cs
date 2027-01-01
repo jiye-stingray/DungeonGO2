@@ -196,6 +196,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             "triggerAction is not a ActionType: BasicAttack,Skill")]
         [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"trigger\": \"Always\", \"cost\": 0, \"targetType\": \"Self\", \"effects\": [], \"conditionalDamage\": { \"statusId\": \"status_poison\", \"minStacks\": 1, \"damageKind\": \"0\", \"bonusPercent\": 10 } }",
             "damageKind is not a DamageKind: 0")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": 42 } }", "levelTable must have objects")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"effects\": { \"0\": 145 } } } }", "levelTable effects must have objects")]
+        [TestCase("{" + Hit + ", \"levelTable\": { \"2\": { \"coefPercent\": \"120\" } } }", "coefPercent must be a number")]
         public void Reader_RejectsWhatTheToolRejects(string json, string word)
         {
             StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);
@@ -263,6 +266,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
 
             Assert.AreEqual(123, reader.Battle(Encoding.UTF8.GetBytes(changed), 1).Player.StartHp);
+            var text = json.Replace("\"sourceId\": \"player\",", "\"sourceId\": \"player\", \"startHp\": \"123\",");
+            StringAssert.Contains("startHp must be a number", Assert.Throws<ArgumentException>(() => reader.Battle(Encoding.UTF8.GetBytes(text), 1)).Message);
             Assert.IsNull(BattleDataFile.Battle("sample-battle.json").Player.StartHp);
         }
     }

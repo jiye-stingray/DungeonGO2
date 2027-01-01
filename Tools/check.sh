@@ -65,6 +65,7 @@ for _ in 1 2; do
   "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 done
 "$dotnet" "$cli" --seed 918273 --skills Assets/Data/Battle/skills.json --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
+"$dotnet" "$cli" --seed 918273 --skills Assets/Data/Battle/skills.json,Tools/BattleCli/CheckData/extra-skills.json --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 for word in "trigger=OnHitTaken" "trigger=OnKill" "trigger=OnHpBelow" "trigger=OnEveryNRounds" " Healed " " ShieldChanged " " StatChanged " " source=Companion:0 "; do grep -qF -- "$word" "$skill_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" >"$tmp/out"
 tail -n 1 "$tmp/out" | grep -Fx "218 BattleEnded result=Win reason=EnemiesDefeated round=8"
@@ -345,6 +346,9 @@ for text in '' '[' null '[null]' '{}'; do
 done
 fails_def "$tmp/skills.json: skills has a null value" skill_smash 'skills.append(None)'
 fails_def "skill skill_smash is defined twice" skill_smash 'skills.append(s)'
+# 스킬 파일 여러 개는 쉼표로 잇고, 파일을 건너 id 가 겹치면 거절한다.
+fails "skill skill_smash is defined twice" --seed 1 --skills Assets/Data/Battle/skills.json,Assets/Data/Battle/skills.json
+fails "status status_burn is defined twice" --seed 1 --statuses Assets/Data/Battle/statuses.json,Assets/Data/Battle/statuses.json
 fails_def "skill a b: id" skill_smash 's["id"] = "a b"'
 fails_def "skill skill_smash: kind of OnSelect must be Active" skill_smash 's["kind"] = "Passive"'
 fails_def "kind of OnHitTaken must be Passive" passive_counter 's["kind"] = "Active"'

@@ -7,14 +7,20 @@ using DungeonGO2.Battle;
 /// <summary>스킬 정의 파일의 모양과 SkillDef 로 옮기는 방법. 잘못된 값은 스킬과 효과의 자리를 댄 ArgumentException 이다.</summary>
 internal static class SkillFiles
 {
-    public static Dictionary<string, SkillDef> Load(string path, IReadOnlyDictionary<string, StatusDef> statuses)
+    public static Dictionary<string, SkillDef> Load(string path, IReadOnlyDictionary<string, StatusDef> statuses) => Load(new[] { path }, statuses);
+
+    /// <summary>여러 파일의 스킬을 한 표로 읽는다. 상태는 모든 파일이 같은 표를 쓴다. 파일을 건너 같은 id 가 있어도 거절한다.</summary>
+    public static Dictionary<string, SkillDef> Load(IEnumerable<string> paths, IReadOnlyDictionary<string, StatusDef> statuses)
     {
         var skills = new Dictionary<string, SkillDef>();
-        foreach (var file in BattleFiles.Read<List<SkillFile>>(path))
+        foreach (var path in paths)
         {
-            if (file == null) throw new ArgumentException(path + ": skills has a null value");
-            var skill = BattleFiles.At("skill " + file.Id, () => ToSkill(file, statuses));
-            if (!skills.TryAdd(skill.Id, skill)) throw new ArgumentException("skill " + skill.Id + " is defined twice");
+            foreach (var file in BattleFiles.Read<List<SkillFile>>(path))
+            {
+                if (file == null) throw new ArgumentException(path + ": skills has a null value");
+                var skill = BattleFiles.At("skill " + file.Id, () => ToSkill(file, statuses));
+                if (!skills.TryAdd(skill.Id, skill)) throw new ArgumentException("skill " + skill.Id + " is defined twice");
+            }
         }
 
         return skills;

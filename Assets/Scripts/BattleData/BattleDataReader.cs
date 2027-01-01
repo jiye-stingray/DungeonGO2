@@ -23,12 +23,31 @@ namespace DungeonGO2.Battle.Data
         /// <param name="skillsJson">skills.json 의 내용.</param>
         /// <param name="statusesJson">statuses.json 의 내용. 스킬의 상태 부여가 이 정의를 가리킨다.</param>
         /// <param name="configJson">battle-config.json 의 내용.</param>
-        public BattleDataReader(byte[] skillsJson, byte[] statusesJson, byte[] configJson)
+        public BattleDataReader(byte[] skillsJson, byte[] statusesJson, byte[] configJson) : this(new[] { skillsJson }, new[] { statusesJson }, configJson) { }
+
+        /// <summary>
+        /// 스킬 파일과 상태 파일을 여러 개 읽는다(skills.json 과 런 카드의 스킬 파일처럼). 스킬은 모든 상태 파일의 정의를 함께 쓴다.
+        /// 스킬이나 상태의 id 가 겹치면 같은 파일이든 다른 파일이든 거절한다. 스킬 순서는 파일 순서, 그 안의 순서다.
+        /// </summary>
+        public BattleDataReader(IReadOnlyList<byte[]> skillsJsons, IReadOnlyList<byte[]> statusesJsons, byte[] configJson)
         {
+            if (skillsJsons == null || statusesJsons == null || skillsJsons.Contains(null) || statusesJsons.Contains(null)) throw new ArgumentException("a skill or status file is null");
             _config = Parse(configJson);
-            _statuses = new ReadOnlyDictionary<string, StatusDef>(Parse(statusesJson).Elements().Select(ToStatus).ToDictionary(status => status.Id));
-            _skillsInOrder = Parse(skillsJson).Elements().Select(ToSkill).ToArray();
-            _skills = _skillsInOrder.ToDictionary(skill => skill.Id);
+            var statuses = new Dictionary<string, StatusDef>();
+            foreach (var status in statusesJsons.SelectMany(json => Parse(json).Elements()).Select(ToStatus))
+            {
+                if (statuses.ContainsKey(status.Id)) throw new ArgumentException("status " + status.Id + " is defined twice");
+                statuses.Add(status.Id, status);
+            }
+
+            _statuses = new ReadOnlyDictionary<string, StatusDef>(statuses);
+            _skillsInOrder = skillsJsons.SelectMany(json => Parse(json).Elements()).Select(ToSkill).ToArray();
+            _skills = new Dictionary<string, SkillDef>();
+            foreach (var skill in _skillsInOrder)
+            {
+                if (_skills.ContainsKey(skill.Id)) throw new ArgumentException("skill " + skill.Id + " is defined twice");
+                _skills.Add(skill.Id, skill);
+            }
         }
 
         /// <summary>파일에 적힌 스킬. 파일의 순서다.</summary>
@@ -148,10 +167,17 @@ namespace DungeonGO2.Battle.Data
         private static SkillLevel ToLevel(XElement level)
         {
             if (IsNull(level)) return null;
+            CheckObject(level, "levelTable");
             return new SkillLevel(OptionalNumber(level, "coefPercent"), OptionalNumber(level, "maxHpPercent"), OptionalWhole(level, "chance"), OptionalNumber(level, "bonusPercent"),
-                Items(level, "effects").ToDictionary(effect => Whole(effect.Attribute("item").Value),
-                    effect => IsNull(effect) ? null : new EffectLevel(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "hits"),
-                        OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"), OptionalWhole(effect, "energyAmount"))));
+                Items(level, "effects").ToDictionary(effect => Whole(effect.Attribute("item").Value), ToEffectLevel));
+        }
+
+        private static EffectLevel ToEffectLevel(XElement effect)
+        {
+            if (IsNull(effect)) return null;
+            CheckObject(effect, "levelTable effects");
+            return new EffectLevel(OptionalNumber(effect, "coefPercent"), OptionalNumber(effect, "maxHpPercent"), OptionalWhole(effect, "hits"),
+                OptionalWhole(effect, "chance"), OptionalWhole(effect, "stacks"), OptionalWhole(effect, "energyAmount"));
         }
 
         private ConditionalDamage ToConditional(XElement conditional)
@@ -223,6 +249,11 @@ namespace DungeonGO2.Battle.Data
 
         private static bool IsNull(XElement element) => (string)element.Attribute("type") == "null";
 
+        private static void CheckObject(XElement element, string name)
+        {
+            if ((string)element.Attribute("type") != "object") throw new ArgumentException(name + " must have objects: " + element);
+        }
+
         /// <summary>이름 그대로만 받는다. 숫자("0")와 쉼표로 묶은 이름("A,B")은 Enum.Parse 가 받지만 거절한다.</summary>
         private static T Named<T>(XElement parent, string name) where T : struct => Parse<T>(name, Text(parent, name));
 
@@ -232,7 +263,15 @@ namespace DungeonGO2.Battle.Data
             return (T)Enum.Parse(typeof(T), text);
         }
 
-        private static int Whole(XElement parent, string name) => Whole(Text(parent, name));
+        private static int Whole(XElement parent, string name) => Whole(NumberText(parent, name));
+
+        /// <summary>숫자로 적은 값만 받는다. "2" 처럼 글자로 적은 숫자는 거절한다.</summary>
+        private static string NumberText(XElement parent, string name)
+        {
+            var text = Text(parent, name);
+            if ((string)parent.Element(name).Attribute("type") != "number") throw new ArgumentException(name + " must be a number in " + parent);
+            return text;
+        }
 
         private static bool Flag(XElement parent, string name)
         {
@@ -242,7 +281,7 @@ namespace DungeonGO2.Battle.Data
 
         private static int? OptionalWhole(XElement parent, string name) => Has(parent, name) ? Whole(parent, name) : (int?)null;
 
-        private static StatNumber Number(XElement parent, string name) => Number(Text(parent, name));
+        private static StatNumber Number(XElement parent, string name) => Number(NumberText(parent, name));
 
         private static StatNumber? OptionalNumber(XElement parent, string name) => Has(parent, name) ? Number(parent, name) : (StatNumber?)null;
     }

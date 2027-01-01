@@ -77,6 +77,40 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(55, setup.Player.BaseStats[DungeonGO2.Battle.StatType.CritRate].Tenths);
         }
 
+        private const string ExtraSkills = "[{\"id\":\"extra_poke\",\"name\":\"poke\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1," +
+            "\"targetType\":\"SingleEnemy\",\"effects\":[{\"type\":\"ApplyStatus\",\"statusId\":\"status_poison\",\"chance\":100,\"stacks\":1}]}]";
+
+        private static BattleDataReader Files(string[] skills, string[] statuses) =>
+            new BattleDataReader(
+                skills.Select(name => name == null ? Encoding.UTF8.GetBytes(ExtraSkills) : BattleDataFile.Bytes(name)).ToList(),
+                statuses.Select(BattleDataFile.Bytes).ToList(),
+                BattleDataFile.Bytes("battle-config.json"));
+
+        [Test]
+        public void SkillFiles_AreReadTogetherInFileOrder_AndShareTheStatuses()
+        {
+            var reader = Files(new[] { "skills.json", null }, new[] { "statuses.json" });
+
+            var one = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), BattleDataFile.Bytes("battle-config.json"));
+            CollectionAssert.AreEqual(one.Skills.Select(skill => skill.Id).Concat(new[] { "extra_poke" }), reader.Skills.Select(skill => skill.Id));
+            var grant = ((DungeonGO2.Battle.ApplyStatusEffect)reader.Skills.Last().Effects.Single()).Grant;
+            Assert.AreSame(reader.Statuses["status_poison"], grant.Status);
+        }
+
+        [Test]
+        public void SkillFiles_WithTheSameSkillId_AreRejected()
+        {
+            var exception = Assert.Catch<ArgumentException>(() => Files(new[] { "skills.json", "skills.json" }, new[] { "statuses.json" }));
+            StringAssert.Contains("skill skill_smash is defined twice", exception.Message);
+        }
+
+        [Test]
+        public void StatusFiles_WithTheSameStatusId_AreRejected()
+        {
+            var exception = Assert.Catch<ArgumentException>(() => Files(new[] { "skills.json" }, new[] { "statuses.json", "statuses.json" }));
+            StringAssert.Contains("status status_burn is defined twice", exception.Message);
+        }
+
         [Test]
         public void Skills_CannotBeChangedFromOutside()
         {
