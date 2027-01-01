@@ -138,6 +138,19 @@ namespace DungeonGO2.Tests.EditMode.Hero
         }
 
         [Test]
+        public void PetModifiers_GrowWithTheLevel_ForEveryStat()
+        {
+            // 캐릭터와 달리 펫 보정의 성장(09 규칙 4-3)은 Hp·Atk·Def 에 한정하지 않는다.
+            var speed = new PetModifier(StatType.Spd, ModifierKind.Flat, 2, 1);
+            Assert.AreEqual(40, speed.ValueAt(3).Tenths);
+            var modifier = speed.At(3, 2);
+            Assert.AreEqual(StatType.Spd, modifier.Stat);
+            Assert.AreEqual(40, modifier.Value.Tenths);
+            Assert.AreEqual(StatSourceKind.Pet, modifier.Source.Kind);
+            Assert.AreEqual(2, modifier.Source.Id);
+        }
+
+        [Test]
         public void Pets_GiveModifiersFromTheirSlot_AndStandInSlotOrder()
         {
             var loadout = KnightLoadout();

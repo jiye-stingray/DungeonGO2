@@ -205,11 +205,6 @@ namespace DungeonGO2.Battle.View.Screen
         {
             var block = ScreenLayout.PlayerBlockOf(box, hud?.MaxEnergy ?? 0, statuses.Length);
             _headTops[unit.UnitId] = block.Top;
-            // 플레이어 둘레와 펫도 누를 자리다. 눌러도 하는 일은 없지만 빈 전장(건너뛰기)으로 치지 않는다.
-            var bottom = block.Energy.yMax;
-            _targets.Add(new HudTarget(new RectInt(block.Hp.x, block.Top.y, block.Hp.width, bottom - block.Top.y), HudButton.None, -1, null));
-            if (block.Statuses.HasValue) StatusRow(block.Statuses.Value.x, block.Statuses.Value.y, statuses);
-            PixelShapes.HpBar(_p, block.Hp.x, block.Hp.y, block.Hp.width, block.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
             var hpText = $"{unit.Hp}/{unit.MaxHp}";
             if (hpText != _playerHpText)
             {
@@ -218,6 +213,12 @@ namespace DungeonGO2.Battle.View.Screen
             }
 
             var number = ScreenLayout.PlayerNumberOf(block, _playerHpSize);
+            // 플레이어 둘레(긴 HP 숫자까지)와 펫도 누를 자리다. 눌러도 하는 일은 없지만 빈 전장(건너뛰기)으로 치지 않는다.
+            var bottom = block.Energy.yMax;
+            var right = Math.Max(block.Hp.xMax, number.xMax);
+            _targets.Add(new HudTarget(new RectInt(block.Hp.x, block.Top.y, right - block.Hp.x, bottom - block.Top.y), HudButton.None, -1, null));
+            if (block.Statuses.HasValue) StatusRow(block.Statuses.Value.x, block.Statuses.Value.y, statuses);
+            PixelShapes.HpBar(_p, block.Hp.x, block.Hp.y, block.Hp.width, block.Hp.height, unit.Hp, unit.MaxHp, unit.Shield, OverlayOrder);
             _p.Text(G7, hpText, number.x, number.y, Palette.White, OverlayOrder, TextAlign.Left, Palette.Outline);
             if (hud?.Energy != null && hud.MaxEnergy > 0)
             {
