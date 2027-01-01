@@ -25,6 +25,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         /// <summary>파일에 적힌 스킬. 정의는 바뀌지 않으므로 한 번만 만든다.</summary>
         public static IReadOnlyDictionary<string, SkillDef> Skills => _skills ?? (_skills = Reader.Skills.ToDictionary(skill => skill.Id));
 
+        /// <summary>characters.json 과 pets.json. 스킬은 skills.json 의 정의다.</summary>
+        public static IReadOnlyDictionary<string, DungeonGO2.Hero.CharacterDef> Characters => Reader.Characters(Bytes("characters.json")).ToDictionary(character => character.Id);
+
+        public static IReadOnlyDictionary<string, DungeonGO2.Hero.PetDef> Pets => Reader.Pets(Bytes("pets.json")).ToDictionary(pet => pet.Id);
+
         /// <summary>기준 로그와 같은 시드의 자동전투.</summary>
         public static BattleSetup Battle(string name) => Reader.Battle(Bytes(name), GoldenSeed);
 

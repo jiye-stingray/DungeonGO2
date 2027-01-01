@@ -25,6 +25,7 @@ namespace DungeonGO2.Battle
 
     public sealed class CompanionSetup
     {
+        /// <summary>장착 칸 0 ~ 2. 같은 라운드에 발동하는 펫은 칸 번호가 작은 것부터 쓴다.</summary>
         public int Slot { get; set; }
         public string PetId { get; set; }
         /// <summary>플레이어에게 주는 패시브.</summary>
@@ -33,6 +34,9 @@ namespace DungeonGO2.Battle
 
     public sealed class BattleSetup
     {
+        /// <summary>펫 장착 칸 수(09 규칙 1-1). 칸 번호는 0 부터다.</summary>
+        public const int MaxCompanions = 3;
+
         public string BattleId { get; set; }
         public int Seed { get; set; }
         public UnitSetup Player { get; set; }
@@ -72,8 +76,13 @@ namespace DungeonGO2.Battle
             }
 
             if (Companions == null || Companions.Contains(null)) throw new ArgumentException("companions has a null value");
+            var companionSlots = new HashSet<int>();
+            var pets = new HashSet<string>();
             foreach (var companion in Companions)
             {
+                if (companion.Slot < 0 || companion.Slot >= MaxCompanions) throw new ArgumentException("companion slot must be between 0 and " + (MaxCompanions - 1));
+                if (!companionSlots.Add(companion.Slot)) throw new ArgumentException("companion slot " + companion.Slot + " is duplicated");
+                if (companion.PetId != null && !pets.Add(companion.PetId)) throw new ArgumentException("pet " + companion.PetId + " is in two companion slots");
                 if (companion.Skills == null || companion.Skills.Contains(null)) throw new ArgumentException("companion skills has a null value");
                 var wrong = companion.Skills.FirstOrDefault(skill => skill.Trigger != SkillTrigger.OnEveryNRounds);
                 if (wrong != null) throw new ArgumentException("companion skills: the trigger of " + wrong.Id + " must be OnEveryNRounds");

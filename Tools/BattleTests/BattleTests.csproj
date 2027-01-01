@@ -12,6 +12,8 @@
     <Compile Include="../../Assets/Tests/EditMode/Battle/**/*.cs" />
     <Compile Include="../../Assets/Tests/EditMode/BattlePlayback/BattlePlaybackScriptTests.cs" />
     <Compile Include="../../Assets/Scripts/BattleData/**/*.cs" />
+    <Compile Include="../../Assets/Scripts/Hero/**/*.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/Hero/**/*.cs" />
     <Compile Include="../../Assets/Scripts/BattlePlayback/**/*.cs" />
   </ItemGroup>
 
