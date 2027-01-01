@@ -8,9 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 유니티와 같은 소스를 컴파일한다. 판 JSON 읽기(BattleData)는 유니티에서는 따로 있는 어셈블리다. -->
+    <!-- 유니티와 같은 소스를 컴파일한다. 판 JSON 읽기(BattleData)와 그것이 읽는 캐릭터·펫 정의(Hero)는 유니티에서는 따로 있는 어셈블리다. -->
     <Compile Include="../../Assets/Scripts/Run/**/*.cs" />
     <Compile Include="../../Assets/Scripts/BattleData/**/*.cs" />
+    <Compile Include="../../Assets/Scripts/Hero/**/*.cs" />
   </ItemGroup>
 
   <ItemGroup>
