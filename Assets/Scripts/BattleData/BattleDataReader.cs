@@ -77,7 +77,8 @@ namespace DungeonGO2.Battle.Data
         private AutoBattlePolicy Policy()
         {
             var policy = _config.Element("autoBattlePolicy");
-            return new AutoBattlePolicy(Named<SkillPriority>(policy, "skillPriority"), Whole(policy, "healThresholdPercent"), Whole(policy, "preferAoeWhenEnemies"));
+            return new AutoBattlePolicy(Named<SkillPriority>(policy, "skillPriority"), Whole(policy, "healThresholdPercent"), Whole(policy, "preferAoeWhenEnemies"),
+                Named<EnergyUse>(policy, "energyUse"), Flag(policy, "healFirst"));
         }
 
         private UnitSetup ToUnit(XElement unit)
@@ -205,6 +206,12 @@ namespace DungeonGO2.Battle.Data
         private static T Named<T>(XElement parent, string name) where T : struct => (T)Enum.Parse(typeof(T), Text(parent, name));
 
         private static int Whole(XElement parent, string name) => Whole(Text(parent, name));
+
+        private static bool Flag(XElement parent, string name)
+        {
+            if (!Has(parent, name) || (string)parent.Element(name).Attribute("type") != "boolean") throw new ArgumentException(name + " must be true or false in " + parent);
+            return parent.Element(name).Value == "true";
+        }
 
         private static int? OptionalWhole(XElement parent, string name) => Has(parent, name) ? Whole(parent, name) : (int?)null;
 

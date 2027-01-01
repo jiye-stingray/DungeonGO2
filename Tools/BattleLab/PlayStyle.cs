@@ -40,40 +40,53 @@ namespace DungeonGO2.BattleLab
         public abstract Decision Decide(BattleUnit player);
     }
 
-    /// <summary>터미널에서 부르는 이름과 방식. 방식은 판마다 상태를 가지므로 스레드마다 새로 만든다.</summary>
+    /// <summary>
+    /// 터미널에서 부르는 이름과 방식. 방식은 판마다 상태를 가지므로 스레드마다 새로 만든다.
+    /// 자동전투 정책을 바꾸는 방식은 설정 파일의 정책에서 에너지 쓰는 때와 회복 먼저만 바꾼다. 규칙은 게임과 같은 AutoBattlePolicy 하나다.
+    /// </summary>
     internal static class PlayStyles
     {
-        private static readonly Dictionary<string, Func<PlayStyle>> Registry = new Dictionary<string, Func<PlayStyle>>
-        {
-            ["auto"] = () => new AutoStyle(),
-            ["save"] = () => new SaveStyle(),
-            ["random"] = () => new RandomStyle()
-        };
+        private static readonly Dictionary<string, (Func<PlayStyle> Create, Func<AutoBattlePolicy, AutoBattlePolicy> Policy)> Registry =
+            new Dictionary<string, (Func<PlayStyle>, Func<AutoBattlePolicy, AutoBattlePolicy>)>
+            {
+                ["auto"] = (() => new AutoStyle(), Unchanged),
+                ["immediate"] = (() => new AutoStyle(), Immediate),
+                ["save"] = (() => new SaveStyle(), Immediate),
+                ["random"] = (() => new RandomStyle(), Unchanged)
+            };
 
         public static IReadOnlyList<string> Names { get; } = Registry.Keys.ToList();
 
         /// <summary>이름의 방식. 없는 이름이면 false 다.</summary>
         public static bool TryGet(string name, out PolicyChoice choice)
         {
-            choice = Registry.TryGetValue(name, out var create) ? new PolicyChoice(name, create) : null;
+            choice = Registry.TryGetValue(name, out var entry) ? new PolicyChoice(name, entry.Create, entry.Policy) : null;
             return choice != null;
         }
+
+        private static AutoBattlePolicy Unchanged(AutoBattlePolicy policy) => policy;
+
+        /// <summary>바로 쓰기. 낼 수 있는 스킬을 바로 쓰고 회복을 앞세우지 않는다. 몬스터가 쓰는 규칙과 같다.</summary>
+        private static AutoBattlePolicy Immediate(AutoBattlePolicy policy) =>
+            new AutoBattlePolicy(policy.SkillPriority, policy.HealThresholdPercent, policy.PreferAoeWhenEnemies, EnergyUse.Immediate, false);
     }
 
-    /// <summary>실험에 넣은 방식 하나. 이름은 결과에 쓰고, 판을 돌릴 때는 Create 로 새로 만든다.</summary>
+    /// <summary>실험에 넣은 방식 하나. 이름은 결과에 쓰고, 판을 돌릴 때는 Create 로 새로 만든다. Policy 는 판의 자동전투 정책을 바꾼다.</summary>
     internal sealed class PolicyChoice
     {
-        internal PolicyChoice(string name, Func<PlayStyle> create)
+        internal PolicyChoice(string name, Func<PlayStyle> create, Func<AutoBattlePolicy, AutoBattlePolicy> policy = null)
         {
             Name = name;
             Create = create;
+            Policy = policy ?? (same => same);
         }
 
         public string Name { get; }
         public Func<PlayStyle> Create { get; }
+        public Func<AutoBattlePolicy, AutoBattlePolicy> Policy { get; }
     }
 
-    /// <summary>지금 자동전투 그대로. 전투가 행동을 고른다.</summary>
+    /// <summary>전투가 행동을 고른다. auto 는 설정 파일의 정책 그대로, immediate 는 바로 쓰기다.</summary>
     internal sealed class AutoStyle : PlayStyle
     {
         public override bool Manual => false;
@@ -81,18 +94,18 @@ namespace DungeonGO2.BattleLab
     }
 
     /// <summary>
-    /// 에너지를 모았다 쓰기. 지금 상한 안에서 낼 수 있는 가장 비싼 스킬의 코스트까지 일반 공격으로 모으고,
-    /// 모이면 그 턴은 자동전투 정책이 고른다. 능동 스킬이 없거나 상한 안의 스킬이 없으면 일반 공격만 한다.
+    /// 에너지를 모았다 쓰기. 자동전투와 같은 목표(AutoBattlePolicy.SavingGoal)까지 일반 공격으로 모으고,
+    /// 모이면 그 턴은 바로 쓰기 정책이 고른다. 목표가 없으면(상한 안의 능동 스킬이 없으면) 일반 공격만 한다.
+    /// 자동전투의 모았다 쓰기를 정할 때 비교한 기준이라 회복을 앞세우지 않는다.
     /// </summary>
     internal sealed class SaveStyle : PlayStyle
     {
         public override Decision Decide(BattleUnit player)
         {
-            var reachable = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Active && skill.Def.Cost <= player.MaxEnergy).ToList();
-            if (reachable.Count == 0) return Decision.Basic;
+            var goal = AutoBattlePolicy.SavingGoal(player);
+            if (goal == 0) return Decision.Basic;
 
-            var target = reachable.Max(skill => skill.Def.Cost);
-            return player.Energy >= target ? Decision.LeaveToAutoBattle : Decision.Basic;
+            return player.Energy >= goal ? Decision.LeaveToAutoBattle : Decision.Basic;
         }
     }
 

@@ -47,12 +47,12 @@ namespace DungeonGO2.Tests.EditMode.BattlePlayback
             return (PlaybackScript.Build(start, battle.State, setup.Config.SpeedOptions), battle.State);
         }
 
-        /// <summary>스킬 판의 기준 로그와 같은 행동. 자동전투는 이 판에서 회복을 쓰지 않는다.</summary>
+        /// <summary>스킬 판의 기준 로그와 같은 행동. 끝까지 직접 고르고 자동전투는 쓰지 않는다.</summary>
         internal static (PlaybackScript Script, BattleState State) SkillBattleWithActions()
         {
             var start = new BattleSimulation(SkillBattle(), new TemporaryBattleRules()).State.Units.Select(UnitSnapshot.Of).ToArray();
             var kit = PlayTaps(SkillBattle(), (new[] { 3 }, null), (new int[0], 2), (new int[0], 5),
-                (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null));
+                (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], null), (new int[0], 6), (new int[0], null), (new int[0], 0));
             var state = kit.Battle.State;
             var golden = BattleGoldenLogTests.FindAsset("Tests", "EditMode", "Battle", "Golden", "seed-918273-skill-actions.txt");
             Assert.AreEqual(System.IO.File.ReadAllText(golden), BattleLogText.Write(state), "기준 로그의 행동과 같다");

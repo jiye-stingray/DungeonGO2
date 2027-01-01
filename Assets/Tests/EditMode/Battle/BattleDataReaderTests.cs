@@ -30,6 +30,29 @@ namespace DungeonGO2.Tests.EditMode.Battle
         }
 
         [Test]
+        public void Policy_ReadsEnergyUseAndHealFirst()
+        {
+            var policy = BattleDataFile.Battle("sample-battle.json").AutoBattlePolicy;
+
+            Assert.AreEqual(DungeonGO2.Battle.EnergyUse.SaveForHighestCost, policy.EnergyUse);
+            Assert.IsTrue(policy.HealFirst);
+        }
+
+        [TestCase("\"energyUse\": \"SaveForHighestCost\", ", "energyUse")]
+        [TestCase("\"healFirst\": true ", "healFirst")]
+        [TestCase("\"healFirst\": true ", "healFirst", "\"healFirst\": \"true\" ")]
+        public void Policy_WithoutAField_IsRejected(string field, string name, string replacement = "")
+        {
+            var config = Encoding.UTF8.GetString(BattleDataFile.Bytes("battle-config.json"));
+            StringAssert.Contains(field, config);
+            var broken = Encoding.UTF8.GetBytes(config.Replace(field, replacement).Replace(", }", " }"));
+            var reader = new BattleDataReader(BattleDataFile.Bytes("skills.json"), BattleDataFile.Bytes("statuses.json"), broken);
+
+            var exception = Assert.Catch<Exception>(() => reader.Battle(BattleDataFile.Bytes("sample-battle.json"), 1));
+            StringAssert.Contains(name, exception.Message);
+        }
+
+        [Test]
         public void Skills_WithoutVfxKey_AreReadLikeTheCli()
         {
             const string skills = "[{\"id\":\"sweep\",\"name\":\"sweep\",\"kind\":\"Active\",\"trigger\":\"OnSelect\",\"cost\":1," +

@@ -21,7 +21,11 @@ internal static class BattleFiles
         Converters = { new StatNumberConverter() }
     };
 
-    public static BattleSimulation Load(string configPath, string statusesPath, string skillsPath, string battlePath, int seed)
+    public static BattleSimulation Load(string configPath, string statusesPath, string skillsPath, string battlePath, int seed) =>
+        Start(LoadSetup(configPath, statusesPath, skillsPath, battlePath, seed));
+
+    /// <summary>파일이 말하는 전투의 준비물. 돌리기 전에 바꿔 볼 수 있게 전투를 만들지 않고 돌려준다. 값의 범위는 전투를 만들 때 확인한다.</summary>
+    public static BattleSetup LoadSetup(string configPath, string statusesPath, string skillsPath, string battlePath, int seed)
     {
         var config = Read<ConfigFile>(configPath);
         var skills = SkillFiles.Load(skillsPath, StatusFiles.Load(statusesPath));
@@ -46,8 +50,11 @@ internal static class BattleFiles
             }
         };
 
-        return new BattleSimulation(setup, new TemporaryBattleRules());
+        return setup;
     }
+
+    /// <summary>터미널 도구가 쓰는 규칙으로 전투를 만든다.</summary>
+    public static BattleSimulation Start(BattleSetup setup) => new BattleSimulation(setup, new TemporaryBattleRules());
 
     internal static T Read<T>(string path) where T : class
     {
@@ -66,7 +73,7 @@ internal static class BattleFiles
     private static AutoBattlePolicy ToPolicy(PolicyFile policy)
     {
         return policy == null ? null : new AutoBattlePolicy(Named<SkillPriority>("skillPriority", policy.SkillPriority),
-            policy.HealThresholdPercent, policy.PreferAoeWhenEnemies);
+            policy.HealThresholdPercent, policy.PreferAoeWhenEnemies, Named<EnergyUse>("energyUse", policy.EnergyUse), policy.HealFirst);
     }
 
     private static UnitSetup ToUnit(UnitFile unit, Dictionary<string, SkillDef> skills)
@@ -208,6 +215,8 @@ internal static class BattleFiles
         public required string SkillPriority { get; set; }
         public required int HealThresholdPercent { get; set; }
         public required int PreferAoeWhenEnemies { get; set; }
+        public required string EnergyUse { get; set; }
+        public required bool HealFirst { get; set; }
     }
 
     private sealed class SetupFile

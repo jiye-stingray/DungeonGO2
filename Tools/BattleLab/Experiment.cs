@@ -55,21 +55,21 @@ namespace DungeonGO2.BattleLab
                 var config = Copy(options.Config, snapshot, "config.json");
                 var statuses = Copy(options.Statuses, snapshot, "statuses.json");
                 var skills = Copy(options.Skills, snapshot, "skills.json");
-                var inputs = new List<(string Name, Func<int, BattleSimulation> Create)>();
+                var inputs = new List<(string Name, Func<int, BattleSetup> Load)>();
                 for (var i = 0; i < options.Battles.Count; i++)
                 {
                     BattleFiles.Load(options.Config, options.Statuses, options.Skills, options.Battles[i], options.Seed);
                     var battlePath = Copy(options.Battles[i], snapshot, "battle-" + i + ".json");
-                    Func<int, BattleSimulation> create = seed => BattleFiles.Load(config, statuses, skills, battlePath, seed);
-                    create(options.Seed);
-                    inputs.Add((DisplayName(options.Battles[i]), create));
+                    Func<int, BattleSetup> load = seed => BattleFiles.LoadSetup(config, statuses, skills, battlePath, seed);
+                    foreach (var policy in options.Policies) Create(load, policy)(options.Seed);
+                    inputs.Add((DisplayName(options.Battles[i]), load));
                 }
 
                 var summaries = new List<Summary>();
                 var comparisons = new List<Comparison>();
                 foreach (var input in inputs)
                 {
-                    var perPolicy = options.Policies.Select(policy => new Summary(input.Name, policy.Name, Play(options, input.Create, policy))).ToList();
+                    var perPolicy = options.Policies.Select(policy => new Summary(input.Name, policy.Name, Play(options, Create(input.Load, policy), policy))).ToList();
                     summaries.AddRange(perPolicy);
                     comparisons.AddRange(perPolicy.Skip(1).Select(other => new Comparison(perPolicy[0], other)));
                 }
@@ -80,6 +80,17 @@ namespace DungeonGO2.BattleLab
             {
                 snapshot.Delete(true);
             }
+        }
+
+        /// <summary>방식이 바꾼 자동전투 정책으로 판을 만든다.</summary>
+        internal static Func<int, BattleSimulation> Create(Func<int, BattleSetup> load, PolicyChoice policy)
+        {
+            return seed =>
+            {
+                var setup = load(seed);
+                setup.AutoBattlePolicy = policy.Policy(setup.AutoBattlePolicy);
+                return BattleFiles.Start(setup);
+            };
         }
 
         /// <summary>읽지 못하는 파일은 BattleFiles 와 같은 꼴의 ArgumentException 이다.</summary>
