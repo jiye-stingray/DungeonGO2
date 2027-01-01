@@ -70,12 +70,18 @@ namespace DungeonGO2.Run
         {
             if (Phase != RunPhase.Offer && Phase != RunPhase.Replace) throw new InvalidOperationException("no offer is open");
             if (offerSlot < 0 || offerSlot >= Offer.AugmentIds.Count) throw new ArgumentOutOfRangeException(nameof(offerSlot));
-            var card = _data.Catalog[Offer.AugmentIds[offerSlot]];
-            var mine = _state.Owned.FirstOrDefault(owned => owned.AugmentId == card.Id);
+            return Outcome(_data, _state.Owned, Offer.AugmentIds[offerSlot]);
+        }
+
+        /// <summary>보유 카드가 owned 일 때 id 카드를 고르면 무엇이 되나. 미리보기와 고르기가 같이 쓴다.</summary>
+        private static OfferCard Outcome(RunData data, IReadOnlyList<OwnedAugment> owned, string id)
+        {
+            var card = data.Catalog[id];
+            var mine = owned.FirstOrDefault(entry => entry.AugmentId == id);
             var level = mine?.Level ?? 0;
             var isNewActive = card.Kind == AugmentKind.ActiveSkill && mine == null;
-            var slot = card.Kind != AugmentKind.ActiveSkill ? null : mine != null ? mine.SlotIndex : FirstEmptySlot(_data, _state.Owned);
-            return new OfferCard(card, level, level + 1, card.IsSkill && level + 1 >= Config.MaxLevel, slot, isNewActive && slot == null);
+            var slot = card.Kind != AugmentKind.ActiveSkill ? null : mine != null ? mine.SlotIndex : FirstEmptySlot(data, owned);
+            return new OfferCard(card, level, level + 1, EvolvedAt(data, id, level + 1), slot, isNewActive && slot == null);
         }
 
         /// <summary>
@@ -182,8 +188,7 @@ namespace DungeonGO2.Run
         {
             var s = _state;
             var id = s.Offer.AugmentIds[offerSlot];
-            var isNewActive = _data.Catalog[id].Kind == AugmentKind.ActiveSkill && s.Owned.All(owned => owned.AugmentId != id);
-            if (isNewActive && FirstEmptySlot(_data, s.Owned) == null)
+            if (Outcome(_data, s.Owned, id).NeedsReplace)
             {
                 _state = With(RunPhase.Replace, offer: s.Offer, pendingPick: offerSlot);
                 return;
@@ -259,8 +264,7 @@ namespace DungeonGO2.Run
         /// <summary>뽑기 후보. 진화한 카드와, 캐릭터·무기가 가진 스킬의 카드를 뺀다(규칙 4-1, 5-6). 카드 묶음의 순서다.</summary>
         private static List<AugmentDef> Candidates(RunData data, IReadOnlyList<OwnedAugment> owned)
         {
-            var maxLevel = data.Catalog.Config.MaxLevel;
-            var evolved = new HashSet<string>(owned.Where(card => data.Catalog[card.AugmentId].IsSkill && card.Level >= maxLevel).Select(card => card.AugmentId));
+            var evolved = new HashSet<string>(owned.Where(card => EvolvedAt(data, card.AugmentId, card.Level)).Select(card => card.AugmentId));
             return data.Catalog.Augments
                 .Where(card => !evolved.Contains(card.Id))
                 .Where(card => !card.IsSkill || (!data.OwnSkillIds.Contains(card.Skill.Id) && !data.OwnSkillIds.Contains(card.EvolvedSkill.Id)))
@@ -271,7 +275,20 @@ namespace DungeonGO2.Run
         private static bool NeedsActive(RunData data, IReadOnlyList<OwnedAugment> owned) => owned.Count(card => card.SlotIndex.HasValue) < data.RunSlotCount;
 
         /// <summary>진화한 스킬 카드인가. 스탯 카드는 진화하지 않는다.</summary>
-        public bool IsEvolved(OwnedAugment owned) => _data.Catalog[owned.AugmentId].IsSkill && owned.Level >= Config.MaxLevel;
+        public bool IsEvolved(OwnedAugment owned) => EvolvedAt(_data, owned.AugmentId, owned.Level);
+
+        /// <summary>그 고르기로 카드가 진화했나. 건너뛰기는 아니다.</summary>
+        public bool IsEvolved(RunPick pick) => pick.AugmentId != null && EvolvedAt(_data, pick.AugmentId, pick.Level);
+
+        /// <summary>보유 카드가 판에서 쓰는 스킬. 진화했으면 진화 스킬, 아니면 카드 레벨의 스킬이다. 스탯 카드는 null 이다(규칙 5-2, 5-4).</summary>
+        public SkillDef SkillOf(OwnedAugment owned)
+        {
+            var def = _data.Catalog[owned.AugmentId];
+            if (!def.IsSkill) return null;
+            return IsEvolved(owned) ? def.EvolvedSkill : def.Skill.AtLevel(owned.Level);
+        }
+
+        private static bool EvolvedAt(RunData data, string id, int level) => data.Catalog[id].IsSkill && level >= data.Catalog.Config.MaxLevel;
 
         /// <summary>런 칸의 번호. 잠긴 칸 뒤에 이어진다.</summary>
         private static IEnumerable<int> RunSlots(RunData data) => Enumerable.Range(SkillSlots.Count - data.RunSlotCount, data.RunSlotCount);
@@ -282,12 +299,7 @@ namespace DungeonGO2.Run
                 .OrderBy(card => card.SlotIndex.HasValue ? 0 : 1)
                 .ThenBy(card => card.SlotIndex ?? 0)
                 .ThenBy(card => card.Order);
-            foreach (var card in skills)
-            {
-                var def = _data.Catalog[card.AugmentId];
-                // 진화한 스킬은 레벨 2 값이 이미 든 다른 정의라 그 정의대로, 그 전은 카드의 레벨로 싸운다(규칙 5-2, 5-4).
-                player.Skills.Add(IsEvolved(card) ? new SkillSetup(def.EvolvedSkill, SkillSource.Run) : new SkillSetup(def.Skill, SkillSource.Run, card.Level));
-            }
+            foreach (var card in skills) player.Skills.Add(new SkillSetup(SkillOf(card), SkillSource.Run));
 
             player.Modifiers.AddRange(RunModifiers(_data, owned));
         }

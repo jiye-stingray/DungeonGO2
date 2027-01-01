@@ -29,6 +29,8 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
         /// <summary>캡처 시험은 시계를 손으로 돌린다. 프레임마다 ClockStep 만큼 간다.</summary>
         private float _clock;
         private bool _manualClock;
+        /// <summary>판이 시작될 때마다 런을 적은 줄(RunScreen.BattleStarted).</summary>
+        private readonly List<string> _battleLines = new List<string>();
         private const float ClockStep = 0.05f;
         private RunScreen _screen;
         private Camera _camera;
@@ -97,6 +99,8 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             RunScreenAssets.Fill(_screen);
             _screen.battleHost = host;
             _screen.runSeed = seed;
+            _battleLines.Clear();
+            _screen.BattleStarted += _ => _battleLines.Add(Describe(_screen.Run));
             if (_manualClock) _screen.Clock = () => _clock;
 
             var cameraObject = new GameObject("Run Screen Camera");
@@ -144,16 +148,20 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
             Assert.IsNull(_screen.Flow, "다음 판으로 넘어갔다");
         }
 
-        /// <summary>화면에서 한 선택과 판 결과를 같은 순서로 RunSession 에만 넣은 런.</summary>
-        private static RunSession Replay(int seed, IEnumerable<RunChoice> picked, IEnumerable<(Result Result, int Hp)> reported)
+        /// <summary>
+        /// 화면에서 한 선택과 판 결과를 같은 순서로 RunSession 에만 넣는다. 판을 시작할 때마다(보유 카드가 살아 있을 때) 런을 적은 줄과 끝난 런의 줄을 돌려준다.
+        /// </summary>
+        private static List<string> Replay(int seed, IEnumerable<RunChoice> picked, IEnumerable<(Result Result, int Hp)> reported)
         {
             var run = new RunSession(RunScreenAssets.Data, seed);
             var choices = new Queue<RunChoice>(picked);
             var battles = new Queue<(Result Result, int Hp)>(reported);
+            var lines = new List<string>();
             while (!run.IsOver)
             {
                 if (run.Phase == RunPhase.Battle)
                 {
+                    lines.Add(Describe(run));
                     var (result, hp) = battles.Dequeue();
                     run.FinishBattle(result, hp);
                 }
@@ -162,7 +170,8 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
 
             Assert.IsEmpty(choices);
             Assert.IsEmpty(battles);
-            return run;
+            lines.Add(Describe(run));
+            return lines;
         }
 
         private static string Describe(RunSession run) =>
@@ -256,7 +265,8 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
 
             Assert.IsTrue(_screen.RunResult.Won);
             Assert.AreEqual(_screen.Run.Data.BattleCount - 1, _screen.RunResult.Cards.Count, "3택마다 한 줄(마지막 판 뒤에는 3택이 없다)");
-            Assert.AreEqual(Describe(Replay(seed, choices, host.Reported)), Describe(_screen.Run));
+            var lines = _battleLines.Append(Describe(_screen.Run)).ToList();
+            Assert.AreEqual(Replay(seed, choices, host.Reported), lines, "판을 시작할 때마다와 끝난 런이 같다");
             if (goal == RunGoal.SkipAndReplace)
             {
                 Assert.IsTrue(skipped && replaced, $"건너뛰기 {skipped}, 교체 {replaced}");
@@ -327,19 +337,23 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
                 yield return UntilNextBattle();
             }
 
+            var lines = _battleLines.Append(Describe(_screen.Run)).ToList();
+            var bareLines = new List<string>();
             var bare = new RunSession(RunScreenAssets.Data, seed);
             var queue = new Queue<RunChoice>(picks);
             while (!bare.IsOver)
             {
                 if (bare.Phase == RunPhase.Battle)
                 {
+                    bareLines.Add(Describe(bare));
                     var (result, hp) = HeadlessBattleHost.RunAutoBattle(bare.PrepareBattle());
                     bare.FinishBattle(result, hp);
                 }
                 else bare.Submit(queue.Dequeue());
             }
 
-            Assert.AreEqual(Describe(bare), Describe(_screen.Run));
+            bareLines.Add(Describe(bare));
+            Assert.AreEqual(bareLines, lines);
         }
 
         [UnityTest]

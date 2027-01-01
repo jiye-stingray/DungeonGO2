@@ -205,6 +205,40 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
         }
 
         [Test]
+        public void Slots_and_passives_match_the_battle([Values(1, 5, 42, 918273)] int seed)
+        {
+            var run = new RunSession(RunFixture.Trial, seed);
+            var checkedBattles = 0;
+            while (!run.IsOver)
+            {
+                if (run.Phase == RunPhase.Battle)
+                {
+                    var loadout = Loadout.Of(run);
+                    var battle = new BattleSimulation(run.PrepareBattle(), new TemporaryBattleRules());
+                    var player = battle.State.Units[0];
+                    var slots = Enumerable.Range(0, loadout.Slots.Count)
+                        .Select(slot => player.Skills.FirstOrDefault(skill => skill.SlotIndex == slot)?.Def.Id).ToList();
+                    Assert.That(loadout.Slots.Select(view => view.Skill?.Id), Is.EqualTo(slots), "칸마다 같은 스킬");
+                    Assert.That(loadout.Slots.Where(view => !view.IsEmpty).Select(view => view.Skill.Level),
+                        Is.EqualTo(slots.Where(id => id != null).Select(id => player.Skills.First(skill => skill.Def.Id == id).Level)), "칸마다 같은 레벨");
+                    var passives = player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive).Select(skill => skill.Def.Id);
+                    Assert.That(loadout.Passives.Select(cell => cell.Skill.Id), Is.EquivalentTo(passives), "패시브 줄과 판의 패시브가 같다");
+                    run.FinishBattle(Result.Win, run.State.Hp);
+                    checkedBattles++;
+                    continue;
+                }
+
+                var cards = Enumerable.Range(0, run.Offer.AugmentIds.Count).Select(run.Preview).ToList();
+                var pick = cards.FindIndex(card => !card.IsNew && card.Card.IsSkill);
+                if (pick < 0) pick = cards.FindIndex(card => card.Card.IsSkill);
+                run.Submit(RunChoice.Pick(Math.Max(0, pick)));
+                if (run.Phase == RunPhase.Replace) run.Submit(run.Choices().First(choice => choice.Kind == RunChoiceKind.Replace));
+            }
+
+            Assert.That(checkedBattles, Is.EqualTo(RunFixture.Trial.BattleCount));
+        }
+
+        [Test]
         public void The_flow_refuses_a_run_that_is_not_offering()
         {
             var run = new RunSession(RunFixture.Trial, 1);
@@ -272,6 +306,7 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
                 Assert.That(flow.Stage, Is.EqualTo(CardStage.Picked));
                 flow.Update(now += T.AdvanceSeconds + 0.01f);
                 Assert.That(flow.Done, Is.True);
+                Assert.That(CardRuns.Describe(screen), Is.EqualTo(CardRuns.Describe(bare)), "3택마다 보유·칸·HP 가 같다");
             }
 
             Assert.That(CardRuns.Describe(screen), Is.EqualTo(CardRuns.Describe(bare)));
@@ -327,7 +362,8 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
                 }
             }
 
-            throw new InconclusiveException("no seed offered the wanted card");
+            Assert.Fail("no seed offered the wanted card");
+            return (null, -1);
         }
 
         /// <summary>런 결과를 비교하기 좋은 글 한 줄로.</summary>

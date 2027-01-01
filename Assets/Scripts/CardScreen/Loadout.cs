@@ -63,25 +63,20 @@ namespace DungeonGO2.CardScreen
             if (run == null) throw new ArgumentNullException(nameof(run));
             var setup = run.PreviewBattle();
             var slots = new SlotView[SkillSlots.Count];
-            var locked = setup.Player.Skills.Where(skill => skill.Def.Kind == SkillKind.Active && skill.Source != SkillSource.Run).ToList();
+            // 전투는 출처 순서(같은 출처 안에서는 넣은 순서)로 능동 스킬에 칸을 준다. 런 출처가 마지막이라 잠긴 칸이 앞이다.
+            var locked = setup.Player.Skills.OrderBy(skill => skill.Source).Where(skill => skill.Def.Kind == SkillKind.Active && skill.Source != SkillSource.Run).ToList();
             for (var i = 0; i < locked.Count && i < slots.Length; i++) slots[i] = new SlotView(locked[i].Def, locked[i].Source, null, false);
             foreach (var card in run.Owned.Where(card => card.SlotIndex.HasValue))
             {
-                var def = run.Data.Catalog[card.AugmentId];
-                var evolved = run.IsEvolved(card);
-                slots[card.SlotIndex.Value] = new SlotView(evolved ? def.EvolvedSkill : def.Skill.AtLevel(card.Level), SkillSource.Run, card, evolved);
+                slots[card.SlotIndex.Value] = new SlotView(run.SkillOf(card), SkillSource.Run, card, run.IsEvolved(card));
             }
 
             for (var i = 0; i < slots.Length; i++) slots[i] = slots[i] ?? new SlotView(null, SkillSource.Run, null, false);
 
-            var passives = setup.Player.Skills.Where(skill => skill.Def.Kind == SkillKind.Passive && skill.Source != SkillSource.Run)
+            var passives = setup.Player.Skills.OrderBy(skill => skill.Source).Where(skill => skill.Def.Kind == SkillKind.Passive && skill.Source != SkillSource.Run)
                 .Select(skill => new PassiveCell(skill.Def, false, null))
                 .Concat(setup.Companions.OrderBy(pet => pet.Slot).SelectMany(pet => pet.Skills).Select(skill => new PassiveCell(skill, true, null)))
-                .Concat(run.Owned.Where(card => run.Data.Catalog[card.AugmentId].Kind == AugmentKind.Passive).OrderBy(card => card.Order).Select(card =>
-                {
-                    var def = run.Data.Catalog[card.AugmentId];
-                    return new PassiveCell(run.IsEvolved(card) ? def.EvolvedSkill : def.Skill.AtLevel(card.Level), false, card);
-                }))
+                .Concat(run.Owned.Where(card => run.Data.Catalog[card.AugmentId].Kind == AugmentKind.Passive).OrderBy(card => card.Order).Select(card => new PassiveCell(run.SkillOf(card), false, card)))
                 .ToList();
             return new Loadout(slots, passives);
         }

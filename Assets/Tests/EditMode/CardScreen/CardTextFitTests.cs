@@ -33,6 +33,8 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
 
         private static AugmentCatalog Catalog => RunFixture.Trial.Catalog;
         private static AugmentTexts Texts => RunFixture.Texts;
+        /// <summary>스탯 카드를 가장 많이 쌓을 수 있는 수: 3택마다 같은 카드를 고를 때(마지막 판 뒤에는 3택이 없다).</summary>
+        private static int MaxStacks => RunFixture.Trial.BattleCount - 1;
 
         /// <summary>한 카드가 3택에 뜰 수 있는 모든 모양: 새 카드, 교체가 필요한 새 능동, 레벨업, 진화, 스탯 쌓기.</summary>
         private static IEnumerable<CardFace> AllFaces()
@@ -49,7 +51,7 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
                 }
                 else
                 {
-                    for (var level = 1; level <= 2; level++) yield return CardFace.Of(new OfferCard(card, level, level + 1, false, null, false), Texts);
+                    for (var level = 1; level < MaxStacks; level++) yield return CardFace.Of(new OfferCard(card, level, level + 1, false, null, false), Texts);
                 }
             }
         }
@@ -148,7 +150,7 @@ namespace DungeonGO2.Tests.EditMode.CardScreen
                 }
                 else
                 {
-                    Check(problems, g9, card.Name + " 3개째", ResultLineWidth, card.Id);
+                    Check(problems, g9, card.Name + " " + MaxStacks + "개째", ResultLineWidth, card.Id);
                 }
             }
 

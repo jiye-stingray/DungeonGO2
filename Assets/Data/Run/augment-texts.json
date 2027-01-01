@@ -16,7 +16,7 @@
                 "label": "피해",
                 "value": "{coef}%"
             },
-            "evolved": "+ 독을 한 스택 더"
+            "evolved": "+ 독을 {stacks.2}스택 더"
         },
         {
             "id": "aug_shield_bash",
@@ -61,7 +61,7 @@
                 "label": "확률",
                 "value": "{skillchance}%"
             },
-            "evolved": "+ 독을 한 스택 더"
+            "evolved": "+ 독을 {stacks.1}스택 더"
         },
         {
             "id": "aug_last_stand",

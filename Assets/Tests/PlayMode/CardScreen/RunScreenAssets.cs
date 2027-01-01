@@ -147,7 +147,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
                 if (plan.Reached(goal)) return seed;
             }
 
-            Assert.Inconclusive("no seed made the wanted run: " + goal);
+            Assert.Fail("no seed made the wanted run: " + goal);
             return 0;
         }
     }

@@ -51,7 +51,7 @@ namespace DungeonGO2.CardScreen
             {
                 if (pick.Skipped) return new RunResultLine("건너뜀", null, true);
                 var card = catalog[pick.AugmentId];
-                var evolved = card.IsSkill && pick.Level >= catalog.Config.MaxLevel;
+                var evolved = run.IsEvolved(pick);
                 string text;
                 if (evolved) text = card.EvolvedSkill.Name + " 진화";
                 else if (pick.Level == 1) text = card.Name + " 획득";
