@@ -125,6 +125,30 @@ namespace DungeonGO2.Tests.EditMode.Battle
             StringAssert.Contains("statuses must be a list", statuses.Message);
         }
 
+        [TestCase("\"id\": \"status_burn\", \"id\": \"status_x\", ", "statuses has id twice")]
+        [TestCase("\"id\": \"status_burn\", \"failChance\": 10, ", "failChance is not supported yet")]
+        [TestCase("\"id\": \"status_burn\", \"icon\": \"x\", ", "statuses has an unknown field: icon")]
+        public void Statuses_AreRejectedLikeTheCli(string field, string word)
+        {
+            var statuses = Encoding.UTF8.GetString(BattleDataFile.Bytes("statuses.json"));
+            var changed = new Regex("\"id\": \"status_burn\",\\s*").Replace(statuses, field, 1);
+            Assert.AreNotEqual(statuses, changed, "the status file changed, fix this test");
+            var exception = Assert.Catch<ArgumentException>(() =>
+                new BattleDataReader(BattleDataFile.Bytes("skills.json"), Encoding.UTF8.GetBytes(changed), BattleDataFile.Bytes("battle-config.json")));
+            StringAssert.Contains(word, exception.Message);
+        }
+
+        [Test]
+        public void Statuses_WithRemovedByValues_AreRejectedLikeTheCli()
+        {
+            var statuses = Encoding.UTF8.GetString(BattleDataFile.Bytes("statuses.json"));
+            var changed = new Regex("\"removedBy\": \\[\\]").Replace(statuses, "\"removedBy\": [ \"Cleanse\" ]", 1);
+            Assert.AreNotEqual(statuses, changed, "the status file changed, fix this test");
+            var exception = Assert.Catch<ArgumentException>(() =>
+                new BattleDataReader(BattleDataFile.Bytes("skills.json"), Encoding.UTF8.GetBytes(changed), BattleDataFile.Bytes("battle-config.json")));
+            StringAssert.Contains("a removedBy with values is not supported yet", exception.Message);
+        }
+
         [Test]
         public void Skills_CannotBeChangedFromOutside()
         {

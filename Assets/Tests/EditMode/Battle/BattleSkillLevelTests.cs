@@ -65,8 +65,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreSame(sting.Levels, two.Levels);
         }
 
+        /// <summary>StatMod 는 레벨로 바꿀 값이 없어 빠진다.</summary>
         [Test]
-        public void EveryEffectKind_CanBeLeveled()
+        public void EveryEffectKindWithALevelValue_CanBeLeveled()
         {
             var passive = new SkillDef("p", SkillTrigger.OnKill, TargetType.Self,
                 new EffectDef[] { new HealEffect(maxHpPercent: 5), new ShieldEffect(coefPercent: 50), new EnergyEffect(1), new StatModEffect(new StatChange(StatType.Atk, ModifierKind.Flat, 1)) },
@@ -257,6 +258,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             "kind of OnSelect must be Active")]
         [TestCase("{ \"id\": \"p\", \"name\": \"p\", \"kind\": \"Passive\", \"trigger\": \"Always\", \"cost\": 0, \"targetType\": \"Self\", \"conditionalDamage\": { \"statusId\": \"status_poison\", \"minStacks\": 1, \"damageKind\": \"Skill\", \"bonusPercent\": 10 } }",
             "effects is null")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100 } ], \"cooldownTurns\": null }", "cooldownTurns cannot be null")]
+        [TestCase("{ \"id\": \"hit\", \"name\": \"h\", \"kind\": \"Active\", \"trigger\": \"OnSelect\", \"cost\": 1, \"targetType\": \"SingleEnemy\", \"effects\": [ { \"type\": \"Damage\", \"coefPercent\": 100, \"damageOptions\": { \"unavoidable\": null } } ] }", "unavoidable cannot be null")]
         public void Reader_RejectsWhatTheToolRejects(string json, string word)
         {
             StringAssert.Contains(word, Assert.Throws<ArgumentException>(() => ReadSkill(json)).Message);

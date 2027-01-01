@@ -150,8 +150,23 @@ namespace DungeonGO2.Battle.Data
                 new StatSource(Named<StatSourceKind>(modifier, "source"), Whole(modifier, "sourceId")));
         }
 
+        private static readonly string[] StatusKeys =
+        {
+            "id", "name", "category", "isDebuff", "refreshMode", "maxStacks", "defaultDurationTurns", "tickCoefPercent", "controlType", "failChance",
+            "thawPerTurn", "healTakenPercent", "statModifier", "removedBy", "targetFilter", "dispellable", "iconKey"
+        };
+
+        private static readonly string[] StatChangeKeys = { "stat", "kind", "value" };
+
         private static StatusDef ToStatus(XElement status)
         {
+            CheckObject(status, "statuses", StatusKeys);
+            foreach (var field in new[] { "failChance", "thawPerTurn", "healTakenPercent", "targetFilter" })
+            {
+                if (Has(status, field)) throw new ArgumentException(field + " is not supported yet");
+            }
+
+            if (List(status, "removedBy").Any()) throw new ArgumentException("a removedBy with values is not supported yet");
             return new StatusDef(Text(status, "id"), Named<StatusCategory>(status, "category"), Flag(status, "isDebuff"), Named<RefreshMode>(status, "refreshMode"),
                 OptionalWhole(status, "maxStacks"), OptionalWhole(status, "defaultDurationTurns"), OptionalNumber(status, "tickCoefPercent"),
                 Has(status, "controlType") ? Named<ControlType>(status, "controlType") : (ControlType?)null,
@@ -161,6 +176,7 @@ namespace DungeonGO2.Battle.Data
 
         private static StatChange ToChange(XElement modifier)
         {
+            CheckObject(modifier, "statModifier", StatChangeKeys);
             return new StatChange(Named<StatType>(modifier, "stat"), Named<ModifierKind>(modifier, "kind"), Number(modifier, "value"));
         }
 
@@ -201,6 +217,7 @@ namespace DungeonGO2.Battle.Data
         {
             CheckObject(skill, "skills", SkillKeys);
             if (!Has(skill, "effects")) throw new ArgumentException("effects is null");
+            NotNull(skill, "cooldownTurns");
             if (OptionalWhole(skill, "cooldownTurns") is int cooldown && cooldown != 0) throw new ArgumentException("cooldownTurns is not supported, it must be 0");
             var def = new SkillDef(Text(skill, "id"), Named<SkillTrigger>(skill, "trigger"), Named<TargetType>(skill, "targetType"),
                 List(skill, "effects").Select(ToEffect), Whole(skill, "cost"), OptionalWhole(skill, "triggerParam"),
@@ -248,6 +265,7 @@ namespace DungeonGO2.Battle.Data
                 case EffectType.Damage:
                     var options = Has(effect, "damageOptions") ? effect.Element("damageOptions") : new XElement("none", new XAttribute("type", "object"));
                     CheckObject(options, "damageOptions", DamageOptionKeys);
+                    NotNull(options, DamageOptionKeys);
                     return new DamageEffect(Number(effect, "coefPercent"), OptionalWhole(effect, "hits"),
                         Has(effect, "damageKind") ? Named<DamageKind>(effect, "damageKind") : (DamageKind?)null, OptionalFlag(options, "unavoidable"),
                         OptionalNumber(options, "ignoreDefensePercent") ?? 0, OptionalFlag(options, "piercesShield"), target);
@@ -343,6 +361,15 @@ namespace DungeonGO2.Battle.Data
         }
 
         private static bool IsNull(XElement element) => (string)element.Attribute("type") == "null";
+
+        /// <summary>적지 않아도 되지만 null 로 적을 수는 없는 칸(터미널 도구에서 null 이 없는 값).</summary>
+        private static void NotNull(XElement parent, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                if (parent.Element(name) != null && IsNull(parent.Element(name))) throw new ArgumentException(name + " cannot be null in " + parent);
+            }
+        }
 
         /// <summary>객체이고, 아는 칸만 한 번씩 적었는지 본다. 터미널 도구의 읽기처럼 모르는 칸과 겹친 칸을 거절한다.</summary>
         private static void CheckObject(XElement element, string name, string[] keys)
