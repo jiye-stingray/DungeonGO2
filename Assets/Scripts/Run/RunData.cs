@@ -108,8 +108,8 @@ namespace DungeonGO2.Run
             var first = Battle(0, 0);
             StartPlayer = first.Player;
             StatLimits = first.Config.StatLimits;
-            OwnSkillIds = new ReadOnlyCollection<string>(character.Skills.Select(skill => skill.Id).Concat(weapon == null ? new string[0] : new[] { weapon.Id }).ToList());
-            RunSlotCount = PartyAssembler.RunSkillSlots(character, weapon != null);
+            Rules = new AugmentRules(catalog, character.Skills.Select(skill => skill.Id).Concat(weapon == null ? new string[0] : new[] { weapon.Id }),
+                PartyAssembler.RunSkillSlots(character, weapon != null));
             _rareAfter = Enumerable.Range(0, plan.Battles.Count)
                 .Select(i => Enemies(i, 0).Enemies.Any(enemy => enemy.UnitType == UnitType.Elite || enemy.UnitType == UnitType.Boss))
                 .ToArray();
@@ -122,10 +122,12 @@ namespace DungeonGO2.Run
         internal UnitSetup StartPlayer { get; }
         /// <summary>전투 밖에서 최대 HP 를 구할 때 쓰는 스탯 범위. 전투와 같은 설정 파일의 것이다.</summary>
         internal StatLimits StatLimits { get; }
+        /// <summary>시작 구성의 카드 규칙(뽑기, 고르기, 칸, 진화).</summary>
+        public AugmentRules Rules { get; }
         /// <summary>캐릭터와 무기가 이미 가진 스킬. 이 스킬을 주는 카드는 나오지 않는다(규칙 4-1). 다른 출처(재능, 펫)의 스킬은 넣지 않는다.</summary>
-        public IReadOnlyCollection<string> OwnSkillIds { get; }
+        public IReadOnlyCollection<string> OwnSkillIds => Rules.OwnSkillIds;
         /// <summary>런에서 채우는 능동 스킬 칸 수. 4칸에서 잠긴 칸을 뺀 것이다(08 규칙 2).</summary>
-        public int RunSlotCount { get; }
+        public int RunSlotCount => Rules.RunSlotCount;
 
         /// <summary>판 번호(0 부터)의 판을 그 시드로 새로 만든다. 플레이어와 펫은 시작 구성이고 런 카드가 붙기 전이다.</summary>
         public BattleSetup Battle(int battleIndex, int seed) => PartyAssembler.Assemble(StartLoadout()).ApplyTo(Enemies(battleIndex, seed));
