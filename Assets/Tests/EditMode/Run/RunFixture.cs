@@ -52,6 +52,11 @@ namespace DungeonGO2.Tests.EditMode.Run
         /// <summary>저장소의 시험 런 그대로. 바뀌지 않으므로 한 번만 읽는다.</summary>
         public static RunData Trial => _trial ?? (_trial = new RunFixture().Read());
 
+        private static RunData _trialWithoutPets;
+
+        /// <summary>펫을 뺀 시험 런. 저장 시험은 얼려 둔 저장 파일(최대 HP 1000)과 짐 차례를 보려고 이 데이터로 읽는다.</summary>
+        public static RunData TrialWithoutPetsData => _trialWithoutPets ?? (_trialWithoutPets = new RunFixture { Run = TrialWithoutPets }.Read());
+
         private static AugmentTexts _texts;
 
         /// <summary>저장소의 카드 문구(augment-texts.json)를 시험 런의 카드로 읽은 것.</summary>

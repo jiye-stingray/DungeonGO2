@@ -17,7 +17,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         /// <summary>끊지 않고 끝까지 한 런. 차례마다 한 일과 그 뒤의 모습이다.</summary>
         private static (List<string> Steps, List<RunPhase> Phases, string End) Straight(int seed)
         {
-            var run = new RunSession(RunFixture.Trial, seed);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, seed);
             var steps = new List<string>();
             var phases = new List<RunPhase> { run.Phase };
             while (!run.IsOver)
@@ -36,13 +36,13 @@ namespace DungeonGO2.Tests.EditMode.Save
             var straight = Straight(seed);
             for (var k = 0; k <= straight.Steps.Count; k++)
             {
-                var run = new RunSession(RunFixture.Trial, seed);
+                var run = new RunSession(RunFixture.TrialWithoutPetsData, seed);
                 var steps = new List<string>();
                 for (var i = 0; i < k; i++) steps.Add(Step(run));
 
                 var storage = new MemoryStorage();
                 SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
-                var load = new SaveStore(storage).Load(RunFixture.Trial);
+                var load = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData);
                 var resumed = load.Run;
                 Assert.IsNotNull(resumed, "seed " + seed + " step " + k + ": " + string.Join(", ", load.Notices));
                 CollectionAssert.IsEmpty(load.Notices);
@@ -67,7 +67,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void CrashInBattle_ReplaysTheSameBattleFromTheStart([ValueSource(nameof(Seeds))] int seed)
         {
-            var run = new RunSession(RunFixture.Trial, seed);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, seed);
             Step(run);
             Step(run);
             Assert.AreEqual(RunPhase.Battle, run.Phase);
@@ -79,7 +79,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var half = new BattleSimulation(run.PrepareBattle(), new TemporaryBattleRules());
             for (var i = 0; i < 10 && half.Step() != StepResult.Ended; i++) { }
 
-            var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
+            var resumed = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData).Run;
             Assert.AreEqual(RunPhase.Battle, resumed.Phase);
             var again = resumed.PrepareBattle();
             Assert.AreEqual(run.PrepareBattle().Seed, again.Seed);
@@ -94,13 +94,13 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             foreach (var seed in Seeds)
             {
-                var run = new RunSession(RunFixture.Trial, seed);
+                var run = new RunSession(RunFixture.TrialWithoutPetsData, seed);
                 while (!run.IsOver && run.Phase != RunPhase.Replace) Step(run);
                 if (run.Phase != RunPhase.Replace) continue;
 
                 var storage = new MemoryStorage();
                 SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
-                var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
+                var resumed = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData).Run;
                 Assert.IsTrue(resumed.Submit(RunChoice.Cancel));
                 Assert.AreEqual(RunPhase.Offer, resumed.Phase);
                 CollectionAssert.AreEqual(run.Offer.AugmentIds, resumed.Offer.AugmentIds);
@@ -114,12 +114,12 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void OtherRunId_DiscardsOnlyTheRun()
         {
-            var run = RunFixture.WinAll(RunFixture.Trial, 7, untilBattle: 2);
+            var run = RunFixture.WinAll(RunFixture.TrialWithoutPetsData, 7, untilBattle: 2);
             var storage = new MemoryStorage();
             // 지금 런 데이터로 잇지 못하는 런은 저장되지 않으므로, 다른 런 순서로 저장한 파일을 바로 둔다.
             Put(storage, SaveStore.SlotNames[0], Meta().WithRun(new SavedRun("chapter_1", run.State)), 1);
 
-            var load = new SaveStore(storage).Load(RunFixture.Trial);
+            var load = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData);
             Assert.IsNull(load.Run);
             Assert.IsNull(load.Data.Run);
             Assert.AreEqual(Json(Meta()), Json(load.Data));
@@ -131,12 +131,12 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void RemovedCard_DiscardsOnlyTheRun()
         {
-            var run = RunFixture.WinAll(RunFixture.Trial, 7, untilBattle: 3);
+            var run = RunFixture.WinAll(RunFixture.TrialWithoutPetsData, 7, untilBattle: 3);
             var owned = run.Owned.First().AugmentId;
             var storage = new MemoryStorage();
             SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
 
-            var fewer = new RunFixture { Augments = WithoutCard(owned) }.Read();
+            var fewer = new RunFixture { Run = RunFixture.TrialWithoutPets, Augments = WithoutCard(owned) }.Read();
             var load = new SaveStore(storage).Load(fewer);
             Assert.IsNull(load.Run);
             Assert.AreEqual(Json(Meta()), Json(load.Data));
@@ -148,7 +148,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void FewerBattles_DiscardsOnlyTheRun()
         {
-            var run = RunFixture.WinAll(RunFixture.Trial, 7, untilBattle: 4);
+            var run = RunFixture.WinAll(RunFixture.TrialWithoutPetsData, 7, untilBattle: 4);
             var storage = new MemoryStorage();
             SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
 
@@ -162,7 +162,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void ChangedWeights_ResumesWithTheSavedOffer()
         {
-            var run = new RunSession(RunFixture.Trial, 42);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, 42);
             while (run.Phase != RunPhase.Offer) Step(run);
             var storage = new MemoryStorage();
             SaveOnce(storage, Meta().WithRun(SavedRun.Of(run)));
@@ -170,7 +170,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             var cards = new RunFixture().Augments;
             var fewerCommons = cards.Replace("\"Common\": 70", "\"Common\": 10");
             Assert.AreNotEqual(cards, fewerCommons);
-            var changed = new RunFixture { Augments = fewerCommons }.Read();
+            var changed = new RunFixture { Run = RunFixture.TrialWithoutPets, Augments = fewerCommons }.Read();
             var load = new SaveStore(storage).Load(changed);
             var resumed = load.Run;
             Assert.IsNotNull(resumed);
@@ -184,11 +184,11 @@ namespace DungeonGO2.Tests.EditMode.Save
         {
             foreach (var seed in Seeds)
             {
-                var run = new RunSession(RunFixture.Trial, seed);
+                var run = new RunSession(RunFixture.TrialWithoutPetsData, seed);
                 while (!run.IsOver) Step(run);
                 var storage = new MemoryStorage();
                 SaveOnce(storage, SaveData.Empty.WithRun(SavedRun.Of(run)));
-                var resumed = new SaveStore(storage).Load(RunFixture.Trial).Run;
+                var resumed = new SaveStore(storage).Load(RunFixture.TrialWithoutPetsData).Run;
                 Assert.AreEqual(run.Phase, resumed.Phase);
                 Assert.AreEqual(Snapshot(run), Snapshot(resumed));
                 CollectionAssert.IsEmpty(resumed.Choices());
@@ -201,7 +201,7 @@ namespace DungeonGO2.Tests.EditMode.Save
         [Test]
         public void ChangedRunNumbers_AreRejectedWithAReasonOrResumed()
         {
-            var run = new RunSession(RunFixture.Trial, 1);
+            var run = new RunSession(RunFixture.TrialWithoutPetsData, 1);
             while (!run.IsOver && run.Phase != RunPhase.Replace) Step(run);
             Assert.AreEqual(RunPhase.Replace, run.Phase);
             var json = Json(Meta().WithRun(SavedRun.Of(run)));
@@ -225,7 +225,7 @@ namespace DungeonGO2.Tests.EditMode.Save
                         continue;
                     }
 
-                    var result = data.Run.Resume(RunFixture.Trial);
+                    var result = data.Run.Resume(RunFixture.TrialWithoutPetsData);
                     if (result.Succeeded) resumed++;
                     else rejected++;
                 }
