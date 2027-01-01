@@ -513,6 +513,41 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(1, storage.Files.Keys.Count(name => name.StartsWith(SaveStore.CopyPrefix, StringComparison.Ordinal)));
         }
 
+        /// <summary>
+        /// 읽은 뒤 런을 되살린 가장 새 칸이 깨져, 지금 디스크에서 이어지는 런이 가장 오래된 칸에만 남았다. 그 뒤 쓰기가 일부만 되어도 그 런을 잃지 않는다.
+        /// </summary>
+        [Test]
+        public void NewestBrokenAfterTheLoad_ThenTornWrite_KeepsTheRunThatFits()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], Third, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes(WithHpMinusOne(Encoding.UTF8.GetString(SaveFormat.Current.Write(Third.WithSettings(new GameSettings(2, false)), 2))));
+            Put(storage, Slots[2], Third.WithSettings(new GameSettings(5, false)), 3);
+            var load = LoadTrial(storage);
+            Assert.AreEqual(Slots[2], load.Source);
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{broken");
+            Assert.IsNotNull(LoadTrial(storage).Run, "before the attempt the run still resumes from save-0");
+            // 세 칸을 읽고(1~3) 쓸 칸에 쓸 때(4) 일부만 쓰인다.
+            storage.FaultAt = storage.Operations + 4;
+            storage.FaultKind = Fault.Torn;
+            load.Save(load.Data.WithSettings(new GameSettings(9, true)));
+            storage.FaultAt = null;
+            Assert.IsNotNull(LoadTrial(storage).Run, "the run that fits survives the attempt");
+        }
+
+        /// <summary>남긴 파일 번호가 끝에 닿아 새로 남길 수 없으면, 오래된 것을 지우지도 않는다.</summary>
+        [Test]
+        public void CopyNumberAtItsLimit_DeletesNoOldCopy()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], First, 1);
+            storage.Files[Slots[1]] = Encoding.UTF8.GetBytes("{one");
+            storage.Files[Slots[2]] = Encoding.UTF8.GetBytes("{two");
+            foreach (var n in new[] { 1, 2, 3, 4, int.MaxValue }) storage.Files[SaveStore.CopyPrefix + n + SaveStore.CopySuffix] = Encoding.UTF8.GetBytes("copy " + n);
+            Assert.IsFalse(LoadTrial(storage).Save(Second).Succeeded);
+            foreach (var n in new[] { 1, 2, 3, 4, int.MaxValue }) Assert.AreEqual("copy " + n, storage.Text(SaveStore.CopyPrefix + n + SaveStore.CopySuffix));
+        }
+
         /// <summary>읽기의 모든 동작에서 저장소가 실패해도 읽기는 예외를 내지 않고, 읽지 못한 칸을 알린다.</summary>
         [Test]
         public void LoadWithAFailingStorage_NeverThrows()
