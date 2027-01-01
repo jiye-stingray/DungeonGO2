@@ -45,6 +45,43 @@ PlayMode 시험 `AdventureScreenPlayTests.Capture_the_design_states` 가 손으�
 - 유물을 고른 직후: 시안은 고르지 않은 카드의 사각형 전체(모서리 바닥 포함)를 어둡게 하고, 유니티는 카드 모양만 어둡게 한다.
 - 전투 화면의 펫: 시안은 예전 펫 그림(고양이)을, 유니티는 #52 의 실제 펫 셋을 그린다. 아래 패시브 줄 아이콘도 그래서 다르다.
 
+## 2단계: 실제 모험으로 잇기
+
+- 무엇: 게임의 첫 씬(`Assets/Scenes/AdventureGame.unity`)에서 시작 화면 → 갈림길과 방들 → 결과 → 시작 화면이 실제 모험 규칙(`AdventureSession`)으로 돈다. 전투는 전투 화면, 카드 3택과 칸 교체는 카드 화면을 그대로 쓴다. 시험 런 씬(RunScreen)은 시험용으로 남았다.
+- 언제: 2027-01-02
+
+### 어떻게 이었나
+
+- **`AdventureGame` 이 차례를 나눈다.** 모험의 차례(`AdventurePhase`)를 보고 전투면 `RunBattleHost`, 3택이면 `CardFlow`, 나머지는 `AdventureScreen` 에 맡긴다. 화면이 고른 것(`AdventurePick`)은 모험의 선택(`AdventureChoice`)으로 바꿔 `Submit` 한다. 단련 줄은 그 줄 카드의 얻은 순서로 바꾼다.
+- **보기 값은 `AdventureViewBuilder` 가 채운다.** 숫자는 모두 세션의 창구(`Preview`, `EventOptions`, `PreviewTrain`, `PreviewParty`, `PreviewRelics`)가 준 것이고, 빌더는 글자와 그림만 고른다.
+- **카드 화면은 창구 하나(`ICardRun`)로 시험 런과 모험을 함께 받는다.** 시험 런은 `RunCardRun`, 모험은 `AdventureCardRun` 이다. 위 막대 왼쪽 글자는 "전투 2/5" 대신 "스테이지 1-5" 가 된다.
+- **차례가 바뀔 때마다 저장한다.** 고른 뒤, 판이 끝난 뒤, 카드를 고른 뒤, 배속·자동전투를 바꾼 뒤다. 칸 교체 화면은 3택의 한 걸음이라 저장하지 않고, 이으면 3택부터 다시 보인다. 저장이 실패하면 게임을 막지 않고 화면 아래에 띠를 4초 띄운다(전투·카드 화면 위에도).
+- **저장이 처음이면 시작 구성(기사와 펫 셋)을 가진 것으로 만든다.** 새 모험은 고른 캐릭터와 장착한 펫으로 시작하고, 무기는 시작 구성 파일의 것이다.
+
+### 확인한 것과 증거
+
+- `AdventureGamePlayTests` 는 실제 프레임에서 사람이 누르는 자리를 눌러 15방을 이기고(모든 몬스터가 약한 시험용 데이터), 보스만 센 데이터로 마지막 방에서 진다. 두 모험 모두 같은 시드와 같은 선택을 규칙에만 넣은 모험과 저장 바이트가 같다. 차례마다 앱을 껐다 켜서 이어하기를 눌러도 같은 차례의 같은 바이트에서 잇는다. 화면 종류마다 입력을 막는 동안 누른 것은 떼어도 고르지 않는다.
+- `AdventureGameScenePlayTests` 는 첫 씬을 그대로 읽어 사람 순서로 한 모험을 한다. 판은 전투 화면에서 자동전투·3배속으로 하고, 화면 종류마다 1080×1920, 540×960, 1170×2532 에서 누를 자리가 보이는 캔버스 안에 있는지 본다.
+
+| 순서 | 장면 | 그림 (180×320 을 3배) |
+|---|---|---|
+| 1 | 시작 화면 | ![시작](images/adventure-screen/walk_01_start.png) |
+| 2 | 첫 전투(자동·3배속) | ![전투](images/adventure-screen/walk_02_battle.png) |
+| 3 | 카드 3택 "스테이지 1-1" | ![3택](images/adventure-screen/walk_03_cards.png) |
+| 4 | 갈림길 | ![갈림길](images/adventure-screen/walk_04_crossroad.png) |
+| 5 | 쉼터 | ![쉼터](images/adventure-screen/walk_05_rest.png) |
+| 6 | 단련 목록 | ![단련](images/adventure-screen/walk_06_train.png) |
+| 7 | 이벤트(오래된 샘) | ![이벤트](images/adventure-screen/walk_07_event.png) |
+| 8 | 이벤트 결과 | ![결과](images/adventure-screen/walk_08_event_result.png) |
+| 9 | 엘리트 전투 | ![엘리트](images/adventure-screen/walk_09_elite_battle.png) |
+| 10 | 유물 고르기 | ![유물](images/adventure-screen/walk_10_relic.png) |
+| 11 | 엘리트 3택 | ![엘리트 3택](images/adventure-screen/walk_11_cards_elite.png) |
+| 12 | 보물 | ![보물](images/adventure-screen/walk_12_treasure.png) |
+| 13 | 보스 전투(위 벽에 유물 줄) | ![보스](images/adventure-screen/walk_13_boss_battle.png) |
+| 14 | 결과(승리) | ![승리](images/adventure-screen/walk_14_result.png) |
+
 ## 남은 것
 
-- 2단계: 시작 화면 → 모험 → 결과를 한 흐름으로 잇고, 11 규칙 7-3 의 때마다 저장하고, 이어하기·배속·자동전투 설정 저장을 잇는다. 그때 15방을 이기고 지는 PlayMode 시험, 차례마다 껐다 켜는 시험, 화면 모험 = 규칙만의 모험 시험을 더한다.
+- 진 모험의 결과 창은 시험으로 확인했지만 씬에서 찍지 않았다. 1단계의 손으로 채운 그림(`result_lose.png`)이 같은 모양이다.
+- 포기(새로 시작의 "포기하고 시작")는 모험을 패배로 끝낸다. 기획서의 "간 만큼 보상" 은 보상 규칙이 없어 아직 주지 않고, 확인 창 글에서도 뺐다.
+- 칸 교체 화면에서 앱을 끄면 같은 3택부터 다시 보인다(교체 화면 자체로는 잇지 않는다).

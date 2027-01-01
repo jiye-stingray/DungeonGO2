@@ -203,7 +203,7 @@ namespace DungeonGO2.Tests.PlayMode.CardScreen
                 yield return UntilOffer();
                 if (_screen.RunResult != null) break;
                 var flow = _screen.Flow;
-                Assert.AreEqual(_screen.Run.State.BattleIndex + 1, flow.BattleNumber);
+                Assert.AreEqual($"{_screen.Run.State.BattleIndex + 1}/{_screen.Run.Data.BattleCount}", flow.PlaceValue);
                 Assert.IsTrue(host.Hidden > 0, "카드 화면이 뜨면 판을 감춘다");
 
                 var step = RunPlans.Next(_screen.Run, goal, skipped);

@@ -193,8 +193,8 @@ namespace DungeonGO2.CardScreen
         private void DrawTopBar(CardFlow flow, CardButton pressed)
         {
             PixelShapes.Panel(_p, 0, 0, ScreenLayout.Width, 24, Order);
-            _p.Text(G7, "전투", 3, 3, Palette.Stone3, Order);
-            _p.Text(G9, $"{flow.BattleNumber}/{flow.BattleCount}", 14, 12, Palette.White, Order, TextAlign.Center);
+            _p.Text(G7, flow.PlaceLabel, 3, 3, Palette.Stone3, Order);
+            _p.Text(G9, flow.PlaceValue, 14, 12, Palette.White, Order, TextAlign.Center);
             _p.Text(G9, flow.Title, 30, 8, Palette.Gold, Order);
             if (flow.Stage != CardStage.Offer) return;
 

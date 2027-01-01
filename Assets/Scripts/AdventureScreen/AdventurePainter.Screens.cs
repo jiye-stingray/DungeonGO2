@@ -586,7 +586,7 @@ namespace DungeonGO2.AdventureScreen
         }
 
         /// <summary>포기 확인 창의 글.</summary>
-        public static string ConfirmText(string place) => $"지금 모험을 패배로 끝낸다.\n간 만큼({place})\n보상은 받는다.\n되돌릴 수 없다.";
+        public static string ConfirmText(string place) => $"{place} 까지 간\n지금 모험을 패배로 끝낸다.\n되돌릴 수 없다.";
 
         /// <summary>포기 확인 창의 버튼 둘(취소, 포기하고 시작).</summary>
         public RectInt[] ConfirmButtons(string place)
@@ -657,6 +657,18 @@ namespace DungeonGO2.AdventureScreen
             Para(G9, text, 18, y + 5, Palette.White, 150, 12, 3);
             return h;
         }
+
+        /// <summary>저장 실패 띠. 저장 알림 띠와 같은 모양으로 보이는 화면의 아래쪽에 띄우고, 막지 않아 누를 자리가 없다.</summary>
+        private void WarningBand(string text, RectInt visible)
+        {
+            var h = 10 + 12 * TextWrap.Lines(G9, text, 150).Count;
+            _p.OrderOffset = WarningOrderOffset;
+            NoticeBand(text, Math.Min(ScreenLayout.Height, visible.yMax) - h - 6);
+            _p.OrderOffset = 0;
+        }
+
+        /// <summary>저장 실패 띠를 카드 화면과 전투 화면보다 위에 그리려고 순서에 더하는 값.</summary>
+        public const int WarningOrderOffset = 1000;
 
         /// <summary>포기 확인 창. 뒤는 팩 색표 안에서 한 단계 어둡게 그린 뒤다.</summary>
         private void Confirm(string place)

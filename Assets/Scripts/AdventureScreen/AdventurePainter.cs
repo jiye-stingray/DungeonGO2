@@ -67,7 +67,8 @@ namespace DungeonGO2.AdventureScreen
             return null;
         }
 
-        public void Draw(AdventureUi ui, ScreenFit fit, AdventureTarget? down, float now)
+        /// <param name="warning">저장 실패 띠의 글. 없으면 null.</param>
+        public void Draw(AdventureUi ui, ScreenFit fit, AdventureTarget? down, float now, string warning = null)
         {
             _p.Begin();
             _targets.Clear();
@@ -85,6 +86,18 @@ namespace DungeonGO2.AdventureScreen
             }
 
             _p.Tint = null;
+            if (warning != null) WarningBand(warning, visible);
+            _p.End();
+        }
+
+        /// <summary>저장 실패 띠만 그린다(전투나 카드 화면 위). 누를 자리는 없다.</summary>
+        public void DrawWarning(string warning, ScreenFit fit)
+        {
+            _p.Begin();
+            _targets.Clear();
+            _down = null;
+            _chosen = null;
+            if (warning != null) WarningBand(warning, fit.VisibleCanvas);
             _p.End();
         }
 
