@@ -312,6 +312,45 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(result.Err.TrimEnd().Split('\n'), Has.Length.EqualTo(1));
         }
 
+        /// <summary>--challenge 는 단계마다 줄을 나누고 이름에 단계를 붙인다. 0단계 줄은 --challenge 없이 돌린 것과 같다.</summary>
+        [Test]
+        public void Challenge_AddsOneRowPerLevelAndLevelZeroIsTheUsualAdventure()
+        {
+            var plain = Cli("--adventure", Chapter, "--games", "20", "--route", "random", "--format", "json");
+            var levels = Cli("--adventure", Chapter, "--games", "20", "--route", "random", "--challenge", "0,1", "--format", "json");
+            Assert.That(plain.Code, Is.EqualTo(0), plain.Err);
+            Assert.That(levels.Code, Is.EqualTo(0), levels.Err);
+            var rows = JsonNode.Parse(levels.Out)!["routes"]!.AsArray();
+            Assert.That(rows.Select(row => (string)row!["route"]!), Is.EqualTo(new[] { "random@c0", "random@c1" }));
+            var usual = JsonNode.Parse(plain.Out)!["routes"]![0]!;
+            var zero = rows[0]!.DeepClone();
+            zero["route"] = "random";
+            Assert.That(zero.ToJsonString(), Is.EqualTo(usual.ToJsonString()), "0단계 줄은 도전 없이 돌린 모험과 같다");
+        }
+
+        [Test]
+        public void Challenge_OutsideTheFileOrTwice_IsRejectedWithOneLine()
+        {
+            var file = Path.Combine(Path.GetTempPath(), "battlelab-one-challenge.json");
+            File.WriteAllText(file, "{\"levels\":[{\"level\":1,\"conditions\":[{\"kind\":\"EnemyAtkPercent\",\"value\":5}]}]}");
+            foreach (var args in new[]
+                     {
+                         new[] { "--challenge", "2", "--challenges", file },
+                         new[] { "--challenge", "1,1" },
+                         new[] { "--challenge", "-1" }
+                     })
+            {
+                var result = Cli(new[] { "--adventure", Chapter, "--games", "1" }.Concat(args).ToArray());
+                Assert.That(result.Code, Is.EqualTo(1), string.Join(" ", args));
+                Assert.That(result.Out, Is.Empty);
+                Assert.That(result.Err.TrimEnd().Split('\n'), Has.Length.EqualTo(1), result.Err);
+            }
+
+            var ok = Cli("--adventure", Chapter, "--games", "2", "--challenge", "1", "--challenges", file);
+            Assert.That(ok.Code, Is.EqualTo(0), ok.Err);
+            Assert.That(ok.Out, Does.Contain("random@c1"));
+        }
+
         [Test]
         public void MissingMonsterFolder_IsRejectedWithOneLine()
         {

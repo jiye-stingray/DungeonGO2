@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace DungeonGO2.AdventureScreen
 {
-    /// <summary>화면이 규칙에 넘기는 고르기. Index 는 문·선택지·유물·단련 줄의 순서다.</summary>
+    /// <summary>화면이 규칙에 넘기는 고르기. Index 는 문·선택지·유물·단련 줄의 순서이고, 새로 시작은 고른 도전 단계다.</summary>
     public enum PickKind { Door, Option, Continue, RestHeal, Train, TakeCoins, TakeHeal, Relic, SkipRelic, ContinueRun, NewRun, Home }
 
     public readonly struct AdventurePick : IEquatable<AdventurePick>
@@ -64,7 +64,13 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>포기 확인 창의 포기하고 시작.</summary>
         ConfirmGiveUp,
         /// <summary>시작 화면의 저장 알림 띠.</summary>
-        Notice
+        Notice,
+        /// <summary>시작 화면의 도전 단계 고르는 자리(누르면 단계 창이 열린다).</summary>
+        ChallengePicker,
+        /// <summary>단계 창의 한 줄(Index 단계).</summary>
+        ChallengeRow,
+        /// <summary>단계 창의 정하기.</summary>
+        ChallengeDone
     }
 
     public readonly struct AdventureTarget
@@ -108,6 +114,7 @@ namespace DungeonGO2.AdventureScreen
     /// <item>화면이 바뀐 뒤(단련 목록·확인 창을 열고 닫을 때 포함) <see cref="AdventureTimings.InputBlockSeconds"/> 동안 누른 것은 기억하지 않아, 그 뒤에 떼어도 고르지 않는다.</item>
     /// <item>한 번 누르면 바로 고른다. 누른 칸의 테두리를 한 프레임 밝힌 뒤 고른 것을 내놓는다. 문은 문짝이 열린 뒤, 유물은 "획득!" 을 보인 뒤다.</item>
     /// <item>예외: 유물 건너뛰기는 2초 안에 두 번, 진행 중인 모험이 있을 때 새로 시작은 확인 창을 거친다.</item>
+    /// <item>시작 화면의 도전 단계 창은 열고 닫을 때 입력을 다시 막는다. 창 안에서 열린 단계의 줄을 누르면 고른 단계만 바뀌고, 잠긴 줄은 눌리지 않는다.</item>
     /// <item>설명 창이 열린 동안의 탭은 창을 닫기만 한다(다른 유물 칸이면 그 창으로 바꾼다). 저장 알림 띠는 누르거나 다른 버튼을 누르면 닫힌다.</item>
     /// </list>
     /// </summary>
@@ -137,6 +144,10 @@ namespace DungeonGO2.AdventureScreen
         public int TrainPages => View is CampView camp ? Math.Max(1, (camp.TrainRows.Count + TrainRowsPerPage - 1) / TrainRowsPerPage) : 1;
         /// <summary>시작 화면의 포기 확인 창.</summary>
         public bool ConfirmOpen { get; private set; }
+        /// <summary>시작 화면의 도전 단계 창이 열려 있다.</summary>
+        public bool ChallengeListOpen { get; private set; }
+        /// <summary>시작 화면에서 고른 도전 단계. 새로 시작이 이 단계로 시작한다. 화면이 뜰 때마다 0(보통)이다.</summary>
+        public int Challenge { get; private set; }
         /// <summary>시작 화면의 저장 알림 띠를 닫았다.</summary>
         public bool NoticeClosed { get; private set; }
         public TooltipSource Tooltip { get; private set; }
@@ -162,6 +173,8 @@ namespace DungeonGO2.AdventureScreen
             TrainOpen = false;
             TrainPage = 0;
             ConfirmOpen = false;
+            ChallengeListOpen = false;
+            Challenge = 0;
             NoticeClosed = false;
             CloseTooltip();
             SkipArmedAt = null;
@@ -273,14 +286,29 @@ namespace DungeonGO2.AdventureScreen
                         ConfirmOpen = true;
                         ShownAt = now;
                     }
-                    else Pick(target, new AdventurePick(PickKind.NewRun), now);
+                    else Pick(target, new AdventurePick(PickKind.NewRun, Challenge), now);
                     return;
                 case AdventureButton.ConfirmCancel:
                     ConfirmOpen = false;
                     ShownAt = now;
                     return;
                 case AdventureButton.ConfirmGiveUp:
-                    Pick(target, new AdventurePick(PickKind.NewRun), now);
+                    Pick(target, new AdventurePick(PickKind.NewRun, Challenge), now);
+                    return;
+                case AdventureButton.ChallengePicker:
+                    if (View is StartView { ChallengeLocked: false })
+                    {
+                        ChallengeListOpen = true;
+                        ShownAt = now;
+                    }
+
+                    return;
+                case AdventureButton.ChallengeRow:
+                    if (View is StartView start && target.Index >= 0 && target.Index <= start.OpenUpTo) Challenge = target.Index;
+                    return;
+                case AdventureButton.ChallengeDone:
+                    ChallengeListOpen = false;
+                    ShownAt = now;
                     return;
             }
         }

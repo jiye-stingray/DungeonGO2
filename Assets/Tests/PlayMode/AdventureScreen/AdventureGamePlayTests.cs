@@ -352,7 +352,7 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
         private void AssertSameAsRulesOnly()
         {
             var a = _game.Adventure;
-            var rules = AdventureGameKit.RulesOnly(_game.Data, a.State.Start, a.RunSeed, _choices);
+            var rules = AdventureGameKit.RulesOnly(_game.Data, a.State.Start, a.RunSeed, _choices, a.State.Challenge);
             Assert.AreEqual(AdventureGameKit.Bytes(rules), AdventureGameKit.Bytes(a), "화면으로 한 모험과 규칙만 돌린 모험의 저장이 같다");
         }
 
@@ -381,6 +381,90 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             Assert.IsFalse(((StartView)_screen.View).HasRun, "이어하기가 없다");
             yield return Relaunch();
             Assert.IsFalse(((StartView)_screen.View).HasRun, "다시 켜도 이어하기가 없다");
+        }
+
+        /// <summary>
+        /// 보통으로 이기면 도전 1단계가 열리고 결과 창이 알린다. 결과 창에서 껐다 켜도 기록이 빠지거나 두 번 되지 않는다.
+        /// 열린 1단계를 시작 화면에서 골라 이기면 2단계가 열린다. 모험 중 막대와 이어하기에 단계가 보인다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Winning_opens_the_next_challenge_once_and_the_start_screen_picks_it()
+        {
+            yield return Launch();
+            var start = (StartView)_screen.View;
+            Assert.IsTrue(start.ChallengeLocked, "깬 적이 없으면 도전 단계가 잠겨 있다");
+            Assert.IsFalse(_screen.Painter.Targets.Any(target => target.Button == AdventureButton.ChallengePicker), "잠긴 자리는 누를 수 없다");
+            yield return PlayToResult();
+            Assert.AreEqual(AdventurePhase.Won, _game.Adventure.Phase, AdventureGameKit.Describe(_game.Adventure));
+            var chapter = _game.Data.Chapter.Id;
+            Assert.AreEqual(0, _game.Saved.Progress.ClearedOf(chapter), "보통을 깼다고 적는다");
+            Assert.AreEqual("도전 1단계가 열렸다!", ((AdventureResultView)_screen.View).Opened);
+
+            yield return Relaunch();
+            yield return PastBlock();
+            Tap(AdventureButton.ContinueRun);
+            yield return Frames(1f, 3);
+            var again = (AdventureResultView)_screen.View;
+            Assert.AreEqual("도전 1단계가 열렸다!", again.Opened, "껐다 켜도 결과 창의 알림이 그대로다");
+            Assert.AreEqual(0, _game.Saved.Progress.ClearedOf(chapter), "두 번 적지 않는다");
+            yield return PastBlock();
+            Tap(AdventureButton.Home);
+            yield return Frames(1f, 3);
+            Assert.AreEqual(0, _game.Saved.Progress.ClearedOf(chapter), "결과를 닫아도 기록이 남는다");
+            Assert.IsTrue(_game.ShowingStart, "결과를 닫으면 시작 화면이다");
+            Assert.IsNull(_game.Saved.Run, "결과를 닫으면 모험을 비운다");
+
+            yield return Relaunch();
+            start = (StartView)_screen.View;
+            Assert.IsFalse(start.HasRun, "이어할 모험이 없다");
+            Assert.AreEqual(1, start.OpenUpTo, "1단계까지 고를 수 있다");
+            yield return PastBlock();
+            Tap(AdventureButton.ChallengePicker);
+            yield return PastBlock();
+            TextLayoutCheck.AssertClean(_screen.Painter.Painter, _screen.Painter.TargetBoxes, _screen.Painter.WallCaps, "challenge_list");
+            Tap(AdventureButton.ChallengeRow, 1);
+            Assert.AreEqual(1, _screen.Ui.Challenge, "열린 줄을 누르면 그 단계를 고른다");
+            Tap(AdventureButton.ChallengeDone);
+            yield return PastBlock();
+            Assert.IsFalse(_screen.Ui.ChallengeListOpen, "정하기를 누르면 창이 닫힌다");
+            Assert.AreEqual(1, _screen.Ui.Challenge, "창을 닫아도 고른 단계가 남는다");
+            _choices.Clear();
+            var picks = new List<AdventurePick>();
+            _screen.Picked += picks.Add;
+            Tap(AdventureButton.NewRun);
+            yield return Frames(1f, 3);
+            _screen.Picked -= picks.Add;
+            Assert.IsFalse(_screen.Ui.ConfirmOpen, "이어할 모험이 없으면 확인 창 없이 시작한다");
+            CollectionAssert.AreEqual(new[] { new AdventurePick(PickKind.NewRun, 1) }, picks, "새로 시작은 고른 단계를 넘긴다");
+            Assert.AreEqual(1, _game.Adventure.State.Challenge, "고른 단계로 시작한다");
+            Assert.AreEqual(1, _game.Saved.Run.Adventure.Challenge, "단계를 저장한다");
+
+            yield return Relaunch();
+            Assert.AreEqual(1, ((StartView)_screen.View).RunChallenge, "이어하기에 단계가 보인다");
+            yield return PastBlock();
+            Tap(AdventureButton.ContinueRun);
+            yield return Frames(1f, 3);
+            yield return PlayToResult(() => CheckBar(1));
+            Assert.AreEqual(AdventurePhase.Won, _game.Adventure.Phase, AdventureGameKit.Describe(_game.Adventure));
+            AssertSameAsRulesOnly();
+            var result = (AdventureResultView)_screen.View;
+            Assert.AreEqual(1, result.Challenge);
+            Assert.AreEqual("도전 2단계가 열렸다!", result.Opened);
+            Assert.AreEqual(1, _game.Saved.Progress.ClearedOf(chapter));
+        }
+
+        /// <summary>런 막대가 보이는 화면이면 막대의 단계가 모험의 단계다.</summary>
+        private IEnumerator CheckBar(int challenge)
+        {
+            var bar = _screen.View switch
+            {
+                CrossroadView cross => cross.Bar,
+                EventView ev => ev.Bar,
+                CampView camp => camp.Bar,
+                _ => null
+            };
+            if (bar != null) Assert.AreEqual(challenge, bar.Challenge, "모험 중 막대에 단계가 보인다");
+            yield break;
         }
 
         [UnityTest]

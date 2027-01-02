@@ -84,7 +84,44 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
             ui.Activate(At(AdventureButton.ConfirmGiveUp), 1.1f);
             Assert.IsNull(Next(ui, 1.1f));
             ui.Activate(At(AdventureButton.ConfirmGiveUp), 1.31f);
-            Assert.AreEqual(new AdventurePick(PickKind.NewRun), Next(ui, 1.31f));
+            Assert.AreEqual(new AdventurePick(PickKind.NewRun, 0), Next(ui, 1.31f));
+        }
+
+        [Test]
+        public void ChallengeList_PicksOnlyOpenLevelsAndNewRunCarriesTheLevel()
+        {
+            var ui = new AdventureUi(new AdventureTimings());
+            ui.Show(new StartView { OpenUpTo = 2 }, 0f);
+            Assert.AreEqual(0, ui.Challenge, "화면이 뜨면 보통이다");
+            ui.Activate(At(AdventureButton.ChallengePicker), 1f);
+            Assert.IsTrue(ui.ChallengeListOpen);
+            ui.Activate(At(AdventureButton.ChallengeRow, 2), 1.2f);
+            Assert.AreEqual(0, ui.Challenge, "창이 막 열린 0.3초 안의 탭은 무시한다");
+            ui.Activate(At(AdventureButton.ChallengeRow, 3), 1.4f);
+            Assert.AreEqual(0, ui.Challenge, "열리지 않은 단계는 고르지 않는다");
+            ui.Activate(At(AdventureButton.ChallengeRow, 2), 1.5f);
+            Assert.AreEqual(2, ui.Challenge);
+            Assert.IsNull(Next(ui, 1.5f), "줄을 눌러도 모험을 시작하지 않는다");
+            ui.Activate(At(AdventureButton.ChallengeDone), 1.6f);
+            Assert.IsFalse(ui.ChallengeListOpen);
+            ui.Activate(At(AdventureButton.NewRun), 1.7f);
+            Assert.IsNull(Next(ui, 1.7f), "창을 닫은 0.3초 안의 탭은 무시한다");
+            ui.Activate(At(AdventureButton.NewRun), 2f);
+            Assert.AreEqual(new AdventurePick(PickKind.NewRun, 2), Next(ui, 2f), "새로 시작은 고른 단계로 시작한다");
+
+            ui.Show(new StartView { OpenUpTo = 2 }, 3f);
+            Assert.AreEqual(0, ui.Challenge, "다시 뜨면 보통으로 돌아간다");
+        }
+
+        [Test]
+        public void LockedChallengePicker_DoesNotOpen()
+        {
+            var ui = new AdventureUi(new AdventureTimings());
+            ui.Show(new StartView { OpenUpTo = 0 }, 0f);
+            ui.Activate(At(AdventureButton.ChallengePicker), 1f);
+            Assert.IsFalse(ui.ChallengeListOpen, "깬 적이 없으면 창이 열리지 않는다");
+            ui.Activate(At(AdventureButton.ChallengeRow, 1), 1.1f);
+            Assert.AreEqual(0, ui.Challenge);
         }
 
         [Test]

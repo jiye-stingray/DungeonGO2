@@ -231,13 +231,85 @@ namespace DungeonGO2.Tests.EditMode.Battle
         // 규칙 7 엘리트 특성
 
         [Test]
-        public void Traits_StartFromTheThirdChallengeOnTheFirstStage()
+        public void Traits_GoOnTheFirstStageOnlyWhenAsked()
         {
             var traits = Book.Traits;
-            Assert.IsFalse(traits.AppliesAt(0, 0));
-            Assert.IsFalse(traits.AppliesAt(0, 2));
-            Assert.IsTrue(traits.AppliesAt(0, 3));
-            Assert.IsTrue(traits.AppliesAt(1, 0));
+            Assert.IsFalse(traits.AppliesAt(0, false));
+            Assert.IsTrue(traits.AppliesAt(0, true));
+            Assert.IsTrue(traits.AppliesAt(1, false));
+            Assert.IsTrue(traits.AppliesAt(2, true));
+            Assert.Throws<ArgumentException>(() => traits.AppliesAt(-1, true));
+        }
+
+        // 도전 단계가 적에게 얹는 조정(11 규칙 9)
+
+        [Test]
+        public void Tuning_MultipliesHpAndAtkAfterTheDepthScalingAndRoundsDown()
+        {
+            var monster = Book.Monster("mon_goblin");
+            var plain = EncounterAssembler.Assemble(Book, Book.Encounter("enc_goblin_pair"), 3, 1).Foes[0].Setup.BaseStats;
+            // 시험이 정한 비율. 데이터의 도전 단계 수치와 상관없다.
+            var tuned = EncounterAssembler.Assemble(Book, Book.Encounter("enc_goblin_pair"), 3, 1, null, new EnemyTuning(15, 10, false)).Foes[0].Setup.BaseStats;
+
+            Assert.AreEqual(plain[StatType.Hp].Tenths * 115 / 100, tuned[StatType.Hp].Tenths);
+            Assert.AreEqual(plain[StatType.Atk].Tenths * 110 / 100, tuned[StatType.Atk].Tenths);
+            foreach (var stat in new[] { StatType.Def, StatType.Spd, StatType.CritRate, StatType.Dodge }) Assert.AreEqual(plain[stat], tuned[stat], stat.ToString());
+            Assert.AreSame(monster.Pattern, EncounterAssembler.Assemble(Book, Book.Encounter("enc_goblin_pair"), 3, 1, null, new EnemyTuning(15, 10, true)).Foes[0].Setup.Pattern);
+        }
+
+        [Test]
+        public void Tuning_RoundsDownInTenths()
+        {
+            var stats = new StatBlock(stat => stat == StatType.Hp ? StatNumber.FromTenths(3333) : stat == StatType.Atk ? StatNumber.FromTenths(77) : StatNumber.FromTenths(10));
+            var tuned = new EnemyTuning(15, 10, false).Apply(stats);
+            // 3333 × 1.15 = 3832.95, 77 × 1.1 = 84.7
+            Assert.AreEqual(StatNumber.FromTenths(3832), tuned[StatType.Hp]);
+            Assert.AreEqual(StatNumber.FromTenths(84), tuned[StatType.Atk]);
+        }
+
+        [Test]
+        public void Tuning_NoneChangesNothing()
+        {
+            var plain = EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 14, 1);
+            var none = EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 14, 1, null, EnemyTuning.None);
+            Assert.IsTrue(EnemyTuning.None.ChangesNothing);
+            Assert.AreEqual(HpAtk(plain.Foes[0].Setup.BaseStats), HpAtk(none.Foes[0].Setup.BaseStats));
+            Assert.AreSame(plain.Foes[0].Setup.Pattern, none.Foes[0].Setup.Pattern);
+            Assert.Throws<ArgumentException>(() => new EnemyTuning(-100, 0, false));
+        }
+
+        [Test]
+        public void Tuning_StartsOnlyTheBossAtItsSecondPhase()
+        {
+            var king = Book.Monster("mon_slime_king");
+            Assert.GreaterOrEqual(king.Pattern.Phases.Count, 2, "the boss of chapter 1 has a second phase");
+            var party = EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 14, 1, null, new EnemyTuning(0, 0, true));
+            var pattern = party.Foes[0].Setup.Pattern;
+
+            Assert.AreEqual(king.Pattern.Phases.Count - 1, pattern.Phases.Count);
+            Assert.AreEqual(100, pattern.Phases[0].HpBelowPercent);
+            CollectionAssert.AreEqual(king.Pattern.Phases[1].Actions, pattern.Phases[0].Actions);
+            Assert.AreEqual(HpAtk(EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 14, 1).Foes[0].Setup.BaseStats), HpAtk(party.Foes[0].Setup.BaseStats));
+            foreach (var foe in party.Foes.Skip(1)) Assert.AreSame(foe.Monster.Pattern, foe.Setup.Pattern, foe.Monster.Id);
+        }
+
+        [Test]
+        public void Pattern_StartingAtALaterPhaseDropsTheEarlierOnes()
+        {
+            var pattern = new PatternDef("p", new[] { new PatternPhase(100, new[] { "a" }), new PatternPhase(60, new[] { "b", "basic" }), new PatternPhase(30, new[] { "c" }) });
+
+            Assert.AreSame(pattern, pattern.StartingAt(0));
+            var second = pattern.StartingAt(1);
+            Assert.AreEqual("p", second.Id);
+            CollectionAssert.AreEqual(new[] { 100, 30 }, second.Phases.Select(phase => phase.HpBelowPercent));
+            CollectionAssert.AreEqual(new[] { "b", "basic" }, second.Phases[0].Actions);
+            CollectionAssert.AreEqual(new[] { "c" }, second.Phases[1].Actions);
+            var last = pattern.StartingAt(5);
+            CollectionAssert.AreEqual(new[] { 100 }, last.Phases.Select(phase => phase.HpBelowPercent));
+            CollectionAssert.AreEqual(new[] { "c" }, last.Phases[0].Actions);
+            var one = PatternOf("a");
+            Assert.AreSame(one, one.StartingAt(1));
+            Assert.Throws<ArgumentException>(() => pattern.StartingAt(-1));
         }
 
         [Test]
@@ -270,9 +342,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.Throws<ArgumentException>(() => EncounterAssembler.Assemble(Book, Book.Encounter("enc_goblin_pair"), 1, 1, Book.Traits["trait_tough"]));
         }
 
-        private static BattleTestKit Fight(string encounter, int depth, EliteTraitDef trait = null, int playerHp = 100000, int playerAtk = 1)
+        private static BattleTestKit Fight(string encounter, int depth, EliteTraitDef trait = null, int playerHp = 100000, int playerAtk = 1, EnemyTuning tuning = null)
         {
-            var party = EncounterAssembler.Assemble(Book, Book.Encounter(encounter), depth, 1, trait);
+            var party = EncounterAssembler.Assemble(Book, Book.Encounter(encounter), depth, 1, trait, tuning);
             return new BattleTestKit(party.ApplyTo(Setup(Player(hp: playerHp, atk: playerAtk))));
         }
 
@@ -369,6 +441,26 @@ namespace DungeonGO2.Tests.EditMode.Battle
             // 50% 단계는 roar 부터 시작하고, 에너지가 모자란 동안은 일반 공격하며 자리를 지킨다.
             CollectionAssert.AreEqual(new[] { "basic", "basic", "slam", "basic", "basic", "roar", "basic", "basic", "slam", "basic", "basic" }, actions);
             Assert.AreEqual(1, king.PatternPhase);
+        }
+
+        /// <summary>두 번째 단계로 시작한 보스는 첫 스킬부터 그 단계의 순서로 스킬을 쓰고, HP 가 줄어도 단계가 바뀌지 않는다.</summary>
+        [Test]
+        public void SlimeKingFromTheSecondPhase_UsesItsSkillsInThatOrder()
+        {
+            var kit = Fight("enc_slime_king", 14, tuning: new EnemyTuning(0, 0, true));
+            var king = kit.Unit(1);
+            kit.On(TriggerType.TurnEnd, 1, () =>
+            {
+                if (kit.Choices(1).Length == 3) kit.DealPiercing(1, king.CurrentHp - king.MaxHp / 3, 0);
+            });
+            while (kit.Choices(1).Length < 14) kit.Step();
+
+            var skills = kit.Choices(1).Where(choice => choice.SkillInstanceId != null)
+                .Select(choice => king.Skills.Single(skill => skill.InstanceId == choice.SkillInstanceId).Def.Id).ToList();
+            var order = Book.Monster("mon_slime_king").Pattern.Phases[1].Actions.Where(action => action != PatternPhase.BasicAttack).ToList();
+            Assert.IsNotEmpty(skills);
+            CollectionAssert.AreEqual(Enumerable.Range(0, skills.Count).Select(i => order[i % order.Count]), skills);
+            Assert.AreEqual(0, king.PatternPhase);
         }
     }
 }

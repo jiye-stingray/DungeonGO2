@@ -230,7 +230,7 @@ namespace DungeonGO2.Adventure
             IEnumerable<Room> rooms, IEnumerable<Door> doors, IEnumerable<AdventureGain> gains, AugmentOffer offer, int? pendingPick, IEnumerable<string> relicOffer)
         {
             if (string.IsNullOrEmpty(chapterId)) throw new ArgumentException("chapterId is empty");
-            if (challenge != 0) throw new ArgumentException("only challenge 0 is supported");
+            if (challenge < 0) throw new ArgumentException("challenge is negative");
             RunSeed = runSeed;
             ChapterId = chapterId;
             Challenge = challenge;
@@ -255,7 +255,7 @@ namespace DungeonGO2.Adventure
 
         public int RunSeed { get; }
         public string ChapterId { get; }
-        /// <summary>도전 단계. 지금은 0 만 있다(규칙 9).</summary>
+        /// <summary>도전 단계(규칙 9). 0 이 보통이고, 모험을 시작할 때 정해 바뀌지 않는다.</summary>
         public int Challenge { get; }
         public AdventureStart Start { get; }
         public AdventurePhase Phase { get; }

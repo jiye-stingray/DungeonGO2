@@ -36,6 +36,8 @@ namespace DungeonGO2.BattleLab
             ["--games"] = (request, value) => request.Options.Games = Int(value, 1),
             ["--seed"] = (request, value) => request.Options.Seed = Int(value, int.MinValue),
             ["--route"] = (request, value) => AddRoutes(request.Options, value),
+            ["--challenge"] = (request, value) => AddChallenges(request.Options, value),
+            ["--challenges"] = (request, value) => request.Options.Challenges = value,
             ["--threads"] = (request, value) => request.Options.Threads = Int(value, 1),
             ["--format"] = (request, value) =>
             {
@@ -114,6 +116,17 @@ namespace DungeonGO2.BattleLab
             if (options.Routes.Count == 0) AddRoutes(options, string.Join(",", AdventureRoutes.Names));
             LabCli.CheckLastSeed(options.Seed, options.Games);
             return request;
+        }
+
+        /// <summary>쉼표로 나눈 도전 단계(0,1,2). 범위는 데이터를 읽은 뒤 본다.</summary>
+        private static void AddChallenges(AdventureOptions options, string value)
+        {
+            foreach (var text in value.Split(','))
+            {
+                if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var level)) throw new ArgumentException("--challenge must be whole numbers 0 or more: " + text);
+                if (options.ChallengeLevels.Contains(level)) throw new ArgumentException("--challenge has " + level + " twice");
+                options.ChallengeLevels.Add(level);
+            }
         }
 
         private static void AddRoutes(AdventureOptions options, string value)

@@ -50,6 +50,8 @@ namespace DungeonGO2.AdventureScreen
         public int MaxHp;
         /// <summary>얻은 순서. 9개까지 든다.</summary>
         public IReadOnlyList<RelicBadge> Relics = new RelicBadge[0];
+        /// <summary>이 모험의 도전 단계. 0 이 보통이다.</summary>
+        public int Challenge;
     }
 
     // ---------------------------------------------------------------- 갈림길
@@ -222,6 +224,10 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>14장까지.</summary>
         public IReadOnlyList<ResultCardView> Cards = new ResultCardView[0];
         public IReadOnlyList<RelicBadge> Relics = new RelicBadge[0];
+        /// <summary>이 모험의 도전 단계. 0 이 보통이다.</summary>
+        public int Challenge;
+        /// <summary>이 승리로 새로 열린 단계의 알림("도전 2단계가 열렸다!"). 없으면 null.</summary>
+        public string Opened;
 
         public int TotalRooms => RoomsPerStage * Stages;
     }
@@ -231,8 +237,31 @@ namespace DungeonGO2.AdventureScreen
     /// <summary>저장을 읽을 때 생긴 일. 11-1 의 알림 셋.</summary>
     public enum SaveNotice { None, RestoredPrevious, StartedOver, RunDiscarded }
 
+    /// <summary>도전 단계를 고르는 창의 한 줄(단계 하나).</summary>
+    public sealed class ChallengeRowView
+    {
+        public int Level;
+        /// <summary>"보통", "1단계".</summary>
+        public string Name;
+        /// <summary>이 단계가 더하는 조건("적 Atk +10%"). 보통은 "조건 없음" 이다.</summary>
+        public string Added;
+        /// <summary>고를 수 있다. 아니면 잠긴 줄이다.</summary>
+        public bool Open;
+    }
+
     public sealed class StartView : AdventureView
     {
+        /// <summary>도전 단계 0(보통)부터 가장 높은 단계까지. 비어 있으면 고르는 자리를 그리지 않는다.</summary>
+        public IReadOnlyList<ChallengeRowView> Challenges = new ChallengeRowView[0];
+        /// <summary>고를 수 있는 가장 높은 단계. 0 이면 챕터를 깬 적이 없어 고르는 자리가 잠겨 있다.</summary>
+        public int OpenUpTo;
+        /// <summary>잠긴 고르는 자리의 글("챕터를 깨면 도전 단계가 열린다").</summary>
+        public string LockedText;
+        /// <summary>이어할 모험의 도전 단계. 이어할 모험이 없거나 보통이면 0 이다.</summary>
+        public int RunChallenge;
+
+        public bool ChallengeLocked => OpenUpTo == 0;
+
         /// <summary>이어할 모험의 요약("스테이지 2 · 방 3 · HP 640/1000"). 이어할 모험이 없으면 null.</summary>
         public string Summary;
         /// <summary>포기 확인 창의 "간 만큼(스테이지 2 · 방 3)" 에 드는 자리.</summary>

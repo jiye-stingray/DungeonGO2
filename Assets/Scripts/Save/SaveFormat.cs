@@ -79,10 +79,11 @@ namespace DungeonGO2.Save
     {
         public const string FormatName = "dungeongo2-save";
         /// <summary>지금 형식 버전. 모양을 바꾸면 올리고 <see cref="Migrations"/> 에 옛 버전에서 오는 단계를 더한다.</summary>
-        public const int LatestVersion = 2;
+        public const int LatestVersion = 3;
 
         /// <summary>
-        /// 버전 1 → 2. 모양은 그대로이고 run.adventure 는 null 이어야 한다. 내용을 버전 1 로 다시 쓴 바이트의 검사합이 파일의 것과 같은지 본다.
+        /// 버전 1 → 2. 모양은 그대로이고 run.adventure 는 null 이어야 한다. 내용을 버전 1 로 다시 쓴 바이트의 검사합이 파일의 것과 같은지 본 뒤,
+        /// 같은 내용을 버전 2 로 다시 쓴다(검사합도 버전 2 의 것이 된다).
         /// </summary>
         public static SaveMigration FromVersion1 { get; } = new SaveMigration(1, root =>
         {
@@ -93,21 +94,42 @@ namespace DungeonGO2.Save
                 if (adventure != null && !IsNull(adventure)) throw new ArgumentException("run.adventure must be null in version 1");
             }
 
-            var file = ReadLatest(root, out var checksum);
+            var file = ReadShape(root, 1, out var checksum);
             if (file.Data.Run != null && file.Data.Run.IsAdventure) throw new ArgumentException("version 1 has no adventure");
-            if (new SaveFormat(1, System.Array.Empty<SaveMigration>()).Checksum(file.Data, file.Seq) != checksum)
+            if (Old(1).Checksum(file.Data, file.Seq) != checksum)
             {
                 throw new SaveFormatException(SaveProblem.ChecksumMismatch, "the version 1 checksum does not match the content");
             }
 
-            return root;
+            return Parse(Old(2).Write(file.Data, file.Seq));
         });
 
         /// <summary>
-        /// 게임이 쓰는 형식. 버전 2 는 run.adventure 에 모험을 담는다. 버전 1 은 run.adventure 가 늘 null 이라 모양이 같고,
-        /// 옮기기(<see cref="FromVersion1"/>)가 버전 1 의 검사합을 본다.
+        /// 버전 2 → 3. 버전 3 은 런 밖의 모험 기록(progress)과 런의 기록 올림(run.raisedRecord)을 더한다. 버전 2 의 검사합을 본 뒤 버전 3 으로 다시 쓴다.
+        /// 기록이 없던 버전 2 에서 이긴 채 결과 창에 있던 모험은 그 승리를 지금 기록한다. 그래서 옮긴 뒤 결과 창이 새로 열린 단계를 알린다.
         /// </summary>
-        public static SaveFormat Current { get; } = new SaveFormat(LatestVersion, new[] { FromVersion1 });
+        public static SaveMigration FromVersion2 { get; } = new SaveMigration(2, root =>
+        {
+            var file = ReadShape(root, 2, out var checksum);
+            if (Old(2).Checksum(file.Data, file.Seq) != checksum)
+            {
+                throw new SaveFormatException(SaveProblem.ChecksumMismatch, "the version 2 checksum does not match the content");
+            }
+
+            var data = file.Data;
+            var run = data.Run;
+            if (run != null && run.IsAdventure && run.Adventure.Phase == AdventurePhase.Won) data = data.WithRun(null).WithAdventure(run.Adventure);
+            return Parse(Old(3).Write(data, file.Seq));
+        });
+
+        /// <summary>
+        /// 게임이 쓰는 형식. 버전 2 는 run.adventure 에 모험을, 버전 3 은 progress 에 런 밖의 모험 기록을 담는다.
+        /// 옛 버전은 옮기기(<see cref="FromVersion1"/>, <see cref="FromVersion2"/>)가 그 버전의 검사합을 본 뒤 한 버전씩 올린다.
+        /// </summary>
+        public static SaveFormat Current { get; } = new SaveFormat(LatestVersion, new[] { FromVersion1, FromVersion2 });
+
+        /// <summary>옮기기가 쓰는 옛 버전의 쓰기. 옮기기 단계는 없다.</summary>
+        private static SaveFormat Old(int version) => new SaveFormat(version, System.Array.Empty<SaveMigration>());
 
         private readonly Dictionary<int, SaveMigration> _migrations;
 
@@ -161,8 +183,9 @@ namespace DungeonGO2.Save
                     .Add("speed", JsonNode.Of(data.Settings.Speed))
                     .Add("autoBattle", JsonNode.Of(data.Settings.AutoBattle)))
                 .Add("characters", Characters(data.Characters))
-                .Add("pets", Pets(data.Pets))
-                .Add("run", data.Run == null ? JsonLiteral.Null : Run(data.Run));
+                .Add("pets", Pets(data.Pets));
+            if (Version >= 3) root.Add("progress", Progress(data.Progress));
+            root.Add("run", data.Run == null ? JsonLiteral.Null : Run(data.Run, Version));
             return new UTF8Encoding(false, true).GetBytes(root.ToJson());
         }
 
@@ -206,7 +229,7 @@ namespace DungeonGO2.Save
             string checksum;
             try
             {
-                file = ReadLatest(root, out checksum);
+                file = ReadShape(root, Version, out checksum);
             }
             catch (ArgumentException e)
             {
@@ -236,9 +259,11 @@ namespace DungeonGO2.Save
             return file;
         }
 
-        private static SavedFile ReadLatest(XElement root, out string checksum)
+        /// <summary>그 버전의 모양으로 엄격하게 읽는다. 버전 3 부터 progress 와 run.raisedRecord 가 있다.</summary>
+        private static SavedFile ReadShape(XElement root, int version, out string checksum)
         {
-            Object(root, "save", "format", "version", "seq", "checksum", "settings", "characters", "pets", "run");
+            if (version >= 3) Object(root, "save", "format", "version", "seq", "checksum", "settings", "characters", "pets", "progress", "run");
+            else Object(root, "save", "format", "version", "seq", "checksum", "settings", "characters", "pets", "run");
             checksum = Text(Field(root, "checksum"), "checksum");
             var settings = Object(Field(root, "settings"), "settings", "speed", "autoBattle");
             var run = Field(root, "run");
@@ -246,7 +271,27 @@ namespace DungeonGO2.Save
                 new GameSettings(Whole(Field(settings, "speed"), "settings.speed"), Bool(Field(settings, "autoBattle"), "settings.autoBattle")),
                 ReadCharacters(Field(root, "characters")),
                 ReadPets(Field(root, "pets")),
-                IsNull(run) ? null : ReadRun(run)));
+                IsNull(run) ? null : ReadRun(run, version),
+                version >= 3 ? ReadProgress(Field(root, "progress")) : null));
+        }
+
+        /// <summary>
+        /// 모험 기록. 챕터 키를 JSON 객체의 칸 이름으로 쓰지 않고 객체의 목록으로 적는다(가진 캐릭터와 같은 이유). 챕터 키 순서다.
+        /// </summary>
+        private static JsonNode Progress(AdventureProgress progress) =>
+            new JsonObject().Add("challenges", new JsonArray(progress.Cleared.Select(pair => new JsonObject()
+                .Add("chapterId", JsonNode.Of(pair.Key))
+                .Add("cleared", JsonNode.Of(pair.Value)))));
+
+        private static AdventureProgress ReadProgress(XElement element)
+        {
+            Object(element, "progress", "challenges");
+            return new AdventureProgress(Array(Field(element, "challenges"), "progress.challenges").Select((chapter, i) =>
+            {
+                var what = "progress.challenges[" + i + "]";
+                Object(chapter, what, "chapterId", "cleared");
+                return new KeyValuePair<string, int>(Text(Field(chapter, "chapterId"), what + ".chapterId"), Whole(Field(chapter, "cleared"), what + ".cleared"));
+            }).ToList());
         }
 
         /// <summary>
@@ -296,7 +341,15 @@ namespace DungeonGO2.Save
             return new PetCollection(owned, slots);
         }
 
-        private static JsonNode Run(SavedRun run)
+        private static JsonNode Run(SavedRun run, int version)
+        {
+            var node = RunBody(run);
+            // 버전 3 부터 이긴 모험이 깬 단계를 올렸는지 적는다. 시험 런과 끝나지 않은 모험은 false 다.
+            if (version >= 3) node.Add("raisedRecord", JsonNode.Of(run.RaisedRecord));
+            return node;
+        }
+
+        private static JsonObject RunBody(SavedRun run)
         {
             if (run.IsAdventure) return new JsonObject().Add("runId", JsonNode.Of(run.RunId)).Add("state", JsonLiteral.Null).Add("adventure", Adventure(run.Adventure));
             var s = run.State;
@@ -323,13 +376,16 @@ namespace DungeonGO2.Save
             return new JsonObject().Add("runId", JsonNode.Of(run.RunId)).Add("state", state).Add("adventure", JsonLiteral.Null);
         }
 
-        private static SavedRun ReadRun(XElement element)
+        private static SavedRun ReadRun(XElement element, int version)
         {
-            Object(element, "run", "runId", "state", "adventure");
+            if (version >= 3) Object(element, "run", "runId", "state", "adventure", "raisedRecord");
+            else Object(element, "run", "runId", "state", "adventure");
+            var raised = version >= 3 && Bool(Field(element, "raisedRecord"), "run.raisedRecord");
             var adventureField = Field(element, "adventure");
             var stateField = Field(element, "state");
             if (IsNull(stateField) == IsNull(adventureField)) throw Bad("run holds exactly one of state and adventure");
-            if (!IsNull(adventureField)) return new SavedRun(Text(Field(element, "runId"), "run.runId"), ReadAdventure(adventureField));
+            if (!IsNull(adventureField)) return new SavedRun(Text(Field(element, "runId"), "run.runId"), ReadAdventure(adventureField), raised);
+            if (raised) throw Bad("a trial run does not raise the adventure record");
             var s = Object(stateField, "run.state", "runSeed", "phase", "battleIndex", "hp", "maxHp", "nextOrder", "owned", "offer", "pendingPick", "picks");
             var owned = Array(Field(s, "owned"), "run.state.owned").Select((card, i) =>
             {

@@ -56,9 +56,19 @@ namespace DungeonGO2.AdventureScreen
                 Coins = a.Coins,
                 Hp = a.Hp,
                 MaxHp = a.MaxHp,
-                Relics = Relics(a)
+                Relics = Relics(a),
+                Challenge = a.State.Challenge
             };
         }
+
+        /// <summary>도전 단계의 이름. 0 은 "보통", 나머지는 "3단계".</summary>
+        public static string ChallengeName(int level) => level == 0 ? "보통" : level + "단계";
+
+        /// <summary>런 막대의 단계 표시. 0 은 "보통", 나머지는 "도전 3".</summary>
+        public static string ChallengeBadge(int level) => level == 0 ? "보통" : "도전 " + level;
+
+        /// <summary>결과 창 위 판의 단계 표시. 0 은 "보통", 나머지는 "도전 3단계".</summary>
+        public static string ChallengeTitle(int level) => level == 0 ? "보통" : $"도전 {level}단계";
 
         public IReadOnlyList<RelicBadge> Relics(AdventureSession a) => a.Relics.Select(owned => Badge(owned.Relic, Origin(a, owned.Depth))).ToList();
 
@@ -356,7 +366,8 @@ namespace DungeonGO2.AdventureScreen
 
         // ---------------------------------------------------------------- 결과
 
-        public AdventureResultView Result(AdventureSession a)
+        /// <param name="raisedRecord">이 승리가 챕터의 깬 단계를 올렸다(저장이 기록한 것). 그러면 새로 열린 단계를 알린다.</param>
+        public AdventureResultView Result(AdventureSession a, bool raisedRecord = false)
         {
             var won = a.Phase == AdventurePhase.Won;
             var last = a.Rooms.LastOrDefault();
@@ -385,9 +396,15 @@ namespace DungeonGO2.AdventureScreen
                         Description = evolved ? _texts.Evolved(card) : _texts.Line(card, owned.Level)
                     };
                 }).ToList(),
-                Relics = Relics(a)
+                Relics = Relics(a),
+                Challenge = a.State.Challenge,
+                Opened = won && raisedRecord ? OpenedText(a.Data.Challenges, a.State.Challenge) : null
             };
         }
+
+        /// <summary>그 단계로 처음 이겼을 때의 알림. 다음 단계가 있으면 그 단계가 열렸다고, 가장 높은 단계면 모두 깼다고 적는다.</summary>
+        public static string OpenedText(ChallengeBook book, int wonAt) =>
+            wonAt < book.MaxLevel ? $"도전 {wonAt + 1}단계가 열렸다!" : $"도전 {book.MaxLevel}단계까지 모두 깼다!";
 
         /// <summary>받침 없는 말 뒤면 "를", 있으면 "을".</summary>
         private static string Object(string word)
@@ -399,12 +416,28 @@ namespace DungeonGO2.AdventureScreen
 
         // ---------------------------------------------------------------- 시작
 
+        /// <summary>잠긴 고르는 자리의 글.</summary>
+        public const string ChallengeLockedText = "챕터를 깨면 도전 단계가 열린다";
+
         /// <summary>시작 화면. adventure 가 null 이면 이어할 모험이 없다.</summary>
-        public StartView Start(AdventureSession adventure, SaveNotice notice, string characterId, IEnumerable<PetDef> pets)
+        /// <param name="challenges">도전 단계 정의. null 이면 고르는 자리를 그리지 않는다.</param>
+        /// <param name="cleared">이 챕터에서 깬 가장 높은 단계(런 밖 기록). 깬 적이 없으면 null.</param>
+        public StartView Start(AdventureSession adventure, SaveNotice notice, string characterId, IEnumerable<PetDef> pets, ChallengeBook challenges = null, int? cleared = null)
         {
             var units = _art.card.units;
+            var open = challenges?.OpenUpTo(cleared) ?? 0;
             return new StartView
             {
+                Challenges = challenges == null ? new ChallengeRowView[0] : Enumerable.Range(0, challenges.MaxLevel + 1).Select(level => new ChallengeRowView
+                {
+                    Level = level,
+                    Name = ChallengeName(level),
+                    Added = level == 0 ? "조건 없음" : string.Join(" · ", challenges.Added[level - 1].Select(condition => condition.Text)),
+                    Open = level <= open
+                }).ToList(),
+                OpenUpTo = open,
+                LockedText = ChallengeLockedText,
+                RunChallenge = adventure?.State.Challenge ?? 0,
                 Summary = adventure == null ? null : $"{Place(adventure)} · HP {adventure.Hp}/{adventure.MaxHp}",
                 Place = adventure == null ? null : Place(adventure),
                 Notice = notice,

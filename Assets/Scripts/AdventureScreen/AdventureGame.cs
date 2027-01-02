@@ -47,6 +47,8 @@ namespace DungeonGO2.AdventureScreen
         public TextAsset events;
         [Tooltip("모험 전투의 틀(adventure-battle.json)")]
         public TextAsset adventureBattle;
+        [Tooltip("도전 단계(challenges.json)")]
+        public TextAsset challenges;
 
         /// <summary>저장 실패 띠를 보이는 시간(초).</summary>
         public float warningSeconds = 4f;
@@ -128,7 +130,8 @@ namespace DungeonGO2.AdventureScreen
                 Relics = relics.bytes,
                 Chapter = chapter.bytes,
                 Events = events.bytes,
-                Battle = adventureBattle.bytes
+                Battle = adventureBattle.bytes,
+                Challenges = challenges.bytes
             };
             if (EditFiles != null) files = EditFiles(files);
             _data = AdventureData.Read(files);
@@ -215,10 +218,13 @@ namespace DungeonGO2.AdventureScreen
             }
         }
 
-        /// <summary>지금 상태를 저장한다. 실패하면 띠를 띄우고 게임은 이어 간다.</summary>
+        /// <summary>
+        /// 지금 상태를 저장한다. 실패하면 띠를 띄우고 게임은 이어 간다.
+        /// 이긴 모험은 처음 담길 때 한 번만 런 밖 기록(깬 도전 단계)에 들어간다. 저장이 실패해도 지금 상태(기록 포함)를 들고 있다가 다음 저장에 쓴다.
+        /// </summary>
         private void Save()
         {
-            var data = Saved.WithRun(Adventure == null ? null : SavedRun.Of(Adventure));
+            var data = Saved.WithAdventure(Adventure?.State);
             SaveCount++;
             try
             {
@@ -265,7 +271,7 @@ namespace DungeonGO2.AdventureScreen
             ShowingStart = true;
             var start = StartOf(Saved);
             var petDefs = _data.Loadout(start).Pets.Where(pet => pet != null).Select(pet => pet.Def);
-            screen.Show(_views.Start(Adventure, _notice, start.CharacterId, petDefs));
+            screen.Show(_views.Start(Adventure, _notice, start.CharacterId, petDefs, _data.Challenges, Saved.Progress.ClearedOf(_data.Chapter.Id)));
             TurnShown?.Invoke();
         }
 
@@ -301,7 +307,7 @@ namespace DungeonGO2.AdventureScreen
                 case AdventurePhase.Treasure:
                 case AdventurePhase.Rest: screen.Show(_views.Camp(a)); break;
                 case AdventurePhase.Won:
-                case AdventurePhase.Lost: screen.Show(_views.Result(a)); break;
+                case AdventurePhase.Lost: screen.Show(_views.Result(a, Saved.Run != null && Saved.Run.RaisedRecord)); break;
                 default: throw new InvalidOperationException("no screen for " + a.Phase);
             }
 
@@ -319,11 +325,14 @@ namespace DungeonGO2.AdventureScreen
         private IReadOnlyDictionary<string, PetDef> PetsOf(AdventureSession a) =>
             _data.Loadout(a.State.Start).Pets.Where(pet => pet != null).ToDictionary(pet => pet.Def.Id, pet => pet.Def);
 
-        /// <summary>새 모험을 시작한다. 진행 중인 모험은 포기(패배)로 끝낸다.</summary>
-        private void NewRun()
+        /// <summary>
+        /// 새 모험을 그 도전 단계로 시작한다. 진행 중인 모험은 포기(패배)로 끝낸다. 열리지 않은 단계는 고를 수 없으므로, 열린 가장 높은 단계로 낮춘다.
+        /// </summary>
+        private void NewRun(int challenge)
         {
+            var open = _data.Challenges.OpenUpTo(Saved.Progress.ClearedOf(_data.Chapter.Id));
             Adventure?.Abandon();
-            Adventure = new AdventureSession(_data, StartOf(Saved), NewSeed());
+            Adventure = new AdventureSession(_data, StartOf(Saved), NewSeed(), Math.Max(0, Math.Min(open, challenge)));
             _notice = ScreenNotice.None;
             Save();
             Enter();
@@ -334,7 +343,7 @@ namespace DungeonGO2.AdventureScreen
             switch (pick.Kind)
             {
                 case PickKind.NewRun:
-                    NewRun();
+                    NewRun(pick.Index);
                     return;
                 case PickKind.ContinueRun:
                     if (Adventure == null) return;
