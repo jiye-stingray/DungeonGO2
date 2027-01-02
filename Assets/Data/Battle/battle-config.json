@@ -1,0 +1,26 @@
+{
+    "maxEnemies": 5,
+    "maxRounds": 50,
+    "speedOptions": [1, 2, 3],
+    "damage": { "defenseConstant": 100, "minDamage": 1, "variancePercent": 5 },
+    "autoBattlePolicy": { "skillPriority": "HighestCost", "healThresholdPercent": 50, "preferAoeWhenEnemies": 3, "energyUse": "Rotate", "healFirst": true },
+    "statLimits": {
+        "hp": { "min": 1, "max": null },
+        "atk": { "min": 1, "max": null },
+        "def": { "min": 1, "max": null },
+        "spd": { "min": 1, "max": null },
+        "critRate": { "min": 0, "max": 100 },
+        "critDmg": { "min": 150, "max": 500 },
+        "dodge": { "min": 0, "max": 60 },
+        "accuracy": { "min": 0, "max": 100 },
+        "energyMax": { "min": 0, "max": null },
+        "energyGainPerTurn": { "min": 0, "max": null },
+        "energyGainPerBasic": { "min": 0, "max": null },
+        "dmgDealt": { "min": 0, "max": null },
+        "dmgTaken": { "min": -70, "max": null },
+        "skillDmg": { "min": 0, "max": null },
+        "basicDmg": { "min": 0, "max": null },
+        "healPower": { "min": 0, "max": null },
+        "shieldPower": { "min": 0, "max": null }
+    }
+}

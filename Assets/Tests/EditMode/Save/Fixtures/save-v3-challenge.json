@@ -1,0 +1,138 @@
+{
+  "format": "dungeongo2-save",
+  "version": 3,
+  "seq": 5,
+  "checksum": "6b81b898545983ec3278b54937e985622ac1cbf30869a273e8fd24dc3198e5d1",
+  "settings": {
+    "speed": 3,
+    "autoBattle": true
+  },
+  "characters": {
+    "owned": [
+      {
+        "characterId": "char_elf",
+        "level": 1
+      },
+      {
+        "characterId": "char_knight",
+        "level": 4
+      }
+    ],
+    "selectedId": "char_knight"
+  },
+  "pets": {
+    "owned": [
+      {
+        "petId": "pet_freya",
+        "level": 2,
+        "evolution": 1
+      },
+      {
+        "petId": "pet_moss",
+        "level": 1,
+        "evolution": 0
+      },
+      {
+        "petId": "pet_pebble",
+        "level": 1,
+        "evolution": 0
+      }
+    ],
+    "slots": ["pet_moss", null, "pet_freya"]
+  },
+  "progress": {
+    "challenges": [
+      {
+        "chapterId": "ch_1",
+        "cleared": 0
+      }
+    ]
+  },
+  "run": {
+    "runId": "ch_1",
+    "state": null,
+    "adventure": {
+      "runSeed": 7,
+      "chapterId": "ch_1",
+      "challenge": 1,
+      "start": {
+        "characterId": "char_knight",
+        "level": 1,
+        "weaponSkillId": "skill_fireball",
+        "pets": [
+          {
+            "petId": "pet_freya",
+            "level": 1
+          },
+          {
+            "petId": "pet_moss",
+            "level": 1
+          },
+          {
+            "petId": "pet_pebble",
+            "level": 1
+          }
+        ]
+      },
+      "phase": "Crossroad",
+      "hp": 1100,
+      "coins": 20,
+      "rooms": [
+        {
+          "depth": 0,
+          "kind": "Battle",
+          "encounterId": "enc_slime_goblin",
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        },
+        {
+          "depth": 1,
+          "kind": "Battle",
+          "encounterId": "enc_slime_pair",
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        }
+      ],
+      "doors": [
+        {
+          "kind": "Treasure",
+          "encounterId": null,
+          "traitId": null
+        },
+        {
+          "kind": "Battle",
+          "encounterId": "enc_goblin_pair",
+          "traitId": null
+        }
+      ],
+      "gains": [
+        {
+          "kind": "Card",
+          "depth": 0,
+          "augmentId": null,
+          "replacedId": null,
+          "order": 0,
+          "relicId": null,
+          "change": null
+        },
+        {
+          "kind": "Card",
+          "depth": 1,
+          "augmentId": "aug_kill_energy",
+          "replacedId": null,
+          "order": 0,
+          "relicId": null,
+          "change": null
+        }
+      ],
+      "offer": null,
+      "pendingPick": null,
+      "relicOffer": []
+    },
+    "raisedRecord": false
+  }
+}

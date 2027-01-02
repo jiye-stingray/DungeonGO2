@@ -1,0 +1,150 @@
+{
+    "events": [
+        {
+            "id": "evt_old_spring",
+            "title": "오래된 샘",
+            "body": "이끼 낀 돌 틈에서 맑은 물이 솟는다. 바닥에는 누군가 던진 동전이 반짝인다.",
+            "options": [
+                {
+                    "text": "물을 마신다",
+                    "branches": [
+                        {
+                            "chance": 100,
+                            "effects": [
+                                {
+                                    "hpPercent": 25
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "동전을 줍는다",
+                    "branches": [
+                        {
+                            "chance": 100,
+                            "effects": [
+                                {
+                                    "coins": 20
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "evt_blood_altar",
+            "title": "피의 제단",
+            "body": "검붉게 물든 제단이 피를 바치면 힘을 주겠다고 속삭인다.",
+            "options": [
+                {
+                    "text": "피를 바친다",
+                    "branches": [
+                        {
+                            "chance": 100,
+                            "effects": [
+                                {
+                                    "hpPercent": -20
+                                },
+                                {
+                                    "modifier": {
+                                        "stat": "Atk",
+                                        "kind": "Percent",
+                                        "value": 15
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "지나간다",
+                    "branches": [
+                        {
+                            "chance": 100,
+                            "effects": []
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "evt_suspicious_chest",
+            "title": "수상한 상자",
+            "body": "복도 한가운데 자물쇠가 풀린 상자가 놓여 있다. 안에서 무언가 달그락거린다.",
+            "options": [
+                {
+                    "text": "연다",
+                    "branches": [
+                        {
+                            "chance": 60,
+                            "effects": [
+                                {
+                                    "coins": 50
+                                }
+                            ]
+                        },
+                        {
+                            "chance": 40,
+                            "effects": [
+                                {
+                                    "battle": true
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "지나간다",
+                    "branches": [
+                        {
+                            "chance": 100,
+                            "effects": []
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "evt_wandering_smith",
+            "title": "떠돌이 대장장이",
+            "body": "모닥불 옆의 대장장이가 코인을 내면 갑옷을 손봐 주겠다고 한다.",
+            "options": [
+                {
+                    "text": "코인 {cost} 을 낸다",
+                    "branches": [
+                        {
+                            "chance": 100,
+                            "effects": [
+                                {
+                                    "coins": -30
+                                },
+                                {
+                                    "modifier": {
+                                        "stat": "Def",
+                                        "kind": "Percent",
+                                        "value": 20
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "이야기만 나눈다",
+                    "branches": [
+                        {
+                            "chance": 100,
+                            "effects": [
+                                {
+                                    "hpPercent": 10
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

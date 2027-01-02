@@ -1,0 +1,21 @@
+{
+    "name": "DungeonGO2.Battle.View",
+    "rootNamespace": "DungeonGO2.Battle.View",
+    "references": [
+        "DungeonGO2.Battle",
+        "DungeonGO2.Battle.Playback",
+        "DungeonGO2.Battle.Data",
+        "DungeonGO2.Hero",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.2D.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

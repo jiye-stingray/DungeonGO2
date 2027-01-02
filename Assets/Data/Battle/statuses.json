@@ -1,0 +1,29 @@
+[
+    {
+        "id": "status_burn", "name": "화상", "category": "Dot", "isDebuff": true,
+        "refreshMode": "Refresh", "maxStacks": 1, "defaultDurationTurns": 2, "tickCoefPercent": 30,
+        "removedBy": [], "dispellable": true, "iconKey": "icon_burn"
+    },
+    {
+        "id": "status_poison", "name": "독", "category": "Dot", "isDebuff": true,
+        "refreshMode": "Stack", "maxStacks": 5, "defaultDurationTurns": 3, "tickCoefPercent": 10, "tickStepPercent": 22.5,
+        "removedBy": [], "dispellable": true, "iconKey": "icon_poison"
+    },
+    {
+        "id": "status_stun", "name": "기절", "category": "Control", "isDebuff": true,
+        "refreshMode": "Ignore", "maxStacks": 1, "defaultDurationTurns": 1, "controlType": "Skip",
+        "removedBy": [], "dispellable": true, "iconKey": "icon_stun"
+    },
+    {
+        "id": "status_atk_mod", "name": "공격력 증가", "category": "StatMod", "isDebuff": false,
+        "refreshMode": "Refresh", "maxStacks": 1, "defaultDurationTurns": 2,
+        "statModifier": { "stat": "Atk", "kind": "Percent", "value": 20 },
+        "removedBy": [], "dispellable": true, "iconKey": "icon_atk_up"
+    },
+    {
+        "id": "status_atk_down", "name": "공격력 감소", "category": "StatMod", "isDebuff": true,
+        "refreshMode": "Refresh", "maxStacks": 1, "defaultDurationTurns": 2,
+        "statModifier": { "stat": "Atk", "kind": "Percent", "value": -20 },
+        "removedBy": [], "dispellable": true, "iconKey": "icon_atk_down"
+    }
+]

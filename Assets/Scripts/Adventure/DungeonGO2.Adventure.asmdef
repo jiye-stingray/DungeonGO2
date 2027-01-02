@@ -1,0 +1,19 @@
+{
+    "name": "DungeonGO2.Adventure",
+    "rootNamespace": "DungeonGO2.Adventure",
+    "references": [
+        "DungeonGO2.Battle",
+        "DungeonGO2.Battle.Data",
+        "DungeonGO2.Hero",
+        "DungeonGO2.Run"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

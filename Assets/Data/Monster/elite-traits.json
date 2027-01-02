@@ -1,0 +1,33 @@
+{
+    "traits": [
+        {
+            "id": "trait_tough",
+            "name": "단단한",
+            "statChanges": {
+                "def": 40
+            },
+            "passiveId": null
+        },
+        {
+            "id": "trait_swift",
+            "name": "재빠른",
+            "statChanges": {
+                "spd": 5,
+                "dodge": 10
+            },
+            "passiveId": null
+        },
+        {
+            "id": "trait_venomous",
+            "name": "독을 품은",
+            "statChanges": {},
+            "passiveId": "passive_trait_venomous"
+        },
+        {
+            "id": "trait_enraged",
+            "name": "성난",
+            "statChanges": {},
+            "passiveId": "passive_trait_enraged"
+        }
+    ]
+}

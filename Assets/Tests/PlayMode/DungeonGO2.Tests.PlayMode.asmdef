@@ -1,0 +1,32 @@
+{
+    "name": "DungeonGO2.Tests.PlayMode",
+    "rootNamespace": "DungeonGO2.Tests.PlayMode",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "DungeonGO2.Battle",
+        "DungeonGO2.Battle.Playback",
+        "DungeonGO2.Battle.View",
+        "DungeonGO2.Battle.Data",
+        "DungeonGO2.Run",
+        "DungeonGO2.CardScreen",
+        "DungeonGO2.AdventureScreen",
+        "DungeonGO2.Hero",
+        "Unity.InputSystem",
+        "DungeonGO2.Adventure",
+        "DungeonGO2.Save"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

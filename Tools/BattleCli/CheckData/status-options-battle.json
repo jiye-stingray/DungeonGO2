@@ -1,0 +1,130 @@
+{
+  "battleId": "b_check_status_options",
+  "speed": 1,
+  "player": {
+    "sourceId": "player",
+    "stats": {
+      "hp": 1000,
+      "atk": 100,
+      "def": 200,
+      "spd": 10,
+      "critRate": 0,
+      "critDmg": 150,
+      "dodge": 0,
+      "accuracy": 100,
+      "energyMax": 5,
+      "energyGainPerTurn": 1,
+      "energyGainPerBasic": 0,
+      "dmgDealt": 0,
+      "dmgTaken": 0,
+      "skillDmg": 0,
+      "basicDmg": 0,
+      "healPower": 0,
+      "shieldPower": 0
+    },
+    "initialEnergy": 3,
+    "skills": [
+      {
+        "id": "rally",
+        "source": "Run"
+      },
+      {
+        "id": "ward",
+        "source": "Run"
+      },
+      {
+        "id": "quake",
+        "source": "Run"
+      }
+    ]
+  },
+  "enemies": [
+    {
+      "sourceId": "mon_0",
+      "unitType": "Normal",
+      "slotIndex": 0,
+      "stats": {
+        "hp": 130,
+        "atk": 20,
+        "def": 20,
+        "spd": 8,
+        "critRate": 0,
+        "critDmg": 150,
+        "dodge": 0,
+        "accuracy": 100,
+        "energyMax": 0,
+        "energyGainPerTurn": 0,
+        "energyGainPerBasic": 0,
+        "dmgDealt": 0,
+        "dmgTaken": 0,
+        "skillDmg": 0,
+        "basicDmg": 0,
+        "healPower": 0,
+        "shieldPower": 0
+      },
+      "skills": [],
+      "immuneCategories": [
+        "Dot",
+        "Control"
+      ]
+    },
+    {
+      "sourceId": "mon_1",
+      "unitType": "Normal",
+      "slotIndex": 1,
+      "stats": {
+        "hp": 190,
+        "atk": 15,
+        "def": 20,
+        "spd": 8,
+        "critRate": 0,
+        "critDmg": 150,
+        "dodge": 0,
+        "accuracy": 100,
+        "energyMax": 0,
+        "energyGainPerTurn": 0,
+        "energyGainPerBasic": 0,
+        "dmgDealt": 0,
+        "dmgTaken": 0,
+        "skillDmg": 0,
+        "basicDmg": 0,
+        "healPower": 0,
+        "shieldPower": 0
+      },
+      "skills": [
+        {
+          "id": "dazing_touch",
+          "source": "Monster"
+        }
+      ]
+    },
+    {
+      "sourceId": "mon_2",
+      "unitType": "Normal",
+      "slotIndex": 2,
+      "stats": {
+        "hp": 170,
+        "atk": 10,
+        "def": 20,
+        "spd": 8,
+        "critRate": 0,
+        "critDmg": 150,
+        "dodge": 0,
+        "accuracy": 100,
+        "energyMax": 0,
+        "energyGainPerTurn": 0,
+        "energyGainPerBasic": 0,
+        "dmgDealt": 0,
+        "dmgTaken": 0,
+        "skillDmg": 0,
+        "basicDmg": 0,
+        "healPower": 0,
+        "shieldPower": 0
+      },
+      "skills": [],
+      "immuneCategories": [
+        "StatMod"
+      ]
+    }
+  ]
+}

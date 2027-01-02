@@ -1,0 +1,303 @@
+[
+    {
+        "id": "skill_smash", "name": "강타", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 130, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 130 } }, "vfxKey": "vfx_smash"
+    },
+    {
+        "id": "skill_fireball", "name": "화염구", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 150, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_burn", "chance": 30, "stacks": 1, "durationTurns": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 150 } }, "vfxKey": "vfx_fireball"
+    },
+    {
+        "id": "skill_heal", "name": "회복", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "Self",
+        "effects": [
+            { "type": "Heal", "coefPercent": 100 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 100 }, "2": { "coefPercent": 120 } }, "vfxKey": "vfx_heal"
+    },
+    {
+        "id": "skill_cleave", "name": "전체 베기", "kind": "Active", "trigger": "OnSelect", "cost": 3, "targetType": "AllEnemies",
+        "effects": [
+            { "type": "Damage", "coefPercent": 160, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 160 }, "2": { "coefPercent": 192 } }, "vfxKey": "vfx_cleave"
+    },
+    {
+        "id": "skill_arrow", "name": "화살", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "RandomEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 120, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 120 } }, "vfxKey": "vfx_arrow"
+    },
+    {
+        "id": "skill_execute", "name": "처형", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "LowestHpEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 160, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 160 } }, "vfxKey": "vfx_execute"
+    },
+    {
+        "id": "skill_king_slam", "name": "킹 내려찍기", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 200, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 200 } }, "vfxKey": "vfx_king_slam"
+    },
+    {
+        "id": "skill_guard_wave", "name": "파수꾼 파동", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "AllEnemies",
+        "effects": [
+            { "type": "Damage", "coefPercent": 150, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 150 } }, "vfxKey": "vfx_guard_wave"
+    },
+    {
+        "id": "skill_venom", "name": "독침", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 80, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "2": { "coefPercent": 120, "effects": { "1": { "stacks": 3 } } } }, "vfxKey": "vfx_venom"
+    },
+    {
+        "id": "skill_shield_bash", "name": "방패 치기", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 200, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_stun", "chance": 50 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "2": { "coefPercent": 240, "effects": { "1": { "chance": 60 } } } }, "vfxKey": "vfx_shield_bash"
+    },
+    {
+        "id": "skill_war_cry", "name": "함성", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "Self",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_atk_mod" },
+            { "type": "Shield", "coefPercent": 120, "durationTurns": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "2": { "coefPercent": 144 } }, "vfxKey": "vfx_war_cry"
+    },
+    {
+        "id": "skill_king_roar", "name": "킹 포효", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 120, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_atk_down" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_king_roar"
+    },
+    {
+        "id": "passive_counter", "name": "반격", "kind": "Passive", "trigger": "OnHitTaken", "cost": 0, "targetType": "Attacker",
+        "effects": [
+            { "type": "Damage", "coefPercent": 80, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 30, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 80, "chance": 30 }, "2": { "coefPercent": 96 } }, "vfxKey": "vfx_counter"
+    },
+    {
+        "id": "passive_kill_energy", "name": "처치 에너지", "kind": "Passive", "trigger": "OnKill", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "EnergyMod", "energyAmount": 1 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 5, "cooldownTurns": 0, "levelTable": { "2": { "effects": { "0": { "energyAmount": 2 } } } }, "vfxKey": "vfx_kill_energy"
+    },
+    {
+        "id": "passive_last_stand", "name": "버티기", "kind": "Passive", "trigger": "OnHpBelow", "triggerParam": 30, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Shield", "maxHpPercent": 20 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 20 }, "2": { "maxHpPercent": 24 } }, "vfxKey": "vfx_last_stand"
+    },
+    {
+        "id": "passive_opening_shield", "name": "시작 쉴드", "kind": "Passive", "trigger": "OnBattleStart", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Shield", "maxHpPercent": 6 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 6 } }, "vfxKey": "vfx_opening_shield"
+    },
+    {
+        "id": "passive_opening_shield_large", "name": "큰 시작 쉴드", "kind": "Passive", "trigger": "OnBattleStart", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Shield", "maxHpPercent": 13.4 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 13.4 } }, "vfxKey": "vfx_opening_shield_large"
+    },
+    {
+        "id": "passive_toxic_touch", "name": "독 묻히기", "kind": "Passive", "trigger": "OnAfterAction", "cost": 0, "targetType": "ActionTarget",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_poison" }
+        ],
+        "chance": 30, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "2": { "chance": 40 } }, "vfxKey": "vfx_toxic_touch"
+    },
+    {
+        "id": "pet_freya_battle", "name": "프레이야의 창", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 2, "cost": 0, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 200, "hits": 1, "damageKind": "Skill" },
+            { "type": "StatMod", "targetType": "Self", "statModifier": { "stat": "SkillDmg", "kind": "Flat", "value": 15 }, "maxStacks": 3, "durationTurns": null }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 200 } }, "vfxKey": "vfx_pet_freya"
+    },
+    {
+        "id": "pet_moss_battle", "name": "모스의 이슬", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 3, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Heal", "maxHpPercent": 8 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 8 } }, "vfxKey": "vfx_pet_moss"
+    },
+    {
+        "id": "pet_pebble_battle", "name": "페블의 껍질", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 3, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Shield", "maxHpPercent": 10 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "maxHpPercent": 10 } }, "vfxKey": "vfx_pet_pebble"
+    },
+    {
+        "id": "passive_venom_hunter", "name": "맹독 사냥꾼", "kind": "Passive", "trigger": "OnAttack", "triggerAction": "BasicAttack", "cost": 0, "targetType": "ActionTarget",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_poison" }
+        ],
+        "conditionalDamage": { "statusId": "status_poison", "minStacks": 3, "damageKind": "Skill", "bonusPercent": 50 },
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "bonusPercent": 50 }, "2": { "bonusPercent": 60 } }, "vfxKey": "vfx_venom_hunter"
+    },
+    {
+        "id": "skill_heal_evolved", "name": "성스러운 회복", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "Self",
+        "effects": [
+            { "type": "Heal", "coefPercent": 120 },
+            { "type": "Shield", "maxHpPercent": 10 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_heal"
+    },
+    {
+        "id": "skill_venom_evolved", "name": "맹독침", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 150, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 3 },
+            { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 1 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_venom"
+    },
+    {
+        "id": "skill_shield_bash_evolved", "name": "철벽 치기", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 240, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_stun", "chance": 60 },
+            { "type": "Shield", "targetType": "Self", "maxHpPercent": 10 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_shield_bash"
+    },
+    {
+        "id": "skill_war_cry_evolved", "name": "전쟁 함성", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "Self",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_atk_mod" },
+            { "type": "Shield", "coefPercent": 144, "durationTurns": 2 },
+            { "type": "EnergyMod", "energyAmount": 1 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_war_cry"
+    },
+    {
+        "id": "skill_cleave_evolved", "name": "파멸의 베기", "kind": "Active", "trigger": "OnSelect", "cost": 3, "targetType": "AllEnemies",
+        "effects": [
+            { "type": "Damage", "coefPercent": 192, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_atk_down" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_cleave"
+    },
+    {
+        "id": "passive_counter_evolved", "name": "가시 반격", "kind": "Passive", "trigger": "OnHitTaken", "cost": 0, "targetType": "Attacker",
+        "effects": [
+            { "type": "Damage", "coefPercent": 96, "hits": 1, "damageKind": "Skill" },
+            { "type": "Shield", "targetType": "Self", "maxHpPercent": 3 }
+        ],
+        "chance": 30, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_counter"
+    },
+    {
+        "id": "passive_toxic_touch_evolved", "name": "독 범벅", "kind": "Passive", "trigger": "OnAfterAction", "cost": 0, "targetType": "ActionTarget",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_poison" },
+            { "type": "ApplyStatus", "statusId": "status_poison" }
+        ],
+        "chance": 40, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_toxic_touch"
+    },
+    {
+        "id": "passive_last_stand_evolved", "name": "불굴", "kind": "Passive", "trigger": "OnHpBelow", "triggerParam": 30, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Shield", "maxHpPercent": 24 },
+            { "type": "ApplyStatus", "statusId": "status_atk_mod", "durationTurns": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_last_stand"
+    },
+    {
+        "id": "passive_kill_energy_evolved", "name": "피의 수확", "kind": "Passive", "trigger": "OnKill", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "EnergyMod", "energyAmount": 2 },
+            { "type": "Heal", "maxHpPercent": 5 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 5, "cooldownTurns": 0, "vfxKey": "vfx_kill_energy"
+    },
+    {
+        "id": "passive_venom_hunter_evolved", "name": "맹독 포식자", "kind": "Passive", "trigger": "OnAttack", "triggerAction": "BasicAttack", "cost": 0, "targetType": "ActionTarget",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_poison" },
+            { "type": "Damage", "coefPercent": 30, "hits": 1, "damageKind": "Skill" }
+        ],
+        "conditionalDamage": { "statusId": "status_poison", "minStacks": 3, "damageKind": "Skill", "bonusPercent": 60 },
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_venom_hunter"
+    },
+    {
+        "id": "skill_orc_swing", "name": "큰 휘두르기", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 160, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_orc_swing"
+    },
+    {
+        "id": "passive_trait_venomous", "name": "독을 품은", "kind": "Passive", "trigger": "OnAfterAction", "cost": 0, "targetType": "ActionTarget",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_poison", "stacks": 1 }
+        ],
+        "chance": 50, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_trait_venomous"
+    },
+    {
+        "id": "passive_trait_enraged", "name": "성난", "kind": "Passive", "trigger": "OnHpBelow", "triggerParam": 50, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "StatMod", "statModifier": { "stat": "Atk", "kind": "Percent", "value": 40 }, "maxStacks": 1, "durationTurns": null }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_trait_enraged"
+    },
+    {
+        "id": "passive_relic_ember_jar", "name": "불씨 항아리", "kind": "Passive", "trigger": "OnBattleStart", "cost": 0, "targetType": "AllEnemies",
+        "effects": [
+            { "type": "ApplyStatus", "statusId": "status_burn" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_relic_ember_jar"
+    },
+    {
+        "id": "passive_relic_warm_heart", "name": "데워진 심장", "kind": "Passive", "trigger": "OnBattleStart", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "EnergyMod", "energyAmount": 1 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_relic_warm_heart"
+    },
+    {
+        "id": "passive_relic_hourglass", "name": "모래시계", "kind": "Passive", "trigger": "OnEveryNRounds", "triggerParam": 4, "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "EnergyMod", "energyAmount": 2 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_relic_hourglass"
+    },
+    {
+        "id": "passive_relic_thorn_armor", "name": "가시 갑옷", "kind": "Passive", "trigger": "OnHitTaken", "cost": 0, "targetType": "Attacker",
+        "effects": [
+            { "type": "Damage", "coefPercent": 25, "hits": 1, "damageKind": "Skill" }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 5, "cooldownTurns": 0, "vfxKey": "vfx_relic_thorn_armor"
+    },
+    {
+        "id": "passive_relic_red_fang", "name": "붉은 송곳니", "kind": "Passive", "trigger": "OnKill", "cost": 0, "targetType": "Self",
+        "effects": [
+            { "type": "Heal", "maxHpPercent": 6 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 5, "cooldownTurns": 0, "vfxKey": "vfx_relic_red_fang"
+    }
+]

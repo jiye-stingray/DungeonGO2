@@ -1,0 +1,138 @@
+battle seed=1 maxRounds=50
+unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/5 gainPerTurn=0 gainPerBasicAttack=0
+skill 0 0:sweep source=Run slot=0
+skill 0 1:pierce source=Run slot=1
+skill 0 2:kill_energy source=Run
+unit 1 Enemy Normal mon_0 slot=0 hp=40 atk=60 spd=8
+unit 2 Enemy Normal mon_1 slot=1 hp=40 atk=60 spd=8
+unit 3 Enemy Normal mon_2 slot=2 hp=40 atk=60 spd=8
+unit 4 Enemy Normal mon_3 slot=3 hp=400 atk=60 spd=8
+skill 4 3:guard source=Monster
+1 FocusChanged from=- to=1 reason=Default
+2 PassiveTriggered actor=4 skill=3:guard trigger=OnBattleStart
+3 TargetsResolved actor=4 type=Self requested=4 resolved=4
+4 ShieldChanged actor=4 target=4 skill=3:guard amount=80 applied=80 shield=80
+5 RoundStarted round=1 queue=0,1,2,3,4
+6 TurnStarted actor=0
+7 FocusChanged from=1 to=4 reason=PlayerTap
+8 ActionChosen actor=0 action=Skill skill=0:sweep targets=1,2,3,4 energy=2->1 by=Manual
+9 TargetsResolved actor=0 type=AllEnemies requested=1,2,3,4 resolved=1,2,3,4
+10 Damaged actor=0 target=1 kind=Skill skill=0:sweep damage=84 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:100.9
+11 UnitDied actor=0 target=1
+12 Damaged actor=0 target=2 kind=Skill skill=0:sweep damage=86 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:103.8
+13 UnitDied actor=0 target=2
+14 Damaged actor=0 target=3 kind=Skill skill=0:sweep damage=80 hp=0 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:96.7
+15 UnitDied actor=0 target=3
+16 Damaged actor=0 target=4 kind=Skill skill=0:sweep damage=48 absorbed=48 hpDamage=0 hp=400 steps=base:100,defense:50,bonus:50,crit:50 layers=Defense:50,Attacker:100,Target:100,Crit:100,Variance:96.4
+17 PassiveTriggered actor=0 skill=2:kill_energy trigger=OnKill
+18 TargetsResolved actor=0 type=Self requested=0 resolved=0
+19 EnergyChanged actor=0 target=0 amount=1 energy=2
+20 PassiveTriggered actor=0 skill=2:kill_energy trigger=OnKill
+21 TargetsResolved actor=0 type=Self requested=0 resolved=0
+22 EnergyChanged actor=0 target=0 amount=1 energy=3
+23 TurnStarted actor=4
+24 ActionChosen actor=4 action=BasicAttack targets=0
+25 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+26 Damaged actor=4 target=0 kind=Basic damage=39 hp=961 steps=base:60,defense:40,bonus:40,crit:40 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.5
+27 RoundStarted round=2 queue=0,4
+28 TurnStarted actor=0
+29 ActionChosen actor=0 action=Skill skill=1:pierce targets=4 energy=3->2 by=Manual
+30 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=4 resolved=4
+31 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=25 hp=375 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:95.6
+32 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=25 hp=350 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:97
+33 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=27 hp=323 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:104
+34 Damaged actor=0 target=4 kind=True skill=1:pierce damage=20 absorbed=20 hpDamage=0 hp=323 steps=base:20,defense:20,bonus:20,crit:20
+35 TargetsResolved actor=0 type=Self requested=0 resolved=0
+36 StatusApplied actor=0 target=0 status=0:status_stat_mod stacks=1 turns=-
+37 StatChanged actor=0 target=0 stat=Atk before=100 after=105
+38 TargetsResolved actor=0 type=Self requested=0 resolved=0
+39 StatusApplied actor=0 target=0 status=0:status_stat_mod stacks=1 turns=- refreshed=True
+40 TargetsResolved actor=0 type=Self requested=0 resolved=0
+41 EnergyChanged actor=0 target=0 amount=2 energy=4
+42 TargetsResolved actor=0 type=Self requested=0 resolved=0
+43 Healed actor=0 target=0 skill=1:pierce amount=31 applied=31 hp=992
+44 TargetsResolved actor=0 type=Self requested=0 resolved=0
+45 ShieldChanged actor=0 target=0 skill=1:pierce amount=15 applied=15 shield=15
+46 TurnStarted actor=4
+47 ActionChosen actor=4 action=BasicAttack targets=0
+48 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+49 ShieldBroken actor=4 target=0
+50 Damaged actor=4 target=0 kind=Basic damage=39 absorbed=15 hpDamage=24 hp=968 steps=base:60,defense:40,bonus:40,crit:40 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.4
+51 RoundStarted round=3 queue=0,4
+52 TurnStarted actor=0
+53 ActionChosen actor=0 action=Skill skill=1:pierce targets=4 energy=4->3 by=Manual
+54 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=4 resolved=4
+55 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=28 hp=295 steps=base:42,defense:28,bonus:28,crit:28 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:100.8
+56 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=26 hp=269 steps=base:42,defense:28,bonus:28,crit:28 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:95.9
+57 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=28 hp=241 steps=base:42,defense:28,bonus:28,crit:28 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:101
+58 ShieldBroken actor=0 target=4
+59 Damaged actor=0 target=4 kind=True skill=1:pierce damage=21 absorbed=12 hpDamage=9 hp=232 steps=base:21,defense:21,bonus:21,crit:21
+60 TargetsResolved actor=0 type=Self requested=0 resolved=0
+61 StatusApplied actor=0 target=0 status=0:status_stat_mod stacks=1 turns=- refreshed=True
+62 TargetsResolved actor=0 type=Self requested=0 resolved=0
+63 StatusApplied actor=0 target=0 status=0:status_stat_mod stacks=1 turns=- refreshed=True
+64 TargetsResolved actor=0 type=Self requested=0 resolved=0
+65 EnergyChanged actor=0 target=0 amount=2 energy=5
+66 TargetsResolved actor=0 type=Self requested=0 resolved=0
+67 Healed actor=0 target=0 skill=1:pierce amount=31 applied=31 hp=999
+68 TargetsResolved actor=0 type=Self requested=0 resolved=0
+69 ShieldChanged actor=0 target=0 skill=1:pierce amount=15 applied=15 shield=15
+70 TurnStarted actor=4
+71 ActionChosen actor=4 action=BasicAttack targets=0
+72 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+73 ShieldBroken actor=4 target=0
+74 Damaged actor=4 target=0 kind=Basic damage=42 absorbed=15 hpDamage=27 hp=972 steps=base:60,defense:40,bonus:40,crit:40 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:105
+75 RoundStarted round=4 queue=0,4
+76 TurnStarted actor=0
+77 ActionChosen actor=0 action=Skill skill=1:pierce targets=4 energy=5->4 by=Manual
+78 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=4 resolved=4
+79 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=28 hp=204 steps=base:42,defense:28,bonus:28,crit:28 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:100.4
+80 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=29 hp=175 steps=base:42,defense:28,bonus:28,crit:28 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103.8
+81 Damaged actor=0 target=4 kind=Skill skill=1:pierce damage=28 hp=147 steps=base:42,defense:28,bonus:28,crit:28 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:102.2
+82 Damaged actor=0 target=4 kind=True skill=1:pierce damage=21 hp=126 steps=base:21,defense:21,bonus:21,crit:21
+83 TargetsResolved actor=0 type=Self requested=0 resolved=0
+84 StatusApplied actor=0 target=0 status=0:status_stat_mod stacks=1 turns=- refreshed=True
+85 TargetsResolved actor=0 type=Self requested=0 resolved=0
+86 StatusApplied actor=0 target=0 status=0:status_stat_mod stacks=1 turns=- refreshed=True
+87 TargetsResolved actor=0 type=Self requested=0 resolved=0
+88 EnergyChanged actor=0 target=0 amount=1 energy=5
+89 TargetsResolved actor=0 type=Self requested=0 resolved=0
+90 Healed actor=0 target=0 skill=1:pierce amount=31 applied=28 hp=1000
+91 TargetsResolved actor=0 type=Self requested=0 resolved=0
+92 ShieldChanged actor=0 target=0 skill=1:pierce amount=15 applied=15 shield=15
+93 TurnStarted actor=4
+94 ActionChosen actor=4 action=BasicAttack targets=0
+95 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+96 ShieldBroken actor=4 target=0
+97 Damaged actor=4 target=0 kind=Basic damage=40 absorbed=15 hpDamage=25 hp=975 steps=base:60,defense:40,bonus:40,crit:40 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:101.7
+98 RoundStarted round=5 queue=0,4
+99 TurnStarted actor=0
+100 ActionChosen actor=0 action=Skill skill=0:sweep targets=4 energy=5->4 by=AutoBattle
+101 TargetsResolved actor=0 type=AllEnemies requested=4 resolved=4
+102 Damaged actor=0 target=4 kind=Skill skill=0:sweep damage=50 hp=76 steps=base:105,defense:52.5,bonus:52.5,crit:52.5 layers=Defense:50,Attacker:100,Target:100,Crit:100,Variance:96
+103 TurnStarted actor=4
+104 ActionChosen actor=4 action=BasicAttack targets=0
+105 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+106 Damaged actor=4 target=0 kind=Basic damage=38 hp=937 steps=base:60,defense:40,bonus:40,crit:40 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:97.2
+107 RoundStarted round=6 queue=0,4
+108 TurnStarted actor=0
+109 ActionChosen actor=0 action=Skill skill=0:sweep targets=4 energy=4->3 by=AutoBattle
+110 TargetsResolved actor=0 type=AllEnemies requested=4 resolved=4
+111 Damaged actor=0 target=4 kind=Skill skill=0:sweep damage=50 hp=26 steps=base:105,defense:52.5,bonus:52.5,crit:52.5 layers=Defense:50,Attacker:100,Target:100,Crit:100,Variance:96.9
+112 TurnStarted actor=4
+113 ActionChosen actor=4 action=BasicAttack targets=0
+114 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+115 Damaged actor=4 target=0 kind=Basic damage=38 hp=899 steps=base:60,defense:40,bonus:40,crit:40 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:97.1
+116 RoundStarted round=7 queue=0,4
+117 TurnStarted actor=0
+118 ActionChosen actor=0 action=Skill skill=0:sweep targets=4 energy=3->2 by=AutoBattle
+119 TargetsResolved actor=0 type=AllEnemies requested=4 resolved=4
+120 Damaged actor=0 target=4 kind=Skill skill=0:sweep damage=53 hp=0 steps=base:105,defense:52.5,bonus:52.5,crit:52.5 layers=Defense:50,Attacker:100,Target:100,Crit:100,Variance:101.6
+121 UnitDied actor=0 target=4
+122 FocusChanged from=4 to=- reason=Default
+123 PassiveTriggered actor=0 skill=2:kill_energy trigger=OnKill
+124 TargetsResolved actor=0 type=Self requested=0 resolved=0
+125 EnergyChanged actor=0 target=0 amount=1 energy=3
+126 StatusRemoved actor=0 target=0 status=0:status_stat_mod reason=BattleEnd
+127 StatChanged actor=0 target=0 stat=Atk before=105 after=100
+128 BattleEnded result=Win reason=EnemiesDefeated round=7

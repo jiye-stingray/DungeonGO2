@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a2747e003ff141e5b327ed39bf1b9aff, type: 3}
+  m_Name: CardScreenArt
+  m_EditorClassIdentifier: DungeonGO2.CardScreen::DungeonGO2.CardScreen.CardScreenArt
+  battle: {fileID: 11400000, guid: 28759a0c01ff4403b8bce7b0836e1243, type: 2}
+  units: {fileID: 11400000, guid: 3e35406729a774a0eb5aa8a9869f34a9, type: 2}
+  statIcons:
+  - augmentId: aug_atk_training
+    icon: {fileID: 21300000, guid: d990a672f6b04df3bf1094f21c4c5c1d, type: 3}
+  - augmentId: aug_hp_training
+    icon: {fileID: 21300000, guid: d426638e1dae479a957fa7851ab3a22e, type: 3}
+  - augmentId: aug_def_training
+    icon: {fileID: 21300000, guid: 0664f3de49eb475582e19b0981cdb974, type: 3}
+  - augmentId: aug_crit_training
+    icon: {fileID: 21300000, guid: adc1e97b831c4ac3b445d0ef575d05bf, type: 3}
+  gradeBadges:
+  - {fileID: 21300000, guid: a31730ff76f74824af2a08ee7f70b2de, type: 3}
+  - {fileID: 21300000, guid: 2c5938f8956a4edf9ee10d08659ea9c0, type: 3}
+  - {fileID: 21300000, guid: 6f70ac6174694449875802eaaae94657, type: 3}
+  evolveSparks:
+  - {fileID: 21300000, guid: 4d08281e022e4eafaa7e67fc04e1b014, type: 3}
+  - {fileID: 21300000, guid: 0e39316443a048cb8709515092510c82, type: 3}
+  pickFlash:
+  - {fileID: 21300000, guid: a81b9f2fa6084943a82cb5997e3c72bc, type: 3}
+  - {fileID: 21300000, guid: c2dea35efdc7447dae1e4ae417bc9ef5, type: 3}
+  - {fileID: 21300000, guid: 9af95de5bb6e4498b19578b42a811a28, type: 3}
+  - {fileID: 21300000, guid: e2ca780edb5a45e296a4e523e442ba0f, type: 3}
+  darkerShader: {fileID: 4800000, guid: 1350acf5ec274fc487abcbe78867bffc, type: 3}

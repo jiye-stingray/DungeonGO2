@@ -1,0 +1,79 @@
+{
+    "battleId": "b_status_001",
+    "speed": 1,
+    "player": {
+        "sourceId": "player",
+        "stats": {
+            "hp": 1500, "atk": 100, "def": 50, "spd": 10, "critRate": 5, "critDmg": 150, "dodge": 5, "accuracy": 100,
+            "energyMax": 3, "energyGainPerTurn": 0, "energyGainPerBasic": 1,
+            "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+        },
+        "modifiers": [
+            { "stat": "HealPower", "kind": "Flat", "value": 20, "source": "Equipment", "sourceId": 1 },
+            { "stat": "ShieldPower", "kind": "Flat", "value": 12.5, "source": "Talent", "sourceId": 1 }
+        ],
+        "initialEnergy": 2,
+        "skills": [
+            { "id": "skill_war_cry", "source": "Character" },
+            { "id": "passive_counter", "source": "Character" },
+            { "id": "skill_venom", "source": "Weapon" },
+            { "id": "skill_fireball", "source": "Run" },
+            { "id": "skill_shield_bash", "source": "Run" }
+        ]
+    },
+    "companions": [
+        { "slot": 0, "petId": "pet_freya", "skills": ["pet_freya_battle"] }
+    ],
+    "enemies": [
+        {
+            "sourceId": "mon_slime_king",
+            "unitType": "Boss",
+            "slotIndex": 0,
+            "stats": {
+                "hp": 600, "atk": 50, "def": 20, "spd": 9, "critRate": 0, "critDmg": 150, "dodge": 0, "accuracy": 100,
+                "energyMax": 3, "energyGainPerTurn": 0, "energyGainPerBasic": 1,
+                "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+            },
+            "initialEnergy": 0,
+            "skills": [
+                { "id": "skill_king_roar", "source": "Monster" }
+            ]
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 1,
+            "stats": {
+                "hp": 300, "atk": 40, "def": 20, "spd": 8, "critRate": 0, "critDmg": 150, "dodge": 0, "accuracy": 100,
+                "energyMax": 0, "energyGainPerTurn": 0, "energyGainPerBasic": 0,
+                "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+            },
+            "skills": [
+                { "id": "passive_toxic_touch", "source": "Monster" }
+            ]
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 2,
+            "stats": {
+                "hp": 300, "atk": 40, "def": 20, "spd": 8, "critRate": 0, "critDmg": 150, "dodge": 0, "accuracy": 100,
+                "energyMax": 0, "energyGainPerTurn": 0, "energyGainPerBasic": 0,
+                "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+            },
+            "skills": [
+                { "id": "passive_toxic_touch", "source": "Monster" }
+            ]
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 3,
+            "stats": {
+                "hp": 300, "atk": 40, "def": 20, "spd": 8, "critRate": 0, "critDmg": 150, "dodge": 0, "accuracy": 100,
+                "energyMax": 0, "energyGainPerTurn": 0, "energyGainPerBasic": 0,
+                "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+            }
+        }
+    ]
+}

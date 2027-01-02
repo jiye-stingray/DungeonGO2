@@ -1,0 +1,107 @@
+[
+  {
+    "id": "ward",
+    "name": "ward",
+    "kind": "Active",
+    "trigger": "OnSelect",
+    "cost": 1,
+    "targetType": "Self",
+    "effects": [
+      {
+        "type": "Shield",
+        "coefPercent": 50,
+        "durationTurns": 2
+      },
+      {
+        "type": "Shield",
+        "maxHpPercent": 1
+      },
+      {
+        "type": "ApplyStatus",
+        "statusId": "ember",
+        "chance": 100
+      }
+    ]
+  },
+  {
+    "id": "rally",
+    "name": "rally",
+    "kind": "Active",
+    "trigger": "OnSelect",
+    "cost": 1,
+    "targetType": "SingleEnemy",
+    "effects": [
+      {
+        "type": "StatMod",
+        "targetType": "Self",
+        "durationTurns": 2,
+        "statModifier": {
+          "stat": "Atk",
+          "kind": "Percent",
+          "value": 20
+        }
+      },
+      {
+        "type": "StatMod",
+        "maxStacks": 2,
+        "durationTurns": 3,
+        "statModifier": {
+          "stat": "Def",
+          "kind": "Flat",
+          "value": -5
+        }
+      },
+      {
+        "type": "ApplyStatus",
+        "statusId": "venom",
+        "chance": 100,
+        "stacks": 2
+      },
+      {
+        "type": "Damage",
+        "coefPercent": 50
+      }
+    ]
+  },
+  {
+    "id": "quake",
+    "name": "quake",
+    "kind": "Active",
+    "trigger": "OnSelect",
+    "cost": 1,
+    "targetType": "AllEnemies",
+    "effects": [
+      {
+        "type": "ApplyStatus",
+        "statusId": "rust",
+        "chance": 100
+      },
+      {
+        "type": "ApplyStatus",
+        "statusId": "daze",
+        "chance": 100
+      },
+      {
+        "type": "ApplyStatus",
+        "statusId": "sting",
+        "chance": 100,
+        "durationTurns": 3
+      }
+    ]
+  },
+  {
+    "id": "dazing_touch",
+    "name": "dazing_touch",
+    "kind": "Passive",
+    "trigger": "OnAfterAction",
+    "cost": 0,
+    "targetType": "ActionTarget",
+    "effects": [
+      {
+        "type": "ApplyStatus",
+        "statusId": "daze",
+        "chance": 60
+      }
+    ]
+  }
+]

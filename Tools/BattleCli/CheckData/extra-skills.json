@@ -1,0 +1,12 @@
+[
+    {
+        "id": "extra_poison_poke", "name": "독 찌르기", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "SingleEnemy",
+        "effects": [
+            { "type": "Damage", "coefPercent": 50, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 1 }
+        ],
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0,
+        "levelTable": { "1": { "effects": { "0": { "coefPercent": 50 } } }, "2": { "effects": { "0": { "coefPercent": 60 }, "1": { "stacks": 2 } } } },
+        "vfxKey": "vfx_venom"
+    }
+]

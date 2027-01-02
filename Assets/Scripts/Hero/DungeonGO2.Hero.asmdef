@@ -1,0 +1,16 @@
+{
+    "name": "DungeonGO2.Hero",
+    "rootNamespace": "DungeonGO2.Hero",
+    "references": [
+        "DungeonGO2.Battle"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

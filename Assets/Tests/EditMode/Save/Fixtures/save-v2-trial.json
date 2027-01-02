@@ -1,0 +1,63 @@
+{
+  "format": "dungeongo2-save",
+  "version": 2,
+  "seq": 1,
+  "checksum": "4f07938aa124c8f5378ef796e97ce3440352891affd76e27f5411445782f354c",
+  "settings": {
+    "speed": 3,
+    "autoBattle": true
+  },
+  "characters": {
+    "owned": [
+      {
+        "characterId": "char_elf",
+        "level": 1
+      },
+      {
+        "characterId": "char_knight",
+        "level": 4
+      }
+    ],
+    "selectedId": "char_knight"
+  },
+  "pets": {
+    "owned": [
+      {
+        "petId": "pet_freya",
+        "level": 2,
+        "evolution": 1
+      },
+      {
+        "petId": "pet_moss",
+        "level": 1,
+        "evolution": 0
+      },
+      {
+        "petId": "pet_pebble",
+        "level": 1,
+        "evolution": 0
+      }
+    ],
+    "slots": ["pet_moss", null, "pet_freya"]
+  },
+  "run": {
+    "runId": "trial",
+    "state": {
+      "runSeed": 42,
+      "phase": "Offer",
+      "battleIndex": 0,
+      "hp": 888,
+      "maxHp": 1000,
+      "nextOrder": 0,
+      "owned": [],
+      "offer": {
+        "offerIndex": 0,
+        "augmentIds": ["aug_war_cry", "aug_toxic_touch", "aug_atk_training"],
+        "guaranteeRare": false
+      },
+      "pendingPick": null,
+      "picks": []
+    },
+    "adventure": null
+  }
+}

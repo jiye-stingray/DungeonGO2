@@ -1,0 +1,68 @@
+{
+    "battleId": "b_stat_001",
+    "speed": 1,
+    "player": {
+        "sourceId": "player",
+        "stats": {
+            "hp": 1000, "atk": 100, "def": 50, "spd": 10, "critRate": 5, "critDmg": 150, "dodge": 5, "accuracy": 100,
+            "energyMax": 3, "energyGainPerTurn": 0, "energyGainPerBasic": 1,
+            "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+        },
+        "modifiers": [
+            { "stat": "Hp", "kind": "Flat", "value": 200, "source": "Equipment", "sourceId": 2 },
+            { "stat": "Atk", "kind": "Flat", "value": 30, "source": "Equipment", "sourceId": 1 },
+            { "stat": "Atk", "kind": "Flat", "value": 20, "source": "Pet", "sourceId": 1 },
+            { "stat": "Atk", "kind": "Percent", "value": 10, "source": "Equipment", "sourceId": 3 },
+            { "stat": "Atk", "kind": "Percent", "value": 20, "source": "Run", "sourceId": 1 },
+            { "stat": "Def", "kind": "Percent", "value": 12.5, "source": "Equipment", "sourceId": 2 },
+            { "stat": "Spd", "kind": "Flat", "value": -3, "source": "Run", "sourceId": 2 },
+            { "stat": "CritRate", "kind": "Flat", "value": 12.5, "source": "Equipment", "sourceId": 3 },
+            { "stat": "CritRate", "kind": "Flat", "value": 8, "source": "Pet", "sourceId": 2 },
+            { "stat": "Dodge", "kind": "Flat", "value": 70, "source": "Equipment", "sourceId": 4 },
+            { "stat": "EnergyMax", "kind": "Flat", "value": 1, "source": "Talent", "sourceId": 1 },
+            { "stat": "EnergyGainPerBasic", "kind": "Flat", "value": 1, "source": "Talent", "sourceId": 2 }
+        ],
+        "initialEnergy": 2,
+        "skills": [
+            { "id": "skill_smash", "source": "Character" },
+            { "id": "skill_fireball", "source": "Weapon" },
+            { "id": "skill_cleave", "source": "Run" }
+        ]
+    },
+    "enemies": [
+        {
+            "sourceId": "mon_slime_king",
+            "unitType": "Boss",
+            "slotIndex": 0,
+            "stats": {
+                "hp": 1000, "atk": 60, "def": 20, "spd": 9, "critRate": 0, "critDmg": 150, "dodge": 0, "accuracy": 100,
+                "energyMax": 3, "energyGainPerTurn": 0, "energyGainPerBasic": 1,
+                "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+            },
+            "initialEnergy": 0,
+            "skills": [
+                { "id": "skill_king_slam", "source": "Monster" }
+            ]
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 1,
+            "stats": {
+                "hp": 400, "atk": 45, "def": 20, "spd": 8, "critRate": 0, "critDmg": 150, "dodge": 0, "accuracy": 100,
+                "energyMax": 0, "energyGainPerTurn": 0, "energyGainPerBasic": 0,
+                "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+            }
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 2,
+            "stats": {
+                "hp": 400, "atk": 45, "def": 20, "spd": 7, "critRate": 0, "critDmg": 150, "dodge": 0, "accuracy": 100,
+                "energyMax": 0, "energyGainPerTurn": 0, "energyGainPerBasic": 0,
+                "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
+            }
+        }
+    ]
+}

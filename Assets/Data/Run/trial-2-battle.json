@@ -1,0 +1,54 @@
+{
+    "battleId": "b_trial_002",
+    "speed": 1,
+    "enemies": [
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 0,
+            "stats": {
+                "hp": 300,
+                "atk": 40,
+                "def": 20,
+                "spd": 8,
+                "critRate": 0,
+                "critDmg": 150,
+                "dodge": 0,
+                "accuracy": 100,
+                "energyMax": 0,
+                "energyGainPerTurn": 0,
+                "energyGainPerBasic": 0,
+                "dmgDealt": 0,
+                "dmgTaken": 0,
+                "skillDmg": 0,
+                "basicDmg": 0,
+                "healPower": 0,
+                "shieldPower": 0
+            }
+        },
+        {
+            "sourceId": "mon_slime_01",
+            "unitType": "Normal",
+            "slotIndex": 1,
+            "stats": {
+                "hp": 300,
+                "atk": 40,
+                "def": 20,
+                "spd": 8,
+                "critRate": 0,
+                "critDmg": 150,
+                "dodge": 0,
+                "accuracy": 100,
+                "energyMax": 0,
+                "energyGainPerTurn": 0,
+                "energyGainPerBasic": 0,
+                "dmgDealt": 0,
+                "dmgTaken": 0,
+                "skillDmg": 0,
+                "basicDmg": 0,
+                "healPower": 0,
+                "shieldPower": 0
+            }
+        }
+    ]
+}

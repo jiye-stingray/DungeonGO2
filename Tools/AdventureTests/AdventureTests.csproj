@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 유니티 EditMode 와 같은 모험 테스트에, 오래 걸려 .NET 에서만 도는 전수 시험(이 폴더)을 더한다. -->
+    <Compile Include="../../Assets/Tests/EditMode/Adventure/**/*.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/Run/RunFixture.cs" />
+    <Compile Include="../../Assets/Tests/EditMode/Save/SaveTestKit.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
+    <ProjectReference Include="../Run/DungeonGO2.Run.csproj" />
+    <ProjectReference Include="../Adventure/DungeonGO2.Adventure.csproj" />
+    <ProjectReference Include="../Save/DungeonGO2.Save.csproj" />
+  </ItemGroup>
+
+</Project>

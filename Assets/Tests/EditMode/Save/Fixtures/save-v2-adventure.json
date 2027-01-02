@@ -1,0 +1,206 @@
+{
+  "format": "dungeongo2-save",
+  "version": 2,
+  "seq": 1,
+  "checksum": "274ac44a70827a505dcda0fc8c050ba1ee1d0a51dd473d97192af93c64903b12",
+  "settings": {
+    "speed": 3,
+    "autoBattle": true
+  },
+  "characters": {
+    "owned": [
+      {
+        "characterId": "char_elf",
+        "level": 1
+      },
+      {
+        "characterId": "char_knight",
+        "level": 4
+      }
+    ],
+    "selectedId": "char_knight"
+  },
+  "pets": {
+    "owned": [
+      {
+        "petId": "pet_freya",
+        "level": 2,
+        "evolution": 1
+      },
+      {
+        "petId": "pet_moss",
+        "level": 1,
+        "evolution": 0
+      },
+      {
+        "petId": "pet_pebble",
+        "level": 1,
+        "evolution": 0
+      }
+    ],
+    "slots": ["pet_moss", null, "pet_freya"]
+  },
+  "run": {
+    "runId": "ch_1",
+    "state": null,
+    "adventure": {
+      "runSeed": 7,
+      "chapterId": "ch_1",
+      "challenge": 0,
+      "start": {
+        "characterId": "char_knight",
+        "level": 1,
+        "weaponSkillId": "skill_fireball",
+        "pets": [
+          {
+            "petId": "pet_freya",
+            "level": 1
+          },
+          {
+            "petId": "pet_moss",
+            "level": 1
+          },
+          {
+            "petId": "pet_pebble",
+            "level": 1
+          }
+        ]
+      },
+      "phase": "Crossroad",
+      "hp": 1100,
+      "coins": 65,
+      "rooms": [
+        {
+          "depth": 0,
+          "kind": "Battle",
+          "encounterId": "enc_slime_goblin",
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        },
+        {
+          "depth": 1,
+          "kind": "Battle",
+          "encounterId": "enc_slime_pair",
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        },
+        {
+          "depth": 2,
+          "kind": "Treasure",
+          "encounterId": null,
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        },
+        {
+          "depth": 3,
+          "kind": "Battle",
+          "encounterId": "enc_goblin_pair",
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        },
+        {
+          "depth": 4,
+          "kind": "Elite",
+          "encounterId": "enc_orc_warrior",
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        },
+        {
+          "depth": 5,
+          "kind": "Battle",
+          "encounterId": "enc_skeleton_slime",
+          "traitId": null,
+          "eventId": null,
+          "option": null,
+          "branch": null
+        }
+      ],
+      "doors": [
+        {
+          "kind": "Battle",
+          "encounterId": "enc_skeleton_goblins",
+          "traitId": null
+        },
+        {
+          "kind": "Treasure",
+          "encounterId": null,
+          "traitId": null
+        },
+        {
+          "kind": "Elite",
+          "encounterId": "enc_orc_warrior",
+          "traitId": "trait_swift"
+        }
+      ],
+      "gains": [
+        {
+          "kind": "Card",
+          "depth": 0,
+          "augmentId": null,
+          "replacedId": null,
+          "order": 0,
+          "relicId": null,
+          "change": null
+        },
+        {
+          "kind": "Card",
+          "depth": 1,
+          "augmentId": "aug_kill_energy",
+          "replacedId": null,
+          "order": 0,
+          "relicId": null,
+          "change": null
+        },
+        {
+          "kind": "Card",
+          "depth": 3,
+          "augmentId": "aug_war_cry",
+          "replacedId": null,
+          "order": 0,
+          "relicId": null,
+          "change": null
+        },
+        {
+          "kind": "Relic",
+          "depth": 4,
+          "augmentId": null,
+          "replacedId": null,
+          "order": 0,
+          "relicId": "relic_red_fang",
+          "change": null
+        },
+        {
+          "kind": "Card",
+          "depth": 4,
+          "augmentId": null,
+          "replacedId": null,
+          "order": 0,
+          "relicId": null,
+          "change": null
+        },
+        {
+          "kind": "Card",
+          "depth": 5,
+          "augmentId": "aug_last_stand",
+          "replacedId": null,
+          "order": 0,
+          "relicId": null,
+          "change": null
+        }
+      ],
+      "offer": null,
+      "pendingPick": null,
+      "relicOffer": []
+    }
+  }
+}

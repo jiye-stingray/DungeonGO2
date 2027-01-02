@@ -1,0 +1,36 @@
+{
+    "name": "DungeonGO2.Tests.EditMode",
+    "rootNamespace": "DungeonGO2.Tests.EditMode",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Unity.2D.Aseprite.Editor",
+        "Unity.2D.Psdimporter.Editor",
+        "DungeonGO2.Battle",
+        "DungeonGO2.Battle.Playback",
+        "DungeonGO2.Battle.View",
+        "DungeonGO2.Battle.Data",
+        "DungeonGO2.Run",
+        "DungeonGO2.Adventure",
+        "DungeonGO2.CardScreen",
+        "DungeonGO2.AdventureScreen",
+        "DungeonGO2.Hero",
+        "DungeonGO2.Save",
+        "DungeonGO2.Save.Device"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

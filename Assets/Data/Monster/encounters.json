@@ -1,0 +1,151 @@
+{
+    "scaling": {
+        "depthHpPercent": 14,
+        "depthAtkPercent": 10,
+        "chapterPercent": 160
+    },
+    "tables": [
+        {
+            "id": "enc_chapter_1",
+            "depths": {
+                "Battle": {
+                    "minDepth": 0,
+                    "maxDepth": 13
+                },
+                "Elite": {
+                    "minDepth": 4,
+                    "maxDepth": 13
+                },
+                "Boss": {
+                    "minDepth": 14,
+                    "maxDepth": 14
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "enc_slime_pair",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Battle",
+            "monsterIds": [
+                "mon_slime_01",
+                "mon_slime_01"
+            ],
+            "minDepth": 0,
+            "maxDepth": 4,
+            "weight": 10
+        },
+        {
+            "id": "enc_goblin_pair",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Battle",
+            "monsterIds": [
+                "mon_goblin",
+                "mon_goblin"
+            ],
+            "minDepth": 0,
+            "maxDepth": 7,
+            "weight": 10
+        },
+        {
+            "id": "enc_slime_goblin",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Battle",
+            "monsterIds": [
+                "mon_slime_01",
+                "mon_goblin"
+            ],
+            "minDepth": 0,
+            "maxDepth": 7,
+            "weight": 10
+        },
+        {
+            "id": "enc_skeleton_slime",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Battle",
+            "monsterIds": [
+                "mon_skeleton",
+                "mon_slime_01"
+            ],
+            "minDepth": 3,
+            "maxDepth": 13,
+            "weight": 10
+        },
+        {
+            "id": "enc_masked_orc_pair",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Battle",
+            "monsterIds": [
+                "mon_masked_orc",
+                "mon_masked_orc"
+            ],
+            "minDepth": 3,
+            "maxDepth": 13,
+            "weight": 10
+        },
+        {
+            "id": "enc_skeleton_goblins",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Battle",
+            "monsterIds": [
+                "mon_skeleton",
+                "mon_goblin",
+                "mon_goblin"
+            ],
+            "minDepth": 6,
+            "maxDepth": 13,
+            "weight": 10
+        },
+        {
+            "id": "enc_slime_five",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Battle",
+            "monsterIds": [
+                "mon_slime_01",
+                "mon_slime_01",
+                "mon_slime_01",
+                "mon_slime_01"
+            ],
+            "minDepth": 8,
+            "maxDepth": 13,
+            "weight": 10
+        },
+        {
+            "id": "enc_orc_warrior",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Elite",
+            "monsterIds": [
+                "mon_orc_warrior"
+            ],
+            "minDepth": 4,
+            "maxDepth": 13,
+            "weight": 10
+        },
+        {
+            "id": "enc_orc_warrior_goblin",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Elite",
+            "monsterIds": [
+                "mon_orc_warrior",
+                "mon_goblin"
+            ],
+            "minDepth": 8,
+            "maxDepth": 13,
+            "weight": 10
+        },
+        {
+            "id": "enc_slime_king",
+            "tableId": "enc_chapter_1",
+            "nodeType": "Boss",
+            "monsterIds": [
+                "mon_slime_king",
+                "mon_slime_01",
+                "mon_slime_01"
+            ],
+            "minDepth": 14,
+            "maxDepth": 14,
+            "weight": 10
+        }
+    ]
+}

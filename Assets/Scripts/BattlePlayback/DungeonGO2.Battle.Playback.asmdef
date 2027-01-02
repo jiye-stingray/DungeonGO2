@@ -1,0 +1,16 @@
+{
+    "name": "DungeonGO2.Battle.Playback",
+    "rootNamespace": "DungeonGO2.Battle.Playback",
+    "references": [
+        "DungeonGO2.Battle"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

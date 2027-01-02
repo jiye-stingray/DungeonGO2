@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 유니티와 같은 소스를 컴파일한다. -->
+    <Compile Include="../../Assets/Scripts/Adventure/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Battle/DungeonGO2.Battle.csproj" />
+    <ProjectReference Include="../Run/DungeonGO2.Run.csproj" />
+  </ItemGroup>
+
+</Project>
