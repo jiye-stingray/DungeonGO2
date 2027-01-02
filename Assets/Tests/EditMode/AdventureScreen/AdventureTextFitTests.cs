@@ -160,8 +160,8 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
                 Fits(_g9, name + " >", 60, "도전 단계 자리의 고른 단계");
                 if (level > 0) Lines(_g7, string.Join(" · ", book.Added[level - 1].Select(condition => condition.Text)), rowText, 2, $"단계 창 {level}단계 줄");
                 Fits(_g11, AdventurePainter.ContinueTitle(level), 136, "이어하기 제목");
-                Fits(_g7, $"도전 {level}", 176 - (100 + 48) - 2, "런 막대 도전 단계(HP 숫자 오른쪽, 숫자는 48px 까지)");
-                Fits(_g7, $"도전 {level}단계", 150, "결과 창 위 도전 단계");
+                Fits(_g7, AdventureViewBuilder.ChallengeBadge(level), 176 - (100 + 48) - 2, "런 막대 도전 단계(HP 숫자 오른쪽, 숫자는 48px 까지)");
+                Fits(_g7, AdventureViewBuilder.ChallengeTitle(level), 150, "결과 창 위 도전 단계");
                 Fits(_g9, AdventureViewBuilder.OpenedText(book, level), 140, "결과 창 새 단계 알림");
             }
 

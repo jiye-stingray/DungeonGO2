@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using DungeonGO2.Adventure;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.Monsters;
@@ -43,21 +44,21 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             Assert.AreEqual(6, book.MaxLevel);
             Assert.IsEmpty(book.At(0).Conditions);
             Assert.IsNull(book.At(0).Enemies);
-            Assert.AreEqual(100, book.At(0).WinHealPercent);
+            Assert.IsEmpty(book.At(0).WinHealCuts);
 
             var third = book.At(3);
             CollectionAssert.AreEqual(new[] { ChallengeConditionKind.EnemyAtkPercent, ChallengeConditionKind.WinHealPercent, ChallengeConditionKind.FirstStageEliteTraits },
                 third.Conditions.Select(condition => condition.Kind));
             Assert.AreEqual(20, third.Enemies.AtkPercent);
             Assert.AreEqual(0, third.Enemies.HpPercent);
-            Assert.AreEqual(40, third.WinHealPercent);
+            CollectionAssert.AreEqual(new[] { 40 }, third.WinHealCuts);
             Assert.IsTrue(third.FirstStageEliteTraits);
             Assert.IsFalse(third.BossFromSecondPhase);
 
             var top = book.At(6);
             Assert.AreEqual(25, top.Enemies.AtkPercent, "enemy percents add up");
             Assert.AreEqual(30, top.Enemies.HpPercent);
-            Assert.AreEqual(20, top.WinHealPercent, "heal percents multiply");
+            CollectionAssert.AreEqual(new[] { 40, 50 }, top.WinHealCuts, "heal cuts stack");
             Assert.IsTrue(top.BossFromSecondPhase && top.Enemies.BossFromSecondPhase);
             Assert.AreEqual(7, top.Conditions.Count);
             Assert.Throws<ArgumentException>(() => book.At(7));
@@ -178,22 +179,38 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         public void WinHeal_IsCutForBattlesAndStageEnds()
         {
             var heal = Data.Chapter.Heal;
+            var cuts = new Dictionary<int, long> { [0] = 1, [2] = 40, [6] = 40 * 50 };
+            var scale = new Dictionary<int, long> { [0] = 100, [2] = 100 * 100, [6] = 100 * 100 * 100 };
             foreach (var level in new[] { 0, 2, 6 })
             {
-                var percent = Data.Challenges.At(level).WinHealPercent;
                 var session = New(5, level);
-                var low = session.MaxHp / 4;
+                var max = session.MaxHp;
+                var low = max / 4;
                 session.FinishBattle(Result.Win, low);
-                Assert.AreEqual(low + (long)session.MaxHp * heal.WinPercent * percent / 10000, session.Hp, "level " + level);
+                Assert.AreEqual(Math.Min(max, low + max * heal.WinPercent * cuts[level] / scale[level]), session.Hp, "level " + level);
 
                 var stageEnd = AdventurePilot.Until(New(5, level), s => s.Phase == AdventurePhase.Battle && s.Room.Kind == RoomKind.Elite && s.Depth == Data.Chapter.RoomsPerStage - 1,
                     AdventurePilot.Prefer(RoomKind.Battle), AdventurePilot.FakeWin());
-                var max = stageEnd.MaxHp;
+                max = stageEnd.MaxHp;
                 stageEnd.FinishBattle(Result.Win, 1);
-                Assert.AreEqual(Math.Min(max, 1 + (long)max * heal.StageEndPercent * percent / 10000), stageEnd.Hp, "stage end at level " + level);
+                Assert.AreEqual(Math.Min(max, 1 + max * heal.StageEndPercent * cuts[level] / scale[level]), stageEnd.Hp, "stage end at level " + level);
             }
+        }
 
-            Assert.AreEqual(20, Data.Challenges.At(6).WinHealPercent);
+        /// <summary>회복 비율은 곱한 뒤 한 번만 버린다. 보통은 최대 HP × 챕터 비율 / 100 을 버린 값과 같다.</summary>
+        [Test]
+        public void WinHeal_RoundsDownOnceAndLevelZeroIsThePlainHeal()
+        {
+            var book = ChallengeBook.Read(Encoding.UTF8.GetBytes(@"{ ""levels"": [
+    { ""level"": 1, ""conditions"": [ { ""kind"": ""WinHealPercent"", ""value"": 75 } ] },
+    { ""level"": 2, ""conditions"": [ { ""kind"": ""WinHealPercent"", ""value"": 50 } ] } ] }"));
+            Assert.AreEqual(375, book.At(2).WinHeal(1000, 100), "75% 와 50% 는 37.5%");
+            Assert.AreEqual(37, book.At(2).WinHeal(100, 100), "37.5 를 한 번 버린다");
+            for (var maxHp = 1; maxHp <= 3000; maxHp += 7)
+            {
+                foreach (var percent in new[] { 0, 1, 10, 33, 50, 99, 100 })
+                    Assert.AreEqual((long)maxHp * percent / 100, book.At(0).WinHeal(maxHp, percent), $"{maxHp} {percent}");
+            }
         }
 
         [Test]

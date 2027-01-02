@@ -75,20 +75,20 @@ namespace DungeonGO2.Adventure
             Conditions = Array.AsReadOnly(conditions.ToArray());
             var atk = 0;
             var hp = 0;
-            long heal = 100;
+            var heal = new List<int>();
             foreach (var condition in Conditions)
             {
                 switch (condition.Kind)
                 {
                     case ChallengeConditionKind.EnemyAtkPercent: atk += condition.Value; break;
                     case ChallengeConditionKind.EnemyHpPercent: hp += condition.Value; break;
-                    case ChallengeConditionKind.WinHealPercent: heal = heal * condition.Value / 100; break;
+                    case ChallengeConditionKind.WinHealPercent: heal.Add(condition.Value); break;
                     case ChallengeConditionKind.FirstStageEliteTraits: FirstStageEliteTraits = true; break;
                     case ChallengeConditionKind.BossFromSecondPhase: BossFromSecondPhase = true; break;
                 }
             }
 
-            WinHealPercent = (int)heal;
+            WinHealCuts = heal.AsReadOnly();
             Enemies = atk == 0 && hp == 0 && !BossFromSecondPhase ? null : new EnemyTuning(hp, atk, BossFromSecondPhase);
         }
 
@@ -96,18 +96,23 @@ namespace DungeonGO2.Adventure
         public int Level { get; }
         /// <summary>1 단계부터 이 단계까지의 조건. 단계 순서다.</summary>
         public IReadOnlyList<ChallengeCondition> Conditions { get; }
-        /// <summary>전투를 이긴 뒤의 회복(스테이지 마지막 방 포함)에 곱하는 비율(%). 조건이 없으면 100 이다.</summary>
-        public int WinHealPercent { get; }
+        /// <summary>전투를 이긴 뒤의 회복(스테이지 마지막 방 포함)에 차례로 곱하는 비율(%)들. 조건이 없으면 비어 있다.</summary>
+        public IReadOnlyList<int> WinHealCuts { get; }
         public bool FirstStageEliteTraits { get; }
         public bool BossFromSecondPhase { get; }
         /// <summary>적에게 얹는 조정. 적을 바꾸는 조건이 없으면 null 이다.</summary>
         public EnemyTuning Enemies { get; }
 
         /// <summary>
-        /// 이긴 뒤 최대 HP 에서 회복하는 양. 챕터의 회복 비율(winPercent 나 stageEndPercent)에 <see cref="WinHealPercent"/> 를 곱해 한 번에 나누고 버린다.
-        /// 조건이 없으면 maxHp × percent / 100 과 같다.
+        /// 이긴 뒤 최대 HP 에서 회복하는 양. 챕터의 회복 비율(winPercent 나 stageEndPercent)에 <see cref="WinHealCuts"/> 를 모두 곱해 한 번에 나누고 버린다(75% 와 50% 는 37.5%).
+        /// 조건이 없으면 maxHp × chapterPercent / 100 과 같다.
         /// </summary>
-        public long WinHeal(int maxHp, int chapterPercent) => (long)maxHp * chapterPercent * WinHealPercent / 10000;
+        public long WinHeal(int maxHp, int chapterPercent)
+        {
+            var amount = (decimal)maxHp * chapterPercent / 100;
+            foreach (var cut in WinHealCuts) amount = amount * cut / 100;
+            return (long)decimal.Floor(amount);
+        }
     }
 
     /// <summary>

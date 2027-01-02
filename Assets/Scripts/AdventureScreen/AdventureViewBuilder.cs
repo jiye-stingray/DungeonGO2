@@ -64,6 +64,12 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>도전 단계의 이름. 0 은 "보통", 나머지는 "3단계".</summary>
         public static string ChallengeName(int level) => level == 0 ? "보통" : level + "단계";
 
+        /// <summary>런 막대의 단계 표시. 0 은 "보통", 나머지는 "도전 3".</summary>
+        public static string ChallengeBadge(int level) => level == 0 ? "보통" : "도전 " + level;
+
+        /// <summary>결과 창 위 판의 단계 표시. 0 은 "보통", 나머지는 "도전 3단계".</summary>
+        public static string ChallengeTitle(int level) => level == 0 ? "보통" : $"도전 {level}단계";
+
         public IReadOnlyList<RelicBadge> Relics(AdventureSession a) => a.Relics.Select(owned => Badge(owned.Relic, Origin(a, owned.Depth))).ToList();
 
         public RelicBadge Badge(RelicDef relic, string origin) => new RelicBadge

@@ -506,7 +506,7 @@ namespace DungeonGO2.AdventureScreen
             Field(visible, 0, 1, true);
             var box = ResultPanel;
             PixelShapes.Panel(_p, box.x, box.y, box.width, box.height, Order);
-            if (view.Challenge > 0) ChallengeTab($"도전 {view.Challenge}단계", box.y);
+            ChallengeTab(AdventureViewBuilder.ChallengeTitle(view.Challenge), view.Challenge > 0, box.y);
             _p.Text(G14, view.Won ? "모험 승리!" : "모험 실패", 90, box.y + 10, view.Won ? Palette.Gold : Palette.Stone4, Order, TextAlign.Center);
             Para(G9, view.Line, 90, box.y + 30, Palette.White, 150, 12, 2, TextAlign.Center);
 
@@ -571,12 +571,12 @@ namespace DungeonGO2.AdventureScreen
             }
         }
 
-        /// <summary>결과 창 윗변에 붙은 작은 판. 벽 윗면 줄 위에 있어 판을 바탕으로 깐다.</summary>
-        private void ChallengeTab(string text, int panelTop)
+        /// <summary>결과 창 윗변에 붙은 작은 판(그 모험의 단계). 벽 윗면 줄 위에 있어 판을 바탕으로 깐다. 보통은 회색, 도전 단계는 금색이다.</summary>
+        private void ChallengeTab(string text, bool challenge, int panelTop)
         {
             var w = G7.Measure(text).x + 12;
             PixelShapes.Panel(_p, 90 - w / 2, panelTop - 14, w, 15, Order);
-            _p.Text(G7, text, 90, panelTop - 10, Palette.Gold, Order, TextAlign.Center);
+            _p.Text(G7, text, 90, panelTop - 10, challenge ? Palette.Gold : Palette.Stone4, Order, TextAlign.Center);
         }
 
         /// <summary>결과 창에서 새로 열린 단계를 알리는 금색 띠(K 귀퉁이 2단, 테두리 1px 금색).</summary>
@@ -671,8 +671,8 @@ namespace DungeonGO2.AdventureScreen
             else if (ui.ChallengeListOpen) ChallengeList(view, ui);
         }
 
-        /// <summary>이어하기 버튼의 제목. 보통이 아니면 단계를 붙인다("이어하기 · 도전 3").</summary>
-        public static string ContinueTitle(int challenge) => challenge > 0 ? $"이어하기 · 도전 {challenge}" : "이어하기";
+        /// <summary>이어하기 버튼의 제목. 그 모험의 단계를 붙인다("이어하기 · 보통", "이어하기 · 도전 3").</summary>
+        public static string ContinueTitle(int challenge) => "이어하기 · " + AdventureViewBuilder.ChallengeBadge(challenge);
 
         public static readonly RectInt ChallengePickerAlone = new RectInt(20, 242, 140, 24);
         public static readonly RectInt ChallengePickerWithRun = new RectInt(20, 276, 140, 24);

@@ -50,7 +50,7 @@ namespace DungeonGO2.AdventureScreen
         public int MaxHp;
         /// <summary>얻은 순서. 9개까지 든다.</summary>
         public IReadOnlyList<RelicBadge> Relics = new RelicBadge[0];
-        /// <summary>이 모험의 도전 단계. 0(보통)이면 막대에 적지 않는다.</summary>
+        /// <summary>이 모험의 도전 단계. 0 이 보통이다.</summary>
         public int Challenge;
     }
 
@@ -224,7 +224,7 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>14장까지.</summary>
         public IReadOnlyList<ResultCardView> Cards = new ResultCardView[0];
         public IReadOnlyList<RelicBadge> Relics = new RelicBadge[0];
-        /// <summary>이 모험의 도전 단계. 0(보통)이면 적지 않는다.</summary>
+        /// <summary>이 모험의 도전 단계. 0 이 보통이다.</summary>
         public int Challenge;
         /// <summary>이 승리로 새로 열린 단계의 알림("도전 2단계가 열렸다!"). 없으면 null.</summary>
         public string Opened;
