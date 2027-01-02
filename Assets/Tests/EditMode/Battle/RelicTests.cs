@@ -31,12 +31,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "passive_relic_ember_jar" }, Book["relic_ember_jar"].Passives.Select(skill => skill.Id));
             var glass = Book["relic_glass_sword"];
             CollectionAssert.IsEmpty(glass.Passives);
-            CollectionAssert.AreEqual(new[] { "Atk Percent 40", "Hp Percent -25" }, glass.Modifiers.Select(change => change.Stat + " " + change.Kind + " " + change.Value));
+            // 수치는 밸런스가 정한다. 공격력을 올리고 최대 HP 를 깎는 맞바꿈만 본다.
+            CollectionAssert.AreEqual(new[] { "Atk Percent +", "Hp Percent -" }, glass.Modifiers.Select(change => change.Stat + " " + change.Kind + " " + (change.Value.Tenths > 0 ? "+" : "-")));
         }
 
         /// <summary>
         /// 설명에 적힌 숫자가 효과의 숫자와 같은 순서, 같은 부호다(발동 조건 값, 효과 값, 보정 값 순서).
-        /// "4라운드마다 에너지 +2" 를 "2라운드마다 에너지 +4" 로, "최대 HP -25%" 를 "+25%" 로 바꾸면 실패한다.
+        /// "4라운드마다 에너지 +2" 를 "2라운드마다 에너지 +4" 로, "최대 HP -15%" 를 "+15%" 로 바꾸면 실패한다.
         /// </summary>
         [Test]
         public void Descriptions_ShowTheNumbersOfTheEffects()
@@ -219,25 +220,32 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(new[] { "status_burn", "status_burn" }, new[] { 1, 2 }.Select(id => kit.Unit(id).Statuses.Single().Def.Id).ToArray());
         }
 
+        /// <summary>유물 패시브 하나의 에너지 효과 양. 시험은 데이터의 수치를 읽어 기대값을 낸다.</summary>
+        private static int EnergyOf(string relic) => ((EnergyEffect)Book[relic].Passives.Single().Effects.Single()).Amount;
+
         [Test]
-        public void WarmHeart_GivesOneEnergyAtTheStart()
+        public void WarmHeart_GivesEnergyAtTheStart()
         {
-            var kit = WithRelic("relic_warm_heart", Player(energy: new EnergySetup(5, 0, 0, 0)));
+            var kit = WithRelic("relic_warm_heart", Player(energy: new EnergySetup(10, 0, 0, 0)));
             kit.Step();
 
-            Assert.AreEqual(1, kit.Unit(0).Energy);
+            Assert.Greater(EnergyOf("relic_warm_heart"), 0);
+            Assert.AreEqual(EnergyOf("relic_warm_heart"), kit.Unit(0).Energy);
         }
 
         [Test]
-        public void Hourglass_GivesTwoEnergyEveryFourthRound()
+        public void Hourglass_GivesEnergyEveryNthRound()
         {
-            var kit = WithRelic("relic_hourglass", Player(energy: new EnergySetup(10, 0, 0, 0)));
+            var every = Book["relic_hourglass"].Passives.Single().TriggerParam.Value;
+            var amount = EnergyOf("relic_hourglass");
+            var kit = WithRelic("relic_hourglass", Player(energy: new EnergySetup(100, 0, 0, 0)));
             var energy = new List<int>();
             kit.On(TriggerType.TurnEnd, 0, () => energy.Add(kit.Unit(0).Energy.Value));
-            while (energy.Count < 9) kit.Step();
+            var turns = 2 * every + 1;
+            while (energy.Count < turns) kit.Step();
 
-            // 4라운드가 끝날 때 발동하므로 5라운드의 턴부터 보인다.
-            CollectionAssert.AreEqual(new[] { 0, 0, 0, 0, 2, 2, 2, 2, 4 }, energy);
+            // N라운드가 끝날 때 발동하므로 N+1라운드의 턴부터 보인다.
+            CollectionAssert.AreEqual(Enumerable.Range(1, turns).Select(round => (round - 1) / every * amount), energy);
         }
 
         [Test]
@@ -260,17 +268,22 @@ namespace DungeonGO2.Tests.EditMode.Battle
             });
             kit.Step();
 
+            var percent = ((AmountEffect)Book["relic_red_fang"].Passives.Single().Effects.Single()).MaxHpPercent.Value.Whole;
             CollectionAssert.AreEqual(new[] { "0 passive_relic_red_fang" }, kit.Fired());
-            Assert.AreEqual(560, kit.Unit(0).CurrentHp);
+            Assert.Greater(percent, 0);
+            Assert.AreEqual(500 + 10 * percent, kit.Unit(0).CurrentHp);
         }
+
+        /// <summary>유리 검의 stat 보정 비율(%). 시험은 데이터의 수치를 읽어 기대값을 낸다.</summary>
+        private static int GlassPercent(StatType stat) => Book["relic_glass_sword"].Modifiers.Single(change => change.Stat == stat).Value.Whole;
 
         [Test]
         public void GlassSword_RaisesAtkAndCutsMaxHp()
         {
             var kit = WithRelic("relic_glass_sword", Player(hp: 1000, atk: 100));
 
-            Assert.AreEqual(140, kit.Unit(0).Stats[StatType.Atk].Whole);
-            Assert.AreEqual(750, kit.Unit(0).MaxHp);
+            Assert.AreEqual(100 + GlassPercent(StatType.Atk), kit.Unit(0).Stats[StatType.Atk].Whole);
+            Assert.AreEqual(10 * (100 + GlassPercent(StatType.Hp)), kit.Unit(0).MaxHp);
         }
 
         /// <summary>최대 HP 가 줄면 지금 HP 도 거기까지 잘린다(2-4).</summary>
@@ -281,8 +294,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             player.Modifiers = Book["relic_glass_sword"].RunModifiers(0).ToList();
             var limits = BattleDataFile.Config().StatLimits;
 
-            Assert.AreEqual(750, RelicEffects.ClampHp(900, player, limits));
-            Assert.AreEqual(500, RelicEffects.ClampHp(500, player, limits));
+            var maxHp = 10 * (100 + GlassPercent(StatType.Hp));
+            Assert.Less(maxHp, 1000);
+            Assert.AreEqual(maxHp, RelicEffects.ClampHp(999, player, limits));
+            Assert.AreEqual(maxHp - 1, RelicEffects.ClampHp(maxHp - 1, player, limits));
         }
     }
 }

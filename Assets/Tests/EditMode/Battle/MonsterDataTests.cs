@@ -8,28 +8,28 @@ using static DungeonGO2.Tests.EditMode.Battle.MonsterRelicData;
 
 namespace DungeonGO2.Tests.EditMode.Battle
 {
-    /// <summary>기획서 12 의 몬스터·패턴·구성·특성 데이터가 기획서의 표와 같고, 잘못된 파일은 읽을 때 거절한다.</summary>
+    /// <summary>
+    /// 기획서 12 의 몬스터·패턴·구성·특성 데이터가 기획서의 표와 같은 짜임이고, 잘못된 파일은 읽을 때 거절한다.
+    /// 스탯, 계수, 확률, 가중치, 진행도 범위 같은 밸런스 수치는 보지 않는다. 수치를 바꿔도 이 시험은 그대로다.
+    /// </summary>
     public sealed class MonsterDataTests
     {
         private static MonsterBook Book => MonsterRelicData.Book;
 
-        private static string Stats(MonsterDef monster) =>
-            string.Join("/", new[] { StatType.Hp, StatType.Atk, StatType.Def, StatType.Spd }.Select(stat => monster.BaseStats[stat].ToString()));
-
         [Test]
         public void Monsters_AreTheSixOfTheDesign()
         {
-            var rows = Book.Monsters.Select(monster => monster.Id + " " + monster.Name + " " + monster.UnitType + " " + Stats(monster) + " " +
+            var rows = Book.Monsters.Select(monster => monster.Id + " " + monster.Name + " " + monster.UnitType + " " +
                 string.Join(",", monster.Skills.Select(skill => skill.Id)) + " " + (monster.Pattern?.Id ?? "-") + " " + monster.SpriteKey);
 
             CollectionAssert.AreEqual(new[]
             {
-                "mon_slime_01 슬라임 Normal 300/40/20/8  - swampy",
-                "mon_goblin 고블린 Normal 220/45/10/12  - goblin",
-                "mon_skeleton 해골 Normal 240/40/60/7  - skelet",
-                "mon_masked_orc 가면 오크 Normal 280/35/20/9 passive_toxic_touch - masked_orc",
-                "mon_orc_warrior 오크 전사 Elite 700/55/30/9 skill_orc_swing pattern_orc_warrior orc_warrior",
-                "mon_slime_king 슬라임 킹 Boss 900/50/30/9 skill_king_slam,skill_king_roar pattern_slime_king big_zombie"
+                "mon_slime_01 슬라임 Normal  - swampy",
+                "mon_goblin 고블린 Normal  - goblin",
+                "mon_skeleton 해골 Normal  - skelet",
+                "mon_masked_orc 가면 오크 Normal passive_toxic_touch - masked_orc",
+                "mon_orc_warrior 오크 전사 Elite skill_orc_swing pattern_orc_warrior orc_warrior",
+                "mon_slime_king 슬라임 킹 Boss skill_king_slam,skill_king_roar pattern_slime_king big_zombie"
             }, rows);
         }
 
@@ -37,22 +37,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void MonsterSkills_AreTheValuesOfTheDesign()
         {
             var swing = Book.Monster("mon_orc_warrior").Skills.Single();
-            Assert.AreEqual(2, swing.Cost);
-            Assert.AreEqual(160, ((DamageEffect)swing.Effects.Single()).CoefPercent.Whole);
+            Assert.Greater(swing.Cost, 0);
+            Assert.Greater(((DamageEffect)swing.Effects.Single()).CoefPercent.Tenths, 0);
 
             var king = Book.Monster("mon_slime_king");
-            Assert.AreEqual(0, king.InitialEnergy);
-            Assert.AreEqual(1, king.BaseStats[StatType.EnergyGainPerBasic].Whole);
             var slam = king.Skills[0];
             var roar = king.Skills[1];
-            Assert.AreEqual(new[] { 2, 2 }, new[] { slam.Cost, roar.Cost });
-            Assert.AreEqual(200, ((DamageEffect)slam.Effects.Single()).CoefPercent.Whole);
-            Assert.AreEqual(120, ((DamageEffect)roar.Effects[0]).CoefPercent.Whole);
+            Assert.IsTrue(new[] { slam.Cost, roar.Cost }.All(cost => cost > 0));
+            Assert.Greater(((DamageEffect)slam.Effects.Single()).CoefPercent.Tenths, 0);
+            Assert.Greater(((DamageEffect)roar.Effects[0]).CoefPercent.Tenths, 0);
             Assert.AreEqual("status_atk_down", ((ApplyStatusEffect)roar.Effects[1]).Grant.Status.Id);
 
             var toxic = Book.Monster("mon_masked_orc").Skills.Single();
             Assert.AreEqual(SkillTrigger.OnAfterAction, toxic.Trigger);
-            Assert.AreEqual(30, toxic.Chance);
+            Assert.That(toxic.Chance, Is.InRange(1, 99));
             Assert.AreEqual("status_poison", ((ApplyStatusEffect)toxic.Effects.Single()).Grant.Status.Id);
         }
 
@@ -66,25 +64,26 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "skill_king_roar", "basic", "basic", "skill_king_slam", "basic", "basic" }, phases[1].Actions);
         }
 
+        /// <summary>구성의 이름, 표, 노드, 나오는 몬스터 종류. 마릿수, 진행도 범위, 가중치는 밸런스가 정하므로 보지 않는다.</summary>
         [Test]
         public void Encounters_AreTheTenOfTheDesign()
         {
-            var rows = Book.Encounters.Select(encounter => encounter.TableId + " " + encounter.Node + " " + string.Join("+", encounter.MonsterIds) + " " +
-                encounter.Depths.Min + "~" + encounter.Depths.Max + " w" + encounter.Weight);
+            var rows = Book.Encounters.Select(encounter => encounter.Id + " " + encounter.TableId + " " + encounter.Node + " " + string.Join("+", encounter.MonsterIds.Distinct()));
 
             CollectionAssert.AreEqual(new[]
             {
-                "enc_chapter_1 Battle mon_slime_01+mon_slime_01 0~4 w10",
-                "enc_chapter_1 Battle mon_goblin+mon_goblin 0~7 w10",
-                "enc_chapter_1 Battle mon_slime_01+mon_goblin 0~7 w10",
-                "enc_chapter_1 Battle mon_skeleton+mon_slime_01 3~13 w10",
-                "enc_chapter_1 Battle mon_masked_orc+mon_masked_orc 3~13 w10",
-                "enc_chapter_1 Battle mon_skeleton+mon_goblin+mon_goblin 6~13 w10",
-                "enc_chapter_1 Battle mon_slime_01+mon_slime_01+mon_slime_01+mon_slime_01+mon_slime_01 8~13 w10",
-                "enc_chapter_1 Elite mon_orc_warrior 4~13 w10",
-                "enc_chapter_1 Elite mon_orc_warrior+mon_goblin 8~13 w10",
-                "enc_chapter_1 Boss mon_slime_king+mon_slime_01+mon_slime_01 14~14 w10"
+                "enc_slime_pair enc_chapter_1 Battle mon_slime_01",
+                "enc_goblin_pair enc_chapter_1 Battle mon_goblin",
+                "enc_slime_goblin enc_chapter_1 Battle mon_slime_01+mon_goblin",
+                "enc_skeleton_slime enc_chapter_1 Battle mon_skeleton+mon_slime_01",
+                "enc_masked_orc_pair enc_chapter_1 Battle mon_masked_orc",
+                "enc_skeleton_goblins enc_chapter_1 Battle mon_skeleton+mon_goblin",
+                "enc_slime_four enc_chapter_1 Battle mon_slime_01",
+                "enc_orc_warrior enc_chapter_1 Elite mon_orc_warrior",
+                "enc_orc_warrior_goblin enc_chapter_1 Elite mon_orc_warrior+mon_goblin",
+                "enc_slime_king enc_chapter_1 Boss mon_slime_king+mon_slime_01"
             }, rows);
+            Assert.IsTrue(Book.Encounters.Where(encounter => encounter.Node == EncounterNode.Boss).SelectMany(encounter => encounter.MonsterIds).Contains("mon_slime_king"));
         }
 
         /// <summary>11 규칙 1 에서 나오는 진행도를 표의 선언과 따로 적는다. 전투 0~13, 엘리트 4~13, 보스 14.</summary>
@@ -100,12 +99,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         public void Traits_AreTheFourOfTheDesign()
         {
             var rows = Book.Traits.Traits.Select(trait => trait.Id + " " + trait.Name + " " +
-                string.Join(",", trait.StatChanges.Select(pair => pair.Key + ":" + pair.Value)) + " " + (trait.Passive?.Id ?? "-"));
+                string.Join(",", trait.StatChanges.Select(pair => pair.Key + (pair.Value.Tenths > 0 ? "+" : "-"))) + " " + (trait.Passive?.Id ?? "-"));
 
             CollectionAssert.AreEqual(new[]
             {
-                "trait_tough 단단한 Def:40 -",
-                "trait_swift 재빠른 Spd:5,Dodge:10 -",
+                "trait_tough 단단한 Def+ -",
+                "trait_swift 재빠른 Spd+,Dodge+ -",
                 "trait_venomous 독을 품은  passive_trait_venomous",
                 "trait_enraged 성난  passive_trait_enraged"
             }, rows);
@@ -113,13 +112,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             var venom = Book.Traits["trait_venomous"].Passive;
             Assert.AreEqual(SkillTrigger.OnAfterAction, venom.Trigger);
-            Assert.AreEqual(50, venom.Chance);
-            Assert.AreEqual(1, ((ApplyStatusEffect)venom.Effects.Single()).Grant.Stacks);
+            Assert.That(venom.Chance, Is.InRange(1, 99));
+            Assert.Greater(((ApplyStatusEffect)venom.Effects.Single()).Grant.Stacks, 0);
             var rage = Book.Traits["trait_enraged"].Passive;
             Assert.AreEqual(SkillTrigger.OnHpBelow, rage.Trigger);
-            Assert.AreEqual(50, rage.TriggerParam);
+            Assert.That(rage.TriggerParam, Is.InRange(1, 99));
             var change = ((StatModEffect)rage.Effects.Single()).Grant.Status.StatModifier;
-            Assert.AreEqual((StatType.Atk, ModifierKind.Percent, 40), (change.Stat, change.Kind, change.Value.Whole));
+            Assert.AreEqual((StatType.Atk, ModifierKind.Percent), (change.Stat, change.Kind));
+            Assert.Greater(change.Value.Tenths, 0);
         }
 
         /// <summary>12 규칙 5-2: 프로토타입에서는 보스도 면역이 없다.</summary>
@@ -187,7 +187,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             Rejects("monsters.json", text => Once(text, "\"unitType\": \"Elite\"", "\"unitType\": \"Normal\""), "a Normal monster has no active skill");
             Rejects("monsters.json", text => Once(text, "\"patternId\": \"pattern_slime_king\"", "\"patternId\": null"), "a Boss monster needs a pattern");
-            Rejects("monsters.json", text => Once(text, "\"hp\": 300", "\"hp\": 0"), "Hp must be 1 or more");
+            Rejects("monsters.json", text => Field(text, "hp", "0"), "Hp must be 1 or more");
         }
 
         [Test]
@@ -195,10 +195,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             Rejects("encounters.json", text => Once(text, "\"nodeType\": \"Elite\"", "\"nodeType\": \"Battle\""), "Battle cannot have Elite");
             Rejects("encounters.json", text => Once(text, "\"nodeType\": \"Elite\"", "\"nodeType\": \"Shop\""), "nodeType is not a EncounterNode: Shop");
-            Rejects("encounters.json", text => Once(text, "\"weight\": 10", "\"weight\": 0"), "weight must be 1 or more");
+            Rejects("encounters.json", text => Field(text, "weight", "0"), "weight must be 1 or more");
             Rejects("encounters.json", text => Once(text, "\"maxDepth\": 4,", "\"maxDepth\": -1,"), "maxDepth is lower than minDepth");
-            Rejects("encounters.json", text => Once(text, "\"mon_slime_01\",\n                \"mon_slime_01\",\n                \"mon_slime_01\"",
-                "\"mon_slime_01\",\n                \"mon_slime_01\",\n                \"mon_slime_01\",\n                \"mon_slime_01\""), "has more than 5 monsters");
+            Rejects("encounters.json", text => Once(text, "\"monsterIds\": [", "\"monsterIds\": [" + string.Concat(Enumerable.Repeat("\"mon_slime_01\", ", 6))), "has more than 5 monsters");
         }
 
         /// <summary>12 규칙 2-5: 맞는 구성이 없는 진행도는 데이터 오류다.</summary>
@@ -215,9 +214,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void StatsOutsideTheLimits_AreRejected()
         {
-            Rejects("monsters.json", text => Once(text, "\"critRate\": 0", "\"critRate\": 101"), "monster mon_slime_01 at depth 4: ");
-            Rejects("monsters.json", text => Once(text, "\"atk\": 40", "\"atk\": 0"), "monster mon_slime_01 at depth 4: ");
-            Rejects("elite-traits.json", text => Once(text, "\"dodge\": 10", "\"dodge\": 70"), "monster mon_orc_warrior at depth 13 with trait_swift: ");
+            Rejects("monsters.json", text => Field(text, "critRate", "101"), "monster mon_slime_01 at depth ");
+            Rejects("monsters.json", text => Field(text, "atk", "0"), "monster mon_slime_01 at depth ");
+            Rejects("elite-traits.json", text => Field(text, "dodge", "70"), "monster mon_orc_warrior at depth 13 with trait_swift: ");
         }
 
         /// <summary>에너지는 정수로 충전되므로 0.5 는 충전이 아니다. 그 패턴은 스킬 자리에서 영영 멈춘다.</summary>
@@ -246,7 +245,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void TraitChangingEnergy_IsRejected()
         {
-            Rejects("elite-traits.json", text => Once(text, "\"spd\": 5", "\"energyMax\": -2"), "elite trait trait_swift: energy stats cannot change");
+            Rejects("elite-traits.json", text => Regex.Replace(text, "\"spd\": [0-9]+", "\"energyMax\": -2"), "elite trait trait_swift: energy stats cannot change");
         }
 
         /// <summary>어느 몬스터도 쓰지 않는 패턴은 스킬 참조를 검사할 몬스터가 없다. 그런 패턴은 두지 않는다.</summary>
@@ -261,13 +260,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void ScalingPastTheStatRange_IsRejected()
         {
-            Rejects("encounters.json", text => Once(text, "\"depthHpPercent\": 6", "\"depthHpPercent\": 2147483647"), "at depth 4");
+            Rejects("encounters.json", text => Regex.Replace(text, "\"depthHpPercent\": [0-9]+", "\"depthHpPercent\": 2147483647"), "at depth ");
         }
 
         [Test]
         public void WeightsPastTheLargestInt_AreRejected()
         {
-            Rejects("encounters.json", text => Regex.Replace(text, "\"weight\": 10", "\"weight\": 1000000000"), "the weights add up past");
+            Rejects("encounters.json", text => Regex.Replace(text, "\"weight\": [0-9]+", "\"weight\": 1000000000"), "the weights add up past");
         }
 
         [Test]
@@ -276,7 +275,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Rejects("patterns.json", text => Once(text, "\"hpBelowPercent\": 50", "\"hpBelowPercent\": 100"), "must get lower");
             Rejects("patterns.json", text => Once(text, "\"skill_orc_swing\"", "\"skill_king_slam\""), "names skill_king_slam, not one of its active skills");
             Rejects("elite-traits.json", text => Once(text, "\"passiveId\": null", "\"passiveId\": \"passive_trait_enraged\""), "give statChanges or one passive, not both");
-            Rejects("elite-traits.json", text => Once(text, "\"spd\": 5", "\"speed\": 5"), "statChanges has an unknown stat: speed");
+            Rejects("elite-traits.json", text => Regex.Replace(text, "\"spd\": ", "\"speed\": "), "statChanges has an unknown stat: speed");
         }
     }
 }

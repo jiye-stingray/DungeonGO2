@@ -42,6 +42,14 @@ namespace DungeonGO2.Tests.EditMode.Battle
             return text.Substring(0, at) + to + text.Substring(at + from.Length);
         }
 
+        /// <summary>text 에서 처음 나오는 "field": 숫자 하나의 숫자를 to 로 바꾼다. 데이터의 지금 수치를 몰라도 된다. 없으면 실패다.</summary>
+        public static string Field(string text, string field, string to)
+        {
+            var pattern = new System.Text.RegularExpressions.Regex("(\"" + field + "\": )-?[0-9]+(\\.[0-9]+)?");
+            NUnit.Framework.Assert.IsTrue(pattern.IsMatch(text), field);
+            return pattern.Replace(text, "${1}" + to, 1);
+        }
+
         private static string Monster(string name) => BattleGoldenLogTests.FindAsset("Data", "Monster", name);
 
         private static byte[] Changed(string path, Func<string, string> change)

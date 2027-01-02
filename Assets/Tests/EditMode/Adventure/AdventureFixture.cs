@@ -65,6 +65,14 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             return text.Replace(from, to);
         }
 
+        /// <summary>text 에서 pattern(정규식)에 처음 맞는 곳 하나를 to 로 바꾼다. 데이터의 지금 수치를 몰라도 된다. 없으면 예외다.</summary>
+        public static string ReplaceFirst(string text, string pattern, string to)
+        {
+            var regex = new System.Text.RegularExpressions.Regex(pattern);
+            if (!regex.IsMatch(text)) throw new InvalidOperationException("the text has no match for " + pattern);
+            return regex.Replace(text, to, 1);
+        }
+
         internal static string Find(params string[] path) => RunFixture.Find(path);
     }
 
