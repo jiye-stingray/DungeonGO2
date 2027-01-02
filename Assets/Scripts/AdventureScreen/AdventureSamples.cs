@@ -19,7 +19,7 @@ namespace DungeonGO2.AdventureScreen
             _art = art ? art : throw new ArgumentNullException(nameof(art));
         }
 
-        /// <summary>시안 그림 파일 이름 차례(cross_five, cross_boss 와 도전 단계의 다섯은 시안에 없어 AI 가 정한 모양을 보이는 것). 한 화면 안의 상태(단련 목록, 고른 직후, 건너뛰기 한 번, 확인 창)는 그 화면을 띄운 뒤 눌러서 만든다.</summary>
+        /// <summary>시안 그림 파일 이름 차례(cross_five, cross_boss 와 도전 단계의 여섯은 시안에 없어 AI 가 정한 모양을 보이는 것). 한 화면 안의 상태(단련 목록, 고른 직후, 건너뛰기 한 번, 확인 창)는 그 화면을 띄운 뒤 눌러서 만든다.</summary>
         public static readonly string[] Names =
         {
             "start_run", "start_norun", "start_prev", "start_reset", "start_changed",
@@ -28,7 +28,7 @@ namespace DungeonGO2.AdventureScreen
             "rest_main", "rest_none", "rest_many", "treasure",
             "relic_two", "relic_one",
             "result_win", "result_lose",
-            "start_locked", "start_challenge", "cross_challenge", "result_opened", "result_all"
+            "start_locked", "start_challenge", "start_challenge_five", "cross_challenge", "result_opened", "result_all"
         };
 
         /// <summary>그 이름의 그림. 모험 그림, 전투 화면의 스킬·패시브 아이콘, 카드 화면의 스탯 아이콘에서 파일 이름으로 찾는다.</summary>
@@ -154,6 +154,7 @@ namespace DungeonGO2.AdventureScreen
                 case "result_lose": return Result(false);
                 case "start_locked": return Challenged(Start(false, SaveNotice.None), null, 0);
                 case "start_challenge": return Challenged(Start(true, SaveNotice.None), 3, 3);
+                case "start_challenge_five": return Challenged(Start(true, SaveNotice.None), 4, 3);
                 case "cross_challenge":
                     var challenged = (CrossroadView)Make("cross_a_3");
                     challenged.Bar.Challenge = 5;
@@ -185,7 +186,7 @@ namespace DungeonGO2.AdventureScreen
         /// <summary>도전 단계가 더하는 조건(challenges.json 의 예시값과 같은 글).</summary>
         private static readonly string[] ChallengeAdded =
         {
-            "조건 없음", "적 Atk +10%", "전투와 스테이지 뒤의 회복이 절반", "첫 스테이지의 엘리트도 특성을 가진다", "적 Hp +15%", "보스가 처음부터 두 번째 단계의 행동 순서로 싸운다"
+            "조건 없음", "적 Atk +10%", "전투와 스테이지 뒤의 회복이 절반", "첫 스테이지의 엘리트도 특성을 가진다 · 적 Hp +10%", "적 Hp +15%", "보스가 처음부터 두 번째 단계의 행동으로 싸운다 · 적 Atk +5%"
         };
 
         /// <summary>시작 화면에 도전 단계 자리를 단다. cleared 는 깬 가장 높은 단계(null 은 깬 적 없음), runChallenge 는 이어할 모험의 단계다.</summary>

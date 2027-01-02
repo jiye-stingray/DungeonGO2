@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using DungeonGO2.Adventure;
+using DungeonGO2.Battle;
 using DungeonGO2.Run;
 using DungeonGO2.Save;
 using DungeonGO2.Tests.EditMode.Adventure;
@@ -55,6 +56,52 @@ namespace DungeonGO2.Tests.EditMode.Save
                 Assert.IsTrue(resumed.Succeeded, resumed.Problem);
                 Assert.AreEqual(AdventurePilot.Describe(s), AdventurePilot.Describe(resumed.Adventure));
             });
+        }
+
+        /// <summary>3단계에 적 Hp, 5단계에 적 Atk 를 더하기 전의 단계표. 이 표로 저장한 모험을 지금 단계표로 잇는다.</summary>
+        private const string BookBeforeStatSteps = @"{
+  ""levels"": [
+    { ""level"": 1, ""conditions"": [ { ""kind"": ""EnemyAtkPercent"", ""value"": 10 } ] },
+    { ""level"": 2, ""conditions"": [ { ""kind"": ""WinHealPercent"", ""value"": 50 } ] },
+    { ""level"": 3, ""conditions"": [ { ""kind"": ""FirstStageEliteTraits"" } ] },
+    { ""level"": 4, ""conditions"": [ { ""kind"": ""EnemyHpPercent"", ""value"": 15 } ] },
+    { ""level"": 5, ""conditions"": [ { ""kind"": ""BossFromSecondPhase"" } ] }
+  ]
+}";
+
+        /// <summary>
+        /// 단계표의 수치가 바뀌어도 진행 중이던 모험을 잇는다. 저장에는 단계 번호만 있고 적의 Hp·Atk 는 전투를 준비할 때 지금 단계표로 정한다.
+        /// 옛 단계표로 실제 전투를 치르며 모든 차례에서 쓰고, 지금 단계표로 읽어 같은 모습으로 잇고, 이은 모험을 끝까지 둔다.
+        /// </summary>
+        [TestCase(3, 3)]
+        [TestCase(12, 5)]
+        [TestCase(918273, 5)]
+        public void ChallengedAdventureSavedBeforeTheNumbersChanged_ResumesWithTheNewNumbers(int seed, int level)
+        {
+            var before = new AdventureFixture { Challenges = BookBeforeStatSteps }.Read();
+            var steps = 0;
+            AdventurePilot.Play(new AdventureSession(before, AdventureFixture.Start, seed, level), AdventurePilot.RandomChoice(seed), AdventurePilot.RealFight, s =>
+            {
+                var read = SaveFormat.Current.Read(SaveFormat.Current.Write(Meta().WithRun(SavedRun.Of(s))));
+                var resumed = read.Run.Resume(null, Data);
+                Assert.IsTrue(resumed.Succeeded, resumed.Problem);
+                Assert.AreEqual(level, resumed.Adventure.State.Challenge);
+                Assert.AreEqual(AdventurePilot.Describe(s), AdventurePilot.Describe(resumed.Adventure));
+                if (s.Phase == AdventurePhase.Battle)
+                {
+                    var oldEnemies = AdventureSession.Restore(before, s.State).PrepareBattle().Enemies;
+                    var newEnemies = resumed.Adventure.PrepareBattle().Enemies;
+                    Assert.AreEqual(oldEnemies.Count, newEnemies.Count);
+                    for (var i = 0; i < newEnemies.Count; i++)
+                    {
+                        Assert.Greater(newEnemies[i].BaseStats[StatType.Hp].Tenths, oldEnemies[i].BaseStats[StatType.Hp].Tenths, "Hp: 3단계부터 적 Hp +10%");
+                        if (level >= 5) Assert.Greater(newEnemies[i].BaseStats[StatType.Atk].Tenths, oldEnemies[i].BaseStats[StatType.Atk].Tenths, "Atk: 5단계에 적 Atk +5%");
+                    }
+                }
+
+                if (steps++ % 7 == 0) AdventurePilot.Play(resumed.Adventure, AdventurePilot.RandomChoice(seed + steps), AdventurePilot.RealFight);
+            });
+            Assert.Greater(steps, 0);
         }
 
         [Test]

@@ -113,16 +113,21 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             StringAssert.Contains("challenges is null", Assert.Throws<ArgumentException>(() => AdventureData.Read(files)).Message);
         }
 
-        /// <summary>저장소의 단계표: 다섯 단계가 기획서 11 규칙 9 의 순서대로 한 조건씩 더한다. 수치는 보지 않는다.</summary>
+        /// <summary>저장소의 단계표: 다섯 단계가 기획서 11 규칙 9 의 순서대로 조건을 더한다. 3단계는 적 Hp, 5단계는 적 Atk 를 함께 더한다. 수치는 보지 않는다.</summary>
         [Test]
-        public void RepositoryBook_HasTheFiveConditionsInOrder()
+        public void RepositoryBook_HasTheFiveLevelsInOrder()
         {
             var book = AdventureFixture.Data.Challenges;
-            CollectionAssert.AreEqual(new[]
+            var expected = new[]
             {
-                ChallengeConditionKind.EnemyAtkPercent, ChallengeConditionKind.WinHealPercent, ChallengeConditionKind.FirstStageEliteTraits,
-                ChallengeConditionKind.EnemyHpPercent, ChallengeConditionKind.BossFromSecondPhase
-            }, book.Added.Select(level => level.Single().Kind));
+                new[] { ChallengeConditionKind.EnemyAtkPercent },
+                new[] { ChallengeConditionKind.WinHealPercent },
+                new[] { ChallengeConditionKind.FirstStageEliteTraits, ChallengeConditionKind.EnemyHpPercent },
+                new[] { ChallengeConditionKind.EnemyHpPercent },
+                new[] { ChallengeConditionKind.BossFromSecondPhase, ChallengeConditionKind.EnemyAtkPercent }
+            };
+            Assert.AreEqual(expected.Length, book.Added.Count);
+            for (var i = 0; i < expected.Length; i++) CollectionAssert.AreEqual(expected[i], book.Added[i].Select(condition => condition.Kind), "level " + (i + 1));
         }
 
         // ---------------------------------------------------------------- 정하기

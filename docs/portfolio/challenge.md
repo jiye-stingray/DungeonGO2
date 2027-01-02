@@ -13,14 +13,15 @@
 
 ## 확인한 것과 증거
 
-BattleLab `--adventure chapter-1.json --games 5000 --route random --challenge 0,1,2,3,4,5`(시드 1~5000).
+BattleLab `--adventure chapter-1.json --games 5000 --route random --challenge 0,1,2,3,4,5`.
 
 | 단계 | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
-| 예시값 | 69.2 | 52.9 | 44.3 | 44.3 | 38.3 | 39.3 |
-| 바꿀 안(3단계 +Hp 10%, 5단계 +Atk 10%) | 69.2 | 52.9 | 44.3 | 40.0 | 34.6 | 23.5 |
+| 예시값(회복 코스트 1, 진행도 배율 전) | 69.2 | 52.9 | 44.3 | 44.3 | 38.3 | 39.3 |
+| 지금(3단계 +Hp 10%, 5단계 +Atk 5%, 시드 1~5000) | 71.3 | 50.1 | 37.5 | 30.9 | 23.2 | 16.4 |
+| 지금(시드 5001~10000) | 70.8 | 49.5 | 36.5 | 30.6 | 23.2 | 16.2 |
 
-3단계(첫 스테이지 엘리트 특성)는 첫 스테이지에서 지는 모험이 없어 승률이 그대로다. 5단계(보스가 두 번째 단계로 시작)는 슬라임 킹의 두 번째 단계가 내려치기를 덜 써서 오히려 쉽다.
+예시값만으로는 3단계(첫 스테이지 엘리트 특성)가 승률을 바꾸지 않고(첫 스테이지에서 지는 모험이 없다), 5단계(보스가 두 번째 단계로 시작)는 슬라임 킹의 두 번째 단계가 내려치기를 덜 써서 오히려 쉬웠다. 지예 님이 3단계에 적 Hp +10%, 5단계에 적 Atk +5% 를 더하기로 해 단계마다 6~21%p 씩 내려간다. 진행 중이던 모험의 저장은 단계 번호만 들고 있어 새 수치로 그대로 잇는다.
 
 ### 화면 (1080x1920 캡처와 0x72 타일셋 조각을 같은 6배로)
 
@@ -28,7 +29,10 @@ BattleLab `--adventure chapter-1.json --games 5000 --route random --challenge 0,
 |---|---|---|---|
 | ![잠김](images/challenge/compare_1_start_locked.png) | ![단계 창](images/challenge/compare_2_start_challenge_list.png) | ![런 막대](images/challenge/compare_3_in_run_bar.png) | ![결과](images/challenge/compare_4_result_opened.png) |
 
+| 3단계를 고른 단계 창(조건 둘) | 5단계까지 열려 5단계를 고른 단계 창(조건 둘) |
+|---|---|
+| ![3단계](images/challenge/compare_7_challenge_list_3.png) | ![5단계](images/challenge/compare_8_challenge_list_five_5.png) |
+
 ## 남은 것
 
-- 3·5단계 조건을 바꿀지는 지예 님이 정한다. 예시값은 그대로 넣었다.
-- Codex 가 남긴 주의 지적은 [#72](https://github.com/jiye-stingray/DungeonGO2/issues/72), 전부터 있던 저장 문제는 [#71](https://github.com/jiye-stingray/DungeonGO2/issues/71).
+- Codex 가 남긴 주의 지적은 [#72](https://github.com/jiye-stingray/DungeonGO2/issues/72). 전부터 있던 저장 문제 [#71](https://github.com/jiye-stingray/DungeonGO2/issues/71) 은 PR #76 으로 고쳤다.

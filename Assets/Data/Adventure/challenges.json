@@ -23,6 +23,10 @@
             "conditions": [
                 {
                     "kind": "FirstStageEliteTraits"
+                },
+                {
+                    "kind": "EnemyHpPercent",
+                    "value": 10
                 }
             ]
         },
@@ -40,6 +44,10 @@
             "conditions": [
                 {
                     "kind": "BossFromSecondPhase"
+                },
+                {
+                    "kind": "EnemyAtkPercent",
+                    "value": 5
                 }
             ]
         }
