@@ -50,7 +50,7 @@ namespace DungeonGO2.AdventureScreen
             ["hourglass"] = ("모래시계", "4라운드마다 에너지 +2", "icon_relic_hourglass"),
             ["thorn"] = ("가시 갑옷", "맞을 때마다 공격력의 25%로 되받아친다", "icon_relic_thorn_armor"),
             ["fang"] = ("붉은 송곳니", "적을 죽이면 최대 HP의 6% 회복", "icon_relic_red_fang"),
-            ["glass"] = ("유리 검", "Atk +40%\n최대 HP -25%", "icon_relic_glass_sword")
+            ["glass"] = ("유리 검", "Atk +40%\n최대 HP -15%", "icon_relic_glass_sword")
         };
 
         public RelicBadge Relic(string key, string origin = null)
@@ -146,7 +146,7 @@ namespace DungeonGO2.AdventureScreen
                         }
                     };
                 case "relic_two":
-                    return RelicPick(new RelicOfferView { Relic = Relic("glass"), Chips = new[] { ChipPiece.Plain("최대 HP"), ChipPiece.Warning("1000 → 750") } },
+                    return RelicPick(new RelicOfferView { Relic = Relic("glass"), Chips = new[] { ChipPiece.Plain("최대 HP"), ChipPiece.Warning("1000 → 850") } },
                         new RelicOfferView { Relic = Relic("thorn") });
                 case "relic_one": return RelicPick(new RelicOfferView { Relic = Relic("hourglass") });
                 case "result_win": return Result(true);

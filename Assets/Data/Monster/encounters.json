@@ -1,7 +1,7 @@
 {
     "scaling": {
-        "depthHpPercent": 6,
-        "depthAtkPercent": 4,
+        "depthHpPercent": 16,
+        "depthAtkPercent": 10,
         "chapterPercent": 160
     },
     "tables": [
@@ -98,11 +98,10 @@
             "weight": 10
         },
         {
-            "id": "enc_slime_five",
+            "id": "enc_slime_four",
             "tableId": "enc_chapter_1",
             "nodeType": "Battle",
             "monsterIds": [
-                "mon_slime_01",
                 "mon_slime_01",
                 "mon_slime_01",
                 "mon_slime_01",

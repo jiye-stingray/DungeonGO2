@@ -130,7 +130,7 @@ namespace DungeonGO2.AdventureScreen
             BarTooltip(view.Bar, ui);
         }
 
-        /// <summary>몬스터 사이 간격. 12px 씩 겹쳐 세우고, 그러면 명패 폭을 넘는 마릿수(슬라임 다섯)는 명패 폭 안에 들게 좁힌다.</summary>
+        /// <summary>몬스터 사이 간격. 12px 씩 겹쳐 세우고, 그러면 명패 폭을 넘는 마릿수(구성 최대인 다섯 마리)는 명패 폭 안에 들게 좁힌다.</summary>
         public static int MonsterStep(int count, int width) => count <= 1 ? 0 : System.Math.Min(12, (width - 16) / (count - 1));
 
         /// <summary>몬스터를 발 기준으로 세워 가운데 정렬한다.</summary>

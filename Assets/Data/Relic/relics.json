@@ -59,7 +59,7 @@
         {
             "id": "relic_glass_sword",
             "name": "유리 검",
-            "description": "Atk +40%, 최대 HP -25%",
+            "description": "Atk +40%, 최대 HP -15%",
             "passiveIds": [],
             "modifiers": [
                 {
@@ -70,7 +70,7 @@
                 {
                     "stat": "Hp",
                     "kind": "Percent",
-                    "value": -25
+                    "value": -15
                 }
             ],
             "unlockedByDefault": true,

@@ -183,7 +183,7 @@ namespace DungeonGO2.AdventureScreen
     public sealed class RelicOfferView
     {
         public RelicBadge Relic;
-        /// <summary>고르면 바로 바뀌는 숫자(유리 검 "최대 HP 1000 → 750"). 없으면 비어 있다.</summary>
+        /// <summary>고르면 바로 바뀌는 숫자(유리 검 "최대 HP 1000 → 850"). 없으면 비어 있다.</summary>
         public IReadOnlyList<ChipPiece> Chips = new ChipPiece[0];
     }
 
