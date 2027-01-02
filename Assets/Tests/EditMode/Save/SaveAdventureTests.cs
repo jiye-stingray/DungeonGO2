@@ -193,8 +193,8 @@ namespace DungeonGO2.Tests.EditMode.Save
         private static SavedRun Trial(int seed = 7) => SavedRun.Of(RunFixture.WinAll(RunFixture.TrialWithoutPetsData, seed, untilBattle: 1));
 
         /// <summary>
-        /// 모험 게임은 시험 런 데이터 없이 읽는다. 가장 새 칸의 런이 시험 런이면 그 런만 잇지 못하는 런으로 치고, 런 밖 상태(캐릭터, 펫, 설정, 깬 단계)는 지키며
-        /// 그 읽기로 저장할 수 있다. 읽기만으로는 아무것도 쓰지 않는다.
+        /// 모험 게임은 시험 런 데이터 없이 읽는다. 가장 새 칸의 런이 시험 런이면 그 런만 잇지 못한 런으로 비워 알리고, 런 밖 상태(캐릭터, 펫, 설정, 깬 단계)는 지키며
+        /// 그 읽기로 저장할 수 있다. 읽기만으로는 아무것도 쓰지 않는다. 저장한 것은 껐다 켜도 남는다.
         /// </summary>
         [Test]
         public void TrialRunNewest_AdventureLoadKeepsTheRestAndCanSave()
@@ -211,6 +211,7 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.IsNull(load.Adventure);
             Assert.IsNull(load.Data.Run, "시험 런만 비운다");
             Assert.AreEqual(Json(meta.WithRun(null)), Json(load.Data), "캐릭터, 펫, 설정, 깬 단계는 그대로다");
+            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind, "이어 갈 수 없다고 알린다");
 
             var fresh = new AdventureSession(Data, AdventureFixture.Start, 11);
             var saved = load.Save(load.Data.WithAdventure(fresh.State));
@@ -222,27 +223,28 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(2, again.Data.Progress.ClearedOf("ch_1"));
         }
 
-        /// <summary>시험 런 칸 앞에 온전한 모험이 있으면 그 모험을 잇고, 저장이 그 칸을 덮지 않는다.</summary>
+        /// <summary>가장 새 칸의 시험 런이 그 앞의 모험을 대신했다. 앞 칸의 모험은 찾지 않고, 런 밖 상태는 가장 새 칸의 것이다(11-1 이어할 런은 하나).</summary>
         [Test]
-        public void TrialRunOverAnAdventure_ResumesTheAdventureAndKeepsItsSlot()
+        public void TrialRunOverAnAdventure_DoesNotLookBehindIt()
         {
             var storage = new MemoryStorage();
-            var midway = Midway();
-            Put(storage, Slots[0], Meta().WithRun(SavedRun.Of(midway)), 1);
+            Put(storage, Slots[0], Meta().WithRun(SavedRun.Of(Midway())), 1);
             Put(storage, Slots[1], Meta().WithSettings(new GameSettings(2, false)).WithRun(Trial()), 2);
-            var adventureSlot = storage.Files[Slots[0]];
+            var dump = storage.Dump();
 
             var load = new SaveStore(storage).Load(null, Data);
-            Assert.AreEqual(AdventurePilot.Describe(midway), AdventurePilot.Describe(load.Adventure));
-            Assert.IsTrue(load.Data.Run.IsAdventure, "시험 런이 아니라 모험을 든다");
+            Assert.AreEqual(dump, storage.Dump());
+            Assert.IsNull(load.Adventure);
+            Assert.IsNull(load.Data.Run);
             Assert.AreEqual(2, load.Data.Settings.Speed, "런 밖 상태는 가장 새 칸의 것이다");
-            CollectionAssert.IsEmpty(load.Notices, "시험 런 칸을 건너뛴 것은 알리지 않는다");
+            Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
 
-            load.Adventure.Submit(load.Adventure.Choices()[0]);
-            var saved = load.Save(load.Data.WithAdventure(load.Adventure.State));
+            var fresh = new AdventureSession(Data, AdventureFixture.Start, 13);
+            var saved = load.Save(load.Data.WithAdventure(fresh.State));
             Assert.IsTrue(saved.Succeeded, saved.Problem);
-            Assert.AreEqual(Slots[2], saved.Slot);
-            CollectionAssert.AreEqual(adventureSlot, storage.Files[Slots[0]], "이은 모험의 칸을 덮지 않는다");
+            var again = new SaveStore(storage).Load(null, Data);
+            Assert.AreEqual(AdventurePilot.Describe(fresh), AdventurePilot.Describe(again.Adventure), "껐다 켜도 새 모험이 남는다");
+            Assert.AreEqual(2, again.Data.Settings.Speed);
         }
 
         /// <summary>시험 런 칸과 모험 칸 사이에 런이 없는 저장이 있으면(모험을 끝냈다) 앞의 모험을 되살리지 않는다.</summary>
