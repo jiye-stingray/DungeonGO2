@@ -59,12 +59,15 @@ namespace DungeonGO2.BattleLab
 
         public bool Keeps(string id) => Keep.Contains(id) || Take.Contains(id);
 
+        /// <summary>무작위로 고르고 지키거나 피하는 카드가 없다.</summary>
+        public bool IsDefault => Style == CardStyle.Random && Take.Count == 0 && Keep.Count == 0 && Avoid.Count == 0;
+
         /// <summary>카드 id 가 카드 목록에 있는지, 같은 카드를 고르고 피하라고 하지 않았는지 본다.</summary>
         public void Check(AugmentCatalog catalog)
         {
             foreach (var (name, ids) in new[] { ("--take", Take), ("--keep", Keep), ("--avoid", Avoid) })
             {
-                foreach (var id in ids.Where(id => !catalog.Augments.Any(augment => augment.Id == id)).Take(1))
+                foreach (var id in ids.Where(id => !catalog.Contains(id)).Take(1))
                     throw new ArgumentException(name + " has an unknown card: " + id);
             }
 
@@ -195,7 +198,11 @@ namespace DungeonGO2.BattleLab
 
                     if (adventure.Phase == AdventurePhase.Battle)
                     {
-                        if (!Fight(adventure, result, stepLimit)) return result;
+                        if (!Fight(adventure, result, stepLimit))
+                        {
+                            result.Coins = adventure.Coins;
+                            return result;
+                        }
                         continue;
                     }
 

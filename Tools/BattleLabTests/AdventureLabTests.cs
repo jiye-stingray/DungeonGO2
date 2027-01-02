@@ -188,11 +188,52 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(runs.Any(run => Offered(run).Contains(Heal) && !Ids(run, "picked").Contains(Heal)), Is.True);
         }
 
+        /// <summary>noreplace 는 고르기도 하고(칸이 빈 동안), 칸이 차면 능동 스킬만 나온 제시를 건너뛰기도 한다.</summary>
         [Test]
         public void NoReplace_NeverDiscardsACard()
         {
             var runs = Runs("--games", "200", "--pick", "noreplace");
             Assert.That(runs.SelectMany(run => Ids(run, "replaced")), Is.Empty);
+            Assert.That(runs.Any(run => Ids(run, "picked").Any()), Is.True);
+            Assert.That(runs.Any(run => Ids(run, "picked").Count() < run["offers"].AsArray().Count), Is.True);
+        }
+
+        /// <summary>데이터의 카드 id. kind 가 null 이면 모두.</summary>
+        private static string[] CardIds(string kind = null)
+        {
+            var augments = JsonNode.Parse(File.ReadAllText(Path.Combine(Assets, "Data", "Run", "augments.json")))["augments"].AsArray();
+            return augments.Where(card => kind == null || card["kind"].GetValue<string>() == kind).Select(card => card["id"].GetValue<string>()).ToArray();
+        }
+
+        /// <summary>능동 스킬 카드를 모두 지키면 버릴 칸이 없다. 그래도 모든 모험이 끝나고 아무것도 버리지 않는다.</summary>
+        [Test]
+        public void KeepingEveryActiveCard_StillFinishesEveryAdventure()
+        {
+            var runs = Runs("--games", "100", "--keep", string.Join(",", CardIds("ActiveSkill")));
+            Assert.That(runs.Select(run => run["outcome"].GetValue<string>()), Is.All.AnyOf("Win", "Lose"));
+            Assert.That(runs.SelectMany(run => Ids(run, "replaced")), Is.Empty);
+        }
+
+        /// <summary>모든 카드를 피하면 제시를 모두 건너뛴다.</summary>
+        [Test]
+        public void AvoidingEveryCard_SkipsEveryOffer()
+        {
+            var runs = Runs("--games", "50", "--avoid", string.Join(",", CardIds()));
+            Assert.That(runs.Select(run => run["outcome"].GetValue<string>()), Is.All.AnyOf("Win", "Lose"));
+            Assert.That(runs.Any(run => run["offers"].AsArray().Count > 0), Is.True);
+            Assert.That(runs.SelectMany(run => Ids(run, "picked")), Is.Empty);
+        }
+
+        /// <summary>전투가 걸음 제한으로 멈춘 모험도 그때까지 받은 코인을 적는다.</summary>
+        [Test]
+        public void UnfinishedAdventure_KeepsTheCoinsItHad()
+        {
+            var coins = JsonNode.Parse(File.ReadAllText(Chapter))["coins"]["battle"].GetValue<int>();
+            Assume.That(coins, Is.GreaterThan(0));
+            var runs = Runs("--games", "20", "--route", "safe", "--step-limit", "15");
+            var stopped = runs.Where(run => run["outcome"].GetValue<string>() == "Unfinished" && run["fights"].AsArray().Count(fight => fight["outcome"].GetValue<string>() == "Win") > 0).ToList();
+            Assert.That(stopped, Is.Not.Empty);
+            Assert.That(stopped.Select(run => run["coins"].GetValue<int>()), Is.All.GreaterThan(0));
         }
 
         [Test]
@@ -208,7 +249,10 @@ namespace DungeonGO2.BattleLabTests
         [TestCase("noreplace")]
         public void Take_PicksTheCardWheneverItIsOfferedAndKeepsIt(string style)
         {
-            foreach (var run in Runs("--games", "200", "--take", Heal, "--pick", style))
+            var runs = Runs("--games", "200", "--take", Heal, "--pick", style);
+            Assert.That(runs.Any(run => Ids(run, "picked").Contains(Heal)), Is.True);
+            if (style == "random") Assert.That(runs.Any(run => Ids(run, "picked").Contains(Heal) && Ids(run, "replaced").Any()), Is.True);
+            foreach (var run in runs)
             {
                 var offered = run["offers"].AsArray().Count(offer => offer.AsArray().Any(node => node.GetValue<string>() == Heal));
                 Assert.That(Ids(run, "picked").Count(id => id == Heal), Is.EqualTo(offered));
@@ -237,10 +281,11 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(result.Err.TrimEnd().Split('\n'), Has.Length.EqualTo(1));
         }
 
-        [Test]
-        public void TakeAndAvoid_TheSameCard_IsRejected()
+        [TestCase("--take")]
+        [TestCase("--keep")]
+        public void TakeOrKeep_AndAvoid_TheSameCard_IsRejected(string name)
         {
-            var result = Cli("--adventure", Chapter, "--games", "1", "--take", Heal, "--avoid", Heal);
+            var result = Cli("--adventure", Chapter, "--games", "1", name, Heal, "--avoid", Heal);
             Assert.That(result.Code, Is.EqualTo(1));
             Assert.That(result.Err, Does.Contain(Heal));
         }
