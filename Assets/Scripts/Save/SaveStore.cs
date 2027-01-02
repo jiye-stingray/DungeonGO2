@@ -169,7 +169,8 @@ namespace DungeonGO2.Save
         /// <summary>
         /// 저장을 읽고 런을 잇는다. 파일을 쓰거나 지우지 않으며, 저장소가 실패해도 예외를 내지 않는다(그 칸을 읽지 못한 것으로 본다).
         /// 무엇이 나오는지는 <see cref="Resolve"/> 한 곳이 정한다. 저장한 런의 종류(시험 런, 모험)에 맞는 데이터가 null 이면 런을 잇지 않고 저장한 런을 그대로 두며,
-        /// 그 읽기로는 저장할 수 없다. 이것을 부르면 앞서 돌려준 읽기 결과로는 더 저장할 수 없다.
+        /// 그 읽기로는 저장할 수 없다. 예외로 모험 데이터만 주고 읽으면(모험 게임) 가장 새 시험 런은 잇지 못한 런으로 비우고 저장할 수 있다.
+        /// 이것을 부르면 앞서 돌려준 읽기 결과로는 더 저장할 수 없다.
         /// </summary>
         public SaveLoad Load(RunData runData, AdventureData adventureData = null)
         {
@@ -222,6 +223,8 @@ namespace DungeonGO2.Save
         /// <item>런 밖 상태(설정, 캐릭터, 펫)는 온전히 읽히는 칸 가운데 순번이 가장 큰 것에서 온다.</item>
         /// <item>그 칸의 런을 잇지 못하면(손상, 게임 데이터 변경) 순번이 큰 것부터 같은 런(같은 종류, 같은 런 순서·챕터, 같은 런 시드)을 찾아 이어지는 것을 쓴다.
         /// 다른 런을 만나면 멈춘다. 어느 것도 잇지 못하면 런만 버린다.</item>
+        /// <item>시험 런 데이터 없이 모험 데이터로만 읽을 때(모험 게임) 가장 새 칸의 런이 시험 런이면 그 런만 잇지 못한 런으로 비우고 앞 칸은 찾지 않는다. 그 읽기로 저장할 수 있다.</item>
+        /// <item>그 밖에 런의 종류에 맞는 데이터 없이 읽으면 런을 잇지 않고 그대로 두며, 그 읽기로는 저장하지 않는다.</item>
         /// </list>
         /// resumed 는 칸 이름별로 런을 이어 본 결과를 모아 두는 곳이다. 같은 바이트의 칸들로 여러 번 부를 때 다시 잇지 않는다.
         /// </summary>
@@ -238,6 +241,16 @@ namespace DungeonGO2.Save
             if (run == null) return result;
             if (run.IsAdventure ? adventureData == null : runData == null)
             {
+                // 모험만 잇는 읽기(모험 게임)에서 가장 새 시험 런은 잇지 못하는 런이다. 그 앞의 모험은 이 시험 런이 대신했으므로 찾지 않는다.
+                if (!run.IsAdventure && adventureData != null)
+                {
+                    const string problem = "a trial run cannot be resumed by a load with adventure data only";
+                    result.Misfit = problem;
+                    result.Misfits.Add(new UnreadableSave(newest.Name, SaveProblem.RunDoesNotFit, problem));
+                    result.Data = newest.File.Data.WithRun(null);
+                    return result;
+                }
+
                 result.NoData = true;
                 return result;
             }
