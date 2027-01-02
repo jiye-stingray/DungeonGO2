@@ -190,6 +190,90 @@ namespace DungeonGO2.Tests.EditMode.Save
             Assert.AreEqual(SaveNoticeKind.RunDiscarded, load.Notices.Single().Kind);
         }
 
+        private static SavedRun Trial(int seed = 7) => SavedRun.Of(RunFixture.WinAll(RunFixture.TrialWithoutPetsData, seed, untilBattle: 1));
+
+        /// <summary>
+        /// 모험 게임은 시험 런 데이터 없이 읽는다. 가장 새 칸의 런이 시험 런이면 그 런만 잇지 못하는 런으로 치고, 런 밖 상태(캐릭터, 펫, 설정, 깬 단계)는 지키며
+        /// 그 읽기로 저장할 수 있다. 읽기만으로는 아무것도 쓰지 않는다.
+        /// </summary>
+        [Test]
+        public void TrialRunNewest_AdventureLoadKeepsTheRestAndCanSave()
+        {
+            var storage = new MemoryStorage();
+            var meta = new SaveData(Meta().Settings, Meta().Characters, Meta().Pets, Trial(),
+                new AdventureProgress(new[] { new System.Collections.Generic.KeyValuePair<string, int>("ch_1", 2) }));
+            Put(storage, Slots[0], meta, 4);
+            var dump = storage.Dump();
+
+            var load = new SaveStore(storage).Load(null, Data);
+            Assert.AreEqual(dump, storage.Dump(), "읽기만으로는 쓰지 않는다");
+            Assert.IsNull(load.Run);
+            Assert.IsNull(load.Adventure);
+            Assert.IsNull(load.Data.Run, "시험 런만 비운다");
+            Assert.AreEqual(Json(meta.WithRun(null)), Json(load.Data), "캐릭터, 펫, 설정, 깬 단계는 그대로다");
+
+            var fresh = new AdventureSession(Data, AdventureFixture.Start, 11);
+            var saved = load.Save(load.Data.WithAdventure(fresh.State));
+            Assert.IsTrue(saved.Succeeded, saved.Problem);
+            Assert.AreNotEqual(Slots[0], saved.Slot, "시험 런이 든 칸은 덮지 않는다");
+
+            var again = new SaveStore(storage).Load(null, Data);
+            Assert.AreEqual(AdventurePilot.Describe(fresh), AdventurePilot.Describe(again.Adventure), "저장한 모험이 다시 읽힌다");
+            Assert.AreEqual(2, again.Data.Progress.ClearedOf("ch_1"));
+        }
+
+        /// <summary>시험 런 칸 앞에 온전한 모험이 있으면 그 모험을 잇고, 저장이 그 칸을 덮지 않는다.</summary>
+        [Test]
+        public void TrialRunOverAnAdventure_ResumesTheAdventureAndKeepsItsSlot()
+        {
+            var storage = new MemoryStorage();
+            var midway = Midway();
+            Put(storage, Slots[0], Meta().WithRun(SavedRun.Of(midway)), 1);
+            Put(storage, Slots[1], Meta().WithSettings(new GameSettings(2, false)).WithRun(Trial()), 2);
+            var adventureSlot = storage.Files[Slots[0]];
+
+            var load = new SaveStore(storage).Load(null, Data);
+            Assert.AreEqual(AdventurePilot.Describe(midway), AdventurePilot.Describe(load.Adventure));
+            Assert.IsTrue(load.Data.Run.IsAdventure, "시험 런이 아니라 모험을 든다");
+            Assert.AreEqual(2, load.Data.Settings.Speed, "런 밖 상태는 가장 새 칸의 것이다");
+            CollectionAssert.IsEmpty(load.Notices, "시험 런 칸을 건너뛴 것은 알리지 않는다");
+
+            load.Adventure.Submit(load.Adventure.Choices()[0]);
+            var saved = load.Save(load.Data.WithAdventure(load.Adventure.State));
+            Assert.IsTrue(saved.Succeeded, saved.Problem);
+            Assert.AreEqual(Slots[2], saved.Slot);
+            CollectionAssert.AreEqual(adventureSlot, storage.Files[Slots[0]], "이은 모험의 칸을 덮지 않는다");
+        }
+
+        /// <summary>시험 런 칸과 모험 칸 사이에 런이 없는 저장이 있으면(모험을 끝냈다) 앞의 모험을 되살리지 않는다.</summary>
+        [Test]
+        public void TrialRunOverAFinishedAdventure_DoesNotBringItBack()
+        {
+            var storage = new MemoryStorage();
+            Put(storage, Slots[0], Meta().WithRun(SavedRun.Of(Midway())), 1);
+            Put(storage, Slots[1], Meta(), 2);
+            Put(storage, Slots[2], Meta().WithRun(Trial()), 3);
+
+            var load = new SaveStore(storage).Load(null, Data);
+            Assert.IsNull(load.Adventure);
+            Assert.IsNull(load.Data.Run);
+            Assert.IsTrue(load.Save(load.Data).Succeeded);
+        }
+
+        /// <summary>얼린 버전 1 파일(시험 런)과 버전 2 시험 런 파일 하나만 있어도 모험 게임이 저장할 수 있다.</summary>
+        [TestCase("save-v1.json")]
+        [TestCase("save-v2-trial.json")]
+        public void FrozenTrialFile_AloneDoesNotBlockTheAdventureSave(string name)
+        {
+            var storage = new MemoryStorage();
+            storage.Files[Slots[0]] = File.ReadAllBytes(Fixture(name));
+            var load = new SaveStore(storage).Load(null, Data);
+            Assert.IsNotNull(load.Data);
+            Assert.IsNull(load.Data.Run);
+            var saved = load.Save(load.Data.WithAdventure(new AdventureSession(Data, AdventureFixture.Start, 5).State));
+            Assert.IsTrue(saved.Succeeded, saved.Problem);
+        }
+
         /// <summary>모험의 HP 를 최대 HP 보다 크게 바꾼다. 모양은 맞고 잇기만 실패한다.</summary>
         private static string BreakHp(string json)
         {
