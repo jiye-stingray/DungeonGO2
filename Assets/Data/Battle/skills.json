@@ -15,7 +15,7 @@
         "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "coefPercent": 150 } }, "vfxKey": "vfx_fireball"
     },
     {
-        "id": "skill_heal", "name": "회복", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "Self",
+        "id": "skill_heal", "name": "회복", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "Self",
         "effects": [
             { "type": "Heal", "coefPercent": 100 }
         ],
@@ -161,7 +161,7 @@
         "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "1": { "bonusPercent": 50 }, "2": { "bonusPercent": 60 } }, "vfxKey": "vfx_venom_hunter"
     },
     {
-        "id": "skill_heal_evolved", "name": "성스러운 회복", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "Self",
+        "id": "skill_heal_evolved", "name": "성스러운 회복", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "Self",
         "effects": [
             { "type": "Heal", "coefPercent": 120 },
             { "type": "Shield", "maxHpPercent": 10 }
