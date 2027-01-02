@@ -134,7 +134,8 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(summary.AdventureRoundsMean, Is.GreaterThanOrEqualTo(summary.BattleRoundsMean));
         }
 
-        private const string Heal = "aug_heal";
+        /// <summary>시험에 쓰는 능동 스킬 카드: 데이터의 첫 능동 스킬 카드.</summary>
+        private static readonly string Heal = CardIds("ActiveSkill")[0];
 
         /// <summary>--format runs 의 줄을 읽는다. 모험 하나가 한 줄이다.</summary>
         private static List<JsonObject> Runs(params string[] args)
@@ -170,12 +171,20 @@ namespace DungeonGO2.BattleLabTests
         }
 
         [Test]
-        public void DefaultPick_IsRandom()
+        public void DefaultPick_IsRandom_AndTheMethodIsWritten()
         {
             var plain = Cli("--adventure", Chapter, "--games", "40", "--format", "json");
             var random = Cli("--adventure", Chapter, "--games", "40", "--format", "json", "--pick", "random");
             Assert.That(random.Code, Is.EqualTo(0), random.Err);
             Assert.That(random.Out, Is.EqualTo(plain.Out));
+            Assert.That(JsonNode.Parse(plain.Out)["cards"].GetValue<string>(), Is.EqualTo("random"));
+            Assert.That(Cli("--adventure", Chapter, "--games", "5").Out.Split('\n')[0], Does.EndWith(" cards=random"));
+
+            var taken = Cli("--adventure", Chapter, "--games", "5", "--pick", "noreplace", "--take", Heal);
+            Assert.That(taken.Out.Split('\n')[0], Does.EndWith(" cards=noreplace take=" + Heal));
+            Assert.That(taken.Out, Does.Contain("Cards are picked by cards=noreplace take=" + Heal));
+            var json = Cli("--adventure", Chapter, "--games", "5", "--format", "json", "--avoid", Heal);
+            Assert.That(JsonNode.Parse(json.Out)["cards"].GetValue<string>(), Is.EqualTo("random avoid=" + Heal));
         }
 
         /// <summary>무작위 고르기는 칸이 차면 카드를 버린다. 아래 시험들이 빈 조건으로 통과하지 않게 그것부터 본다.</summary>
@@ -209,8 +218,11 @@ namespace DungeonGO2.BattleLabTests
         [Test]
         public void KeepingEveryActiveCard_StillFinishesEveryAdventure()
         {
-            var runs = Runs("--games", "100", "--keep", string.Join(",", CardIds("ActiveSkill")));
+            var active = CardIds("ActiveSkill");
+            var runs = Runs("--games", "100", "--keep", string.Join(",", active));
             Assert.That(runs.Select(run => run["outcome"].GetValue<string>()), Is.All.AnyOf("Win", "Lose"));
+            // 서로 다른 능동 스킬 카드를 런 칸 수(둘) 이상 고른 모험이 있어야 칸이 지키는 카드로 찬 적이 있다.
+            Assert.That(runs.Any(run => Ids(run, "picked").Where(active.Contains).Distinct().Count() >= 2), Is.True);
             Assert.That(runs.SelectMany(run => Ids(run, "replaced")), Is.Empty);
         }
 

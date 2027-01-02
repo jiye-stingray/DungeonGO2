@@ -202,7 +202,7 @@ namespace DungeonGO2.BattleLab
             return rows;
         }
 
-        /// <summary>모험마다 한 줄 JSON. 시드 순서, 방법 순서다. 카드별로 고른 런과 아닌 런을 다른 조건으로 나눠 볼 때 쓴다.</summary>
+        /// <summary>모험마다 한 줄 JSON. 방법 순서로, 방법 안에서는 시드 순서다. 카드별로 고른 런과 아닌 런을 다른 조건으로 나눠 볼 때 쓴다.</summary>
         internal static string WriteRuns(AdventureReport report)
         {
             var text = new StringBuilder();

@@ -266,7 +266,7 @@ namespace DungeonGO2.BattleLab
                     var choices = Enumerable.Range(0, ids.Count).Where(i => !cards.Avoid.Contains(ids[i]) && Fits(i)
                         && (cards.Style != CardStyle.NoReplace || !adventure.Rules.Outcome(adventure.Hand, ids[i]).NeedsReplace)).ToList();
                     if (choices.Count == 0 && taken.Count == 0) return AdventureChoice.Skip;
-                    // 고를 것이 있으면 무작위 수를 늘 한 번 뽑는다. 그래야 Take 가 있든 없든 뒤의 선택이 같은 난수를 쓴다.
+                    // 무작위로 고를 후보가 있으면 Take 가 있든 없든 무작위 수를 한 번 뽑는다. 후보가 Take 카드뿐이면 뽑지 않는다.
                     var at = choices.Count > 0 ? choices[random.Range(0, choices.Count - 1)] : -1;
                     if (taken.Count > 0) at = taken[0];
                     result.CardsPicked.Add(ids[at]);
