@@ -94,6 +94,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("status_stat_mod is made only by its own effect", () => new ApplyStatusEffect(new StatModEffect(atk).Grant.Status));
             yield return Wrong("status_shield is made only by its own effect", () => new ApplyStatusEffect(Use(Setup(Hero(Active(1, TargetType.Self, "guard", new ShieldEffect(50, durationTurns: 9))), Enemy(0)), 0).Unit(0).Statuses.Single().Def));
             yield return Wrong("stacks of status_poison must be between 1 and 5", () => new ApplyStatusEffect(Poison, stacks: 6));
+            yield return Wrong("tickStepPercent is only for Dot", () => new StatusDef("s", StatusCategory.StatMod, true, RefreshMode.Stack, 2, statModifier: atk, tickStepPercent: 5));
+            yield return Wrong("tickStepPercent must be 0 or more", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, 2, tickCoefPercent: 10, tickStepPercent: -1));
+            yield return Wrong("tickStepPercent is only for Stack", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Refresh, tickCoefPercent: 10, tickStepPercent: 5));
+            yield return Wrong("coefPercent must be", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, 10, tickCoefPercent: 10, tickStepPercent: 1200));
+            yield return Wrong("stacks of s must be between 1 and 2", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, 2, tickCoefPercent: 10).TickCoef(3));
         }
 
         [TestCaseSource(nameof(WrongDefinitions))]
@@ -292,16 +297,49 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "status_stat_mod", "status_stat_mod", "status_stat_mod", "status_stat_mod", "x", "y" }, kit.Unit(0).Statuses.Select(status => status.Def.Id));
         }
 
-        /// <summary>스택은 부여한 만큼 더하고 상한에서 멈춘다. 상한에 닿은 뒤에도 남은 턴은 새로 한다.</summary>
+        /// <summary>스택은 부여한 만큼 더하고 상한에서 멈춘다. 상한에 닿은 뒤에도 남은 턴은 새로 한다. 틱은 독이 쌓인 만큼 빨라진 값이다(공격력 100).</summary>
         [Test]
         public void Stack_AddsUpToTheCapAndRenewsTheTurns()
         {
-            var kit = Use(Setup(Hero(Give("s", TargetType.SingleEnemy, Poison, 2)), Enemy(0)), 0, 0, 0, null, 0);
+            var kit = Use(Setup(Hero(Give("s", TargetType.SingleEnemy, Poison, 2)), Enemy(0, hp: 100000)), 0, 0, 0, null, 0);
 
             CollectionAssert.AreEqual(new[] { "stacks=2 turns=3", "stacks=4 turns=3 refreshed=True", "stacks=5 turns=3 refreshed=True", "stacks=5 turns=3 refreshed=True" },
                 kit.Lines(EventType.StatusApplied).Select(line => line.Substring(line.IndexOf("stacks="))));
-            CollectionAssert.AreEqual(new[] { 20, 40, 50, 50, 50 }, Ticks(kit).Select(tick => tick.Damage.FinalDamage));
+            CollectionAssert.AreEqual(new[] { 65, 310, 500, 500, 500 }, Ticks(kit).Select(tick => tick.Damage.FinalDamage));
             Assert.AreEqual("0:status_poison 5 2 0", Attached(kit, 1));
+        }
+
+        /// <summary>
+        /// 독(07 규칙 8-2): 스택마다 10% 에 스택이 하나 늘 때마다 22.5%p 를 더한다. 1~5스택의 한 턴 합은 공격력의 10, 65, 165, 310, 500% 다.
+        /// 계수는 0.1% 단위로 끝수 없이 맞고, 피해는 마지막에 한 번 버린다(공격력 33 이면 3.3, 21.45, 54.45, 102.3, 165 → 3, 21, 54, 102, 165).
+        /// </summary>
+        [TestCase(1, 10, 10, 3)]
+        [TestCase(2, 65, 65, 21)]
+        [TestCase(3, 165, 165, 54)]
+        [TestCase(4, 310, 310, 102)]
+        [TestCase(5, 500, 500, 165)]
+        public void Poison_RampsUpWithItsStacks(int stacks, int percent, int tickAt100, int tickAt33)
+        {
+            Assert.AreEqual(percent * 10, Poison.TickCoef(stacks).Tenths);
+            Assert.AreEqual(tickAt100, PoisonTick(stacks, 100));
+            Assert.AreEqual(tickAt33, PoisonTick(stacks, 33));
+        }
+
+        /// <summary>atk 인 플레이어가 적에게 독을 stacks 만큼 걸고 나서 적 턴 시작에 받은 첫 틱.</summary>
+        private static int PoisonTick(int stacks, int atk)
+        {
+            var hero = Player(1000, atk, 10, new EnergySetup(9, 9, 0, 0), Give("s", TargetType.SingleEnemy, Poison, stacks));
+            var kit = Use(Setup(hero, Enemy(0, hp: 100000)), 0);
+            return Ticks(kit).First().Damage.FinalDamage;
+        }
+
+        /// <summary>화상처럼 tickStepPercent 가 없는 지속 피해는 스택마다 같은 값이다.</summary>
+        [Test]
+        public void TickWithoutAStep_IsTheSameForEachStack()
+        {
+            var flat = new StatusDef("flat", StatusCategory.Dot, true, RefreshMode.Stack, 5, 3, 10);
+            CollectionAssert.AreEqual(new[] { 100, 200, 300, 400, 500 }, Enumerable.Range(1, 5).Select(stacks => (int)flat.TickCoef(stacks).Tenths));
+            Assert.AreEqual(0, BattleDataFile.Statuses["status_burn"].TickStepPercent.Tenths);
         }
 
         [Test]

@@ -16,7 +16,7 @@ namespace DungeonGO2.Tests.EditMode.Run
         private static string Shape(string text) => System.Text.RegularExpressions.Regex.Replace(text, "\\d+(\\.\\d+)?", "#");
 
         [TestCase("aug_heal", "공격력 #% 만큼 회복", "#%", "#%", "+ 최대 HP #% 쉴드")]
-        [TestCase("aug_venom", "피해 #%, 독 #스택", "#%", "#%", "+ 독을 #스택 더")]
+        [TestCase("aug_venom", "피해 #%, 독 #스택", "#%·독#", "#%·독#", "+ 독을 #스택 더")]
         [TestCase("aug_shield_bash", "피해 #%, 기절 #%", "#%", "#%", "+ 최대 HP #% 쉴드")]
         [TestCase("aug_war_cry", "공격력 업, 쉴드 #%", "#%", "#%", "+ 에너지 #")]
         [TestCase("aug_cleave", "적 전체 피해 #%", "#%", "#%", "+ 적 전체 공격력 감소")]
@@ -60,10 +60,11 @@ namespace DungeonGO2.Tests.EditMode.Run
             var skills = File.ReadAllText(RunFixture.Find("Data", "Battle", "skills.json"));
             // 독침 정의 뒤에 처음 나오는 레벨 표가 독침의 것이다. 그 레벨 2 계수만 다른 값으로 바꾼다.
             var venom = skills.IndexOf("\"id\": \"skill_venom\"", StringComparison.Ordinal);
-            var levelTwo = new System.Text.RegularExpressions.Regex("\"levelTable\"\\s*:\\s*\\{\\s*\"2\"\\s*:\\s*\\{\\s*\"coefPercent\"\\s*:\\s*(\\d+(?:\\.\\d+)?)").Match(skills, venom);
+            var levelTwo = new System.Text.RegularExpressions.Regex("\"levelTable\"\\s*:\\s*\\{\\s*\"2\"\\s*:\\s*\\{\\s*\"coefPercent\"\\s*:\\s*(\\d+(?:\\.\\d+)?)\\s*,\\s*\"effects\"\\s*:\\s*\\{\\s*\"1\"\\s*:\\s*\\{\\s*\"stacks\"\\s*:\\s*(\\d+)").Match(skills, venom);
             Assert.That(venom >= 0 && levelTwo.Success, "the venom level table is in skills.json");
             var number = levelTwo.Groups[1];
-            Assert.That(Texts.Change(Card("aug_venom"), 2), Is.EqualTo(number.Value + "%"), "the card shows the level 2 value of skills.json");
+            var poison = "·독" + levelTwo.Groups[2].Value;
+            Assert.That(Texts.Change(Card("aug_venom"), 2), Is.EqualTo(number.Value + "%" + poison), "the card shows the level 2 value of skills.json");
             var changed = skills.Substring(0, number.Index) + other + skills.Substring(number.Index + number.Length);
             Assert.That(changed, Is.Not.EqualTo(skills), "the venom level table is in skills.json");
             var files = new RunFixture().Files();
@@ -73,8 +74,8 @@ namespace DungeonGO2.Tests.EditMode.Run
 
             // 적은 값을 스탯 수의 글자(소수점 아래 0 은 빼고 한 자리)로 바꾼 것이 카드에 보인다.
             var shown = DungeonGO2.Battle.StatNumber.FromTenths((long)(decimal.Parse(other, System.Globalization.CultureInfo.InvariantCulture) * 10)).ToString();
-            Assert.That(texts.Change(data.Catalog["aug_venom"], 2), Is.EqualTo(shown + "%"));
-            Assert.That(Shape(texts.Change(data.Catalog["aug_venom"], 2)), Is.EqualTo("#%"), "a decimal value has the same shape");
+            Assert.That(texts.Change(data.Catalog["aug_venom"], 2), Is.EqualTo(shown + "%" + poison));
+            Assert.That(Shape(texts.Change(data.Catalog["aug_venom"], 2)), Is.EqualTo("#%·독#"), "a decimal value has the same shape");
             Assert.That(TextFieldsWithNumbers(File.ReadAllText(RunFixture.Find("Data", "Run", "augment-texts.json"))), Is.Empty, "card texts hold no numbers outside placeholders");
         }
 

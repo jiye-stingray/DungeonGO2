@@ -6,7 +6,7 @@
     },
     {
         "id": "status_poison", "name": "독", "category": "Dot", "isDebuff": true,
-        "refreshMode": "Stack", "maxStacks": 5, "defaultDurationTurns": 3, "tickCoefPercent": 10,
+        "refreshMode": "Stack", "maxStacks": 5, "defaultDurationTurns": 3, "tickCoefPercent": 10, "tickStepPercent": 22.5,
         "removedBy": [], "dispellable": true, "iconKey": "icon_poison"
     },
     {

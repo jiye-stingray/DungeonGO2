@@ -8,7 +8,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 {
     /// <summary>
     /// 10 의 카드 표에서 진화한 스킬을 지금 효과 체계로 적을 수 있는지. 진화는 레벨 2 의 값에 효과 하나를 더한 다른 SkillDef 다(10 규칙 5).
-    /// 진화한 스킬의 값은 AI 가 정한 임시값이고 skills.json 에 있다.
+    /// 독침만 진화의 피해 계수가 레벨 2 보다 높다(레벨 2 120%, 진화 150%). 진화한 스킬의 값은 skills.json 에 있다.
     /// </summary>
     public class BattleEvolutionTests
     {
@@ -26,6 +26,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
             ("passive_kill_energy", "Heal 5hp")
         };
 
+        /// <summary>진화하며 피해 계수도 바뀌는 카드: 레벨 2 의 계수와 진화의 계수.</summary>
+        private static readonly Dictionary<string, (int LevelTwo, int Evolved)> EvolvedDamage = new Dictionary<string, (int, int)>
+        {
+            ["skill_venom"] = (120, 150)
+        };
+
         private static IEnumerable<string> CardSkills() => Cards.Select(card => card.Skill);
 
         private static SkillDef Skill(string id) => BattleDataFile.Skills[id];
@@ -36,8 +42,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var two = Skill(id).AtLevel(2);
             var evolved = Skill(id + "_evolved");
             var added = Cards.Single(card => card.Skill == id).Added;
+            var expected = BattleSkillLevelTests.Values(two).Replace(" chance ", " | " + added + " chance ");
+            if (EvolvedDamage.TryGetValue(id, out var damage)) expected = expected.Replace("Damage " + damage.LevelTwo + "x", "Damage " + damage.Evolved + "x");
 
-            Assert.AreEqual(BattleSkillLevelTests.Values(two).Replace(" chance ", " | " + added + " chance "), BattleSkillLevelTests.Values(evolved));
+            Assert.AreEqual(expected, BattleSkillLevelTests.Values(evolved));
             Assert.AreEqual(two.Cost + " " + two.TargetType + " " + two.Trigger + " " + two.TriggerParam + " " + two.MaxTriggersPerTurn,
                 evolved.Cost + " " + evolved.TargetType + " " + evolved.Trigger + " " + evolved.TriggerParam + " " + evolved.MaxTriggersPerTurn);
             Assert.AreEqual(0, evolved.Levels.Count);

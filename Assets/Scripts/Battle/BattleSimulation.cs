@@ -303,7 +303,7 @@ namespace DungeonGO2.Battle
             Deal(new DamageRequest(State.UnitList[status.SourceUnitId], unit, DamageKind.Dot)
             {
                 SnapshotAtk = status.SnapshotAtk,
-                CoefPercent = StatNumber.FromTenths(status.Def.TickCoefPercent.Value.Tenths * status.Stacks),
+                CoefPercent = status.Def.TickCoef(status.Stacks),
                 Skill = status.Skill,
                 SourceRef = status.SourceRef
             }, status);

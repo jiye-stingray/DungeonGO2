@@ -83,9 +83,25 @@ namespace DungeonGO2.Tests.EditMode.Run
                 Assert.That(after.VfxKey, Is.EqualTo(before.VfxKey), card.Id);
                 Assert.That(after.ConditionalDamage == null, Is.EqualTo(before.ConditionalDamage == null), card.Id);
                 if (before.ConditionalDamage != null) Same(before.ConditionalDamage, after.ConditionalDamage, card.Id + ".conditionalDamage");
-                for (var i = 0; i < before.Effects.Count; i++) Same(before.Effects[i], after.Effects[i], card.Id + ".effects[" + i + "]");
+                for (var i = 0; i < before.Effects.Count; i++)
+                {
+                    var where = card.Id + ".effects[" + i + "]";
+                    if (i == 0 && EvolvedDamage.TryGetValue(card.Id, out var damage))
+                    {
+                        Assert.That(((DamageEffect)before.Effects[i]).CoefPercent, Is.EqualTo((StatNumber)damage.LevelTwo), where);
+                        Assert.That(((DamageEffect)after.Effects[i]).CoefPercent, Is.EqualTo((StatNumber)damage.Evolved), where);
+                        Same(before.Effects[i], after.Effects[i], where, "CoefPercent");
+                    }
+                    else Same(before.Effects[i], after.Effects[i], where);
+                }
             }
         }
+
+        /// <summary>진화하며 첫 피해 계수도 오르는 카드: 레벨 2 의 계수와 진화의 계수(지예 님 확정, 독 중첩 1안).</summary>
+        private static readonly Dictionary<string, (int LevelTwo, int Evolved)> EvolvedDamage = new Dictionary<string, (int, int)>
+        {
+            ["aug_venom"] = (120, 150)
+        };
 
         /// <summary>진화 이름은 지예 님이 정한 것이다(2027-01-01).</summary>
         [Test]
@@ -111,11 +127,12 @@ namespace DungeonGO2.Tests.EditMode.Run
             Assert.That(() => typed.Read(), Throws.ArgumentException.With.Message.Contains("unknown key: __type"));
         }
 
-        private static void Same(object before, object after, string where)
+        private static void Same(object before, object after, string where, string skip = null)
         {
             Assert.That(after.GetType(), Is.EqualTo(before.GetType()), where);
             foreach (var property in before.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
             {
+                if (property.Name == skip) continue;
                 var a = property.GetValue(before);
                 var b = property.GetValue(after);
                 var at = where + "." + property.Name;
