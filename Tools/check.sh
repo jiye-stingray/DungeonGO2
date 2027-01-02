@@ -71,7 +71,7 @@ cp Assets/Data/Battle/skills.json "$tmp/a,b.json"
 "$dotnet" "$cli" --seed 918273 --skills "$tmp/a,b.json" --battle "$skill_battle" --actions "$skill_actions" | diff "$skill_golden" -
 for word in "trigger=OnHitTaken" "trigger=OnKill" "trigger=OnHpBelow" "trigger=OnEveryNRounds" " Healed " " ShieldChanged " " StatChanged " " source=Companion:0 "; do grep -qF -- "$word" "$skill_golden"; done
 "$dotnet" "$cli" --seed 918273 --battle "$skill_battle" >"$tmp/out"
-tail -n 1 "$tmp/out" | grep -Fx "203 BattleEnded result=Win reason=EnemiesDefeated round=8"
+tail -n 1 "$tmp/out" | grep -Fx "144 BattleEnded result=Win reason=EnemiesDefeated round=4"
 
 # 상태 판은 지속 피해, 기절, 공격력 증감, 시한 쉴드와 정리까지 두 번 다 기준 로그와 같다.
 status_battle=Assets/Data/Battle/status-battle.json

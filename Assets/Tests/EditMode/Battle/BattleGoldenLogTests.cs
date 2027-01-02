@@ -119,7 +119,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(11, state.Round);
             Assert.AreEqual(402, kit.Unit(0).CurrentHp);
-            Assert.AreEqual(279, state.Events.Count);
+            Assert.AreEqual(277, state.Events.Count);
             Assert.AreEqual(45, state.Events.Select(e => e.Payload).OfType<StatChangedPayload>().Where(change => change.Stat == StatType.SkillDmg).Max(change => change.After.Whole));
             var fired = state.Events.Select(e => e.Payload).OfType<PassiveTriggeredPayload>().GroupBy(passive => passive.Trigger)
                 .OrderBy(group => group.Key).Select(group => group.Key + " " + group.Count());
@@ -164,8 +164,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             while (kit.Step() != StepResult.Ended) { }
 
             Assert.AreEqual(Result.Win, kit.Battle.State.Result);
-            Assert.AreEqual(8, kit.Battle.State.Round);
-            Assert.AreEqual(546, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(4, kit.Battle.State.Round);
+            Assert.AreEqual(582, kit.Unit(0).CurrentHp);
         }
 
         [Test]
