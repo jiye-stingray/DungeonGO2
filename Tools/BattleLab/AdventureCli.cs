@@ -169,7 +169,8 @@ namespace DungeonGO2.BattleLab
 
             text.Append("\nCards and relics are picked at random (never skipped), so pick% is about 1 in the number shown. win% picked: adventures that picked it at least once;\n");
             text.Append("long adventures see more offers, so this leans to what is offered late. win% not: adventures that never picked it (offered or not).\n");
-            text.Append("win% passed: adventures that were offered it and never picked it. They lived as long as the pickers, so picked against passed is the fairer test.\n");
+            text.Append("win% passed: adventures that were offered it and never picked it. Like the pickers they lived at least to one offer, so picked against passed is fairer\n");
+            text.Append("than picked against not, but it does not match when or how often each was offered.\n");
             return text.ToString();
         }
 

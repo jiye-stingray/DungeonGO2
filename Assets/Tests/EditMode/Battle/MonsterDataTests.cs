@@ -64,7 +64,10 @@ namespace DungeonGO2.Tests.EditMode.Battle
             CollectionAssert.AreEqual(new[] { "skill_king_roar", "basic", "basic", "skill_king_slam", "basic", "basic" }, phases[1].Actions);
         }
 
-        /// <summary>구성의 이름, 표, 노드, 나오는 몬스터 종류. 마릿수, 진행도 범위, 가중치는 밸런스가 정하므로 보지 않는다.</summary>
+        /// <summary>
+        /// 구성의 id, 표, 노드, 나오는 몬스터 종류. 마릿수, 진행도 범위, 가중치는 밸런스가 정하므로 보지 않는다.
+        /// id 는 저장에 남으므로 마릿수가 바뀌어도 그대로 둔다(enc_slime_five 는 슬라임 넷이다).
+        /// </summary>
         [Test]
         public void Encounters_AreTheTenOfTheDesign()
         {
@@ -78,7 +81,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 "enc_skeleton_slime enc_chapter_1 Battle mon_skeleton+mon_slime_01",
                 "enc_masked_orc_pair enc_chapter_1 Battle mon_masked_orc",
                 "enc_skeleton_goblins enc_chapter_1 Battle mon_skeleton+mon_goblin",
-                "enc_slime_four enc_chapter_1 Battle mon_slime_01",
+                "enc_slime_five enc_chapter_1 Battle mon_slime_01",
                 "enc_orc_warrior enc_chapter_1 Elite mon_orc_warrior",
                 "enc_orc_warrior_goblin enc_chapter_1 Elite mon_orc_warrior+mon_goblin",
                 "enc_slime_king enc_chapter_1 Boss mon_slime_king+mon_slime_01"
@@ -196,7 +199,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Rejects("encounters.json", text => Once(text, "\"nodeType\": \"Elite\"", "\"nodeType\": \"Battle\""), "Battle cannot have Elite");
             Rejects("encounters.json", text => Once(text, "\"nodeType\": \"Elite\"", "\"nodeType\": \"Shop\""), "nodeType is not a EncounterNode: Shop");
             Rejects("encounters.json", text => Field(text, "weight", "0"), "weight must be 1 or more");
-            Rejects("encounters.json", text => Once(text, "\"maxDepth\": 4,", "\"maxDepth\": -1,"), "maxDepth is lower than minDepth");
+            Rejects("encounters.json", text => Regex.Replace(text, "(\"monsterIds\": \\[[^\\]]*\\],\\s*\"minDepth\": [0-9]+,\\s*\"maxDepth\": )[0-9]+", "${1}-1"), "maxDepth is lower than minDepth");
             Rejects("encounters.json", text => Once(text, "\"monsterIds\": [", "\"monsterIds\": [" + string.Concat(Enumerable.Repeat("\"mon_slime_01\", ", 6))), "has more than 5 monsters");
         }
 

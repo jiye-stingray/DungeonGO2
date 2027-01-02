@@ -398,7 +398,7 @@ namespace DungeonGO2.BattleLab
         /// <summary>한 번도 고르지 않은 모험(받아 보지 못한 모험 포함).</summary>
         public int RunsNotPicked { get; set; }
         public double? WinIfNotPicked { get; set; }
-        /// <summary>받아 봤지만 한 번도 고르지 않은 모험. 고른 모험과 같이 그 자리까지 살아 있었다.</summary>
+        /// <summary>받아 봤지만 한 번도 고르지 않은 모험. 고른 모험처럼 한 번은 받는 자리까지 살아 있었다. 받은 때와 횟수는 맞추지 않는다.</summary>
         public int RunsPassed { get; set; }
         public double? WinIfPassed { get; set; }
     }

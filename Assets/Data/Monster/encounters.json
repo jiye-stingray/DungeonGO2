@@ -98,7 +98,7 @@
             "weight": 10
         },
         {
-            "id": "enc_slime_four",
+            "id": "enc_slime_five",
             "tableId": "enc_chapter_1",
             "nodeType": "Battle",
             "monsterIds": [

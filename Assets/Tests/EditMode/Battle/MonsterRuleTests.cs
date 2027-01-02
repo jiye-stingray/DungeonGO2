@@ -132,10 +132,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void AssembledUnits_AreScaledAndInSlotOrder()
         {
-            var party = EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 14, 1);
+            var encounter = Book.Encounter("enc_slime_king");
+            var party = EncounterAssembler.Assemble(Book, encounter, 14, 1);
 
-            CollectionAssert.AreEqual(new[] { "mon_slime_king", "mon_slime_01", "mon_slime_01" }, party.Foes.Select(foe => foe.Setup.SourceId));
-            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, party.Foes.Select(foe => foe.Setup.SlotIndex));
+            Assert.AreEqual("mon_slime_king", encounter.MonsterIds[0]);
+            CollectionAssert.AreEqual(encounter.MonsterIds, party.Foes.Select(foe => foe.Setup.SourceId));
+            CollectionAssert.AreEqual(Enumerable.Range(0, encounter.MonsterIds.Count), party.Foes.Select(foe => foe.Setup.SlotIndex));
             Assert.AreEqual(HpAtk(Book.Scaling.Apply(Book.Monster("mon_slime_king").BaseStats, 14, 1)), HpAtk(party.Foes[0].Setup.BaseStats));
             Assert.AreEqual(UnitType.Boss, party.Foes[0].Setup.UnitType);
             Assert.AreSame(Book.Monster("mon_slime_king").Pattern, party.Foes[0].Setup.Pattern);
@@ -290,16 +292,17 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var orc = kit.Unit(1);
             var before = orc.Stats[StatType.Atk];
             var atk = new List<StatNumber>();
-            // 플레이어 턴이 끝날 때마다 절반 바로 위, 절반, 그 아래로 깎고 공격력을 적는다.
+            // 발동 선(최대 HP 의 TriggerParam%)은 데이터에서 읽는다. 플레이어 턴이 끝날 때마다 선 바로 위, 선, 그 아래로 깎고 공격력을 적는다.
+            var line = orc.MaxHp * Book.Traits["trait_enraged"].Passive.TriggerParam.Value / 100;
             kit.On(TriggerType.TurnEnd, 0, () =>
             {
                 if (atk.Count >= 3) return;
-                kit.DealPiercing(1, atk.Count == 0 ? orc.CurrentHp - orc.MaxHp / 2 - 1 : atk.Count == 1 ? 1 : 10, 0);
+                kit.DealPiercing(1, atk.Count == 0 ? orc.CurrentHp - line - 1 : atk.Count == 1 ? 1 : 10, 0);
                 atk.Add(orc.Stats[StatType.Atk]);
             });
             while (atk.Count < 3) kit.Step();
 
-            // 절반 바로 위에서는 그대로, 절반에서 한 번 오르고, 그 아래로 더 깎여도 다시 오르지 않는다.
+            // 선 바로 위에서는 그대로, 선에서 한 번 오르고, 그 아래로 더 깎여도 다시 오르지 않는다.
             Assert.AreEqual(before.Tenths, atk[0].Tenths);
             Assert.Greater(atk[1].Tenths, before.Tenths);
             Assert.AreEqual(atk[1].Tenths, atk[2].Tenths);

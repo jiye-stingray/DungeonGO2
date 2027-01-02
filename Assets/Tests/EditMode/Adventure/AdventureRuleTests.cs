@@ -414,14 +414,16 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             Assert.AreEqual(heal.HpAfter, adventure.Hp);
         }
 
-        /// <summary>피의 제단: 최대 HP 의 20% 를 잃고 공격력 보정을 얻는다. 그 보정이 다음 판의 플레이어에 든다.</summary>
+        /// <summary>피의 제단: 최대 HP 의 일부를 잃고 공격력 보정을 얻는다. 그 보정이 다음 판의 플레이어에 든다. 잃는 비율은 데이터에서 읽는다.</summary>
         [Test]
         public void BloodAltar_CostsHpAndGivesAnAtkModifier()
         {
             var adventure = ReachEvent("evt_blood_altar", 0);
             var hp = adventure.Hp;
             var view = adventure.EventOptions()[0].Branches.Single();
-            Assert.AreEqual(hp - adventure.MaxHp * 20 / 100, view.HpAfter);
+            var loss = Data.Event("evt_blood_altar").Options[0].Branches.Single().Effects.Single(effect => effect.Kind == EventEffectKind.HpPercent).Value;
+            Assert.Less(loss, 0);
+            Assert.AreEqual(hp + adventure.MaxHp * loss / 100, view.HpAfter);
             Assert.AreEqual(StatType.Atk, view.Modifiers.Single().Stat);
             adventure.Submit(AdventureChoice.EventOption(0));
             adventure.Submit(AdventureChoice.Continue);
@@ -497,12 +499,13 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         public void EventCostText_FollowsTheCoins()
         {
             var pay = Data.Event("evt_wandering_smith").Options[0];
-            Assert.AreEqual(30, pay.Cost);
-            Assert.AreEqual("코인 30 을 낸다", pay.Text);
+            var cost = pay.Cost;
+            Assert.Greater(cost, 0);
+            Assert.AreEqual($"코인 {cost} 을 낸다", pay.Text);
             Assert.AreEqual(0, Data.Event("evt_wandering_smith").Options[1].Cost);
             var text = AdventureFixture.Text("Adventure", "events.json");
-            var changed = new AdventureFixture { Events = AdventureFixture.Replace(text, "\"coins\": -30", "\"coins\": -40") }.Read();
-            Assert.AreEqual("코인 40 을 낸다", changed.Event("evt_wandering_smith").Options[0].Text);
+            var changed = new AdventureFixture { Events = AdventureFixture.Replace(text, $"\"coins\": -{cost}", $"\"coins\": -{cost + 10}") }.Read();
+            Assert.AreEqual($"코인 {cost + 10} 을 낸다", changed.Event("evt_wandering_smith").Options[0].Text);
         }
 
         [Test]
