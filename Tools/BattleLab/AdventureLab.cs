@@ -80,6 +80,17 @@ namespace DungeonGO2.BattleLab
         public double HpOut { get; set; }
     }
 
+    /// <summary>모험 안의 판 하나: 어느 방에서 어느 구성과 싸워 몇 라운드에 어떻게 끝났는지.</summary>
+    internal sealed class FightRecord
+    {
+        public int Depth { get; set; }
+        public RoomKind Kind { get; set; }
+        public string EncounterId { get; set; }
+        public int Rounds { get; set; }
+        public Outcome Outcome { get; set; }
+        public EndReason Reason { get; set; }
+    }
+
     /// <summary>모험 하나가 끝난 모습. Outcome 이 Unfinished 나 Error 면 기록은 멈춘 때까지다.</summary>
     internal sealed class AdventureResult
     {
@@ -96,6 +107,7 @@ namespace DungeonGO2.BattleLab
         public List<string> CardsPicked { get; } = new List<string>();
         public int Coins { get; set; }
         public int Battles { get; set; }
+        public List<FightRecord> Fights { get; } = new List<FightRecord>();
         public string Error { get; set; }
     }
 
@@ -213,6 +225,8 @@ namespace DungeonGO2.BattleLab
             var battle = BattleFiles.Start(setup);
             var game = GameRunner.Play(_ => battle, new AutoStyle(), setup.Seed, stepLimit);
             result.Battles++;
+            var room = adventure.Room;
+            result.Fights.Add(new FightRecord { Depth = room.Depth, Kind = room.Kind, EncounterId = room.EncounterId, Rounds = game.Rounds, Outcome = game.Outcome, Reason = game.Reason });
             if (!game.Finished)
             {
                 result.Outcome = game.Outcome;
@@ -244,6 +258,11 @@ namespace DungeonGO2.BattleLab
             FirstError = runs.FirstOrDefault(run => run.Error != null)?.Error;
             var done = runs.Where(run => run.Outcome == Outcome.Win || run.Outcome == Outcome.Lose).ToList();
             CoinsMean = done.Count == 0 ? (double?)null : done.Average(run => run.Coins);
+            var fights = done.SelectMany(run => run.Fights).ToList();
+            BattleRoundsMean = fights.Count == 0 ? (double?)null : fights.Average(fight => fight.Rounds);
+            BattleRoundsMax = fights.Count == 0 ? 0 : fights.Max(fight => fight.Rounds);
+            AdventureRoundsMean = done.Count == 0 ? (double?)null : done.Average(run => run.Fights.Sum(fight => fight.Rounds));
+            RoundLimitLosses = done.Count(run => run.Outcome == Outcome.Lose && run.Fights.Count > 0 && run.Fights[run.Fights.Count - 1].Reason == EndReason.RoundLimit);
 
             RoomKinds = new[] { RoomKind.Battle, RoomKind.Elite, RoomKind.Event, RoomKind.Treasure, RoomKind.Rest, RoomKind.Boss }.Select(kind =>
             {
@@ -260,7 +279,25 @@ namespace DungeonGO2.BattleLab
                     Entered = entered.Count,
                     HpChangeMean = entered.Count == 0 ? (double?)null : entered.Average(room => room.HpOut - room.HpIn),
                     RunsTook = took.Count,
-                    WinIfTook = took.Count == 0 ? (double?)null : (double)took.Count(run => run.Outcome == Outcome.Win) / took.Count
+                    WinIfTook = WinRateOf(took),
+                    WinIfNotTook = WinRateOf(done.Where(run => !run.Rooms.Any(room => room.FromDoor && room.Kind == kind)).ToList())
+                };
+            }).ToList();
+
+            Encounters = data.Monsters.Encounters.Select(encounter =>
+            {
+                var met = fights.Where(fight => fight.EncounterId == encounter.Id).ToList();
+                var metRuns = done.Where(run => run.Fights.Any(fight => fight.EncounterId == encounter.Id)).ToList();
+                return new AdventureEncounterRow
+                {
+                    Id = encounter.Id,
+                    Node = encounter.Node.ToString(),
+                    Fights = met.Count,
+                    Lost = met.Count(fight => fight.Outcome == Outcome.Lose),
+                    RoundsMean = met.Count == 0 ? (double?)null : met.Average(fight => fight.Rounds),
+                    RunsMet = metRuns.Count,
+                    WinIfMet = WinRateOf(metRuns),
+                    WinIfNotMet = WinRateOf(done.Where(run => run.Fights.All(fight => fight.EncounterId != encounter.Id)).ToList())
                 };
             }).ToList();
 
@@ -273,6 +310,7 @@ namespace DungeonGO2.BattleLab
             var offers = done.Sum(run => offered(run).Count(x => x == id));
             var picks = done.Sum(run => picked(run).Count(x => x == id));
             var runs = done.Where(run => picked(run).Contains(id)).ToList();
+            var passed = done.Where(run => offered(run).Contains(id) && !picked(run).Contains(id)).ToList();
             return new PickRow
             {
                 Id = id,
@@ -280,9 +318,16 @@ namespace DungeonGO2.BattleLab
                 Picked = picks,
                 PickRate = offers == 0 ? (double?)null : (double)picks / offers,
                 Runs = runs.Count,
-                WinIfPicked = runs.Count == 0 ? (double?)null : (double)runs.Count(run => run.Outcome == Outcome.Win) / runs.Count
+                WinIfPicked = WinRateOf(runs),
+                RunsNotPicked = done.Count - runs.Count,
+                WinIfNotPicked = WinRateOf(done.Where(run => !picked(run).Contains(id)).ToList()),
+                RunsPassed = passed.Count,
+                WinIfPassed = WinRateOf(passed)
             };
         }
+
+        private static double? WinRateOf(IReadOnlyCollection<AdventureResult> runs) =>
+            runs.Count == 0 ? (double?)null : (double)runs.Count(run => run.Outcome == Outcome.Win) / runs.Count;
 
         public string Route { get; }
         public IReadOnlyList<AdventureResult> Runs { get; }
@@ -300,6 +345,27 @@ namespace DungeonGO2.BattleLab
         public IReadOnlyList<RoomKindRow> RoomKinds { get; }
         public IReadOnlyList<PickRow> Relics { get; }
         public IReadOnlyList<PickRow> Cards { get; }
+        public IReadOnlyList<AdventureEncounterRow> Encounters { get; }
+        /// <summary>끝난 모험의 판 하나의 평균 라운드.</summary>
+        public double? BattleRoundsMean { get; }
+        public int BattleRoundsMax { get; }
+        /// <summary>끝난 모험 하나에서 싸운 라운드의 합의 평균.</summary>
+        public double? AdventureRoundsMean { get; }
+        /// <summary>라운드 제한에 걸려 진 모험 수.</summary>
+        public int RoundLimitLosses { get; }
+    }
+
+    /// <summary>적 구성 하나: 싸운 판 수와 진 판 수, 그 구성을 만난 모험과 만나지 않은 모험의 승률.</summary>
+    internal sealed class AdventureEncounterRow
+    {
+        public string Id { get; set; }
+        public string Node { get; set; }
+        public int Fights { get; set; }
+        public int Lost { get; set; }
+        public double? RoundsMean { get; set; }
+        public int RunsMet { get; set; }
+        public double? WinIfMet { get; set; }
+        public double? WinIfNotMet { get; set; }
     }
 
     internal sealed class RoomKindRow
@@ -317,6 +383,8 @@ namespace DungeonGO2.BattleLab
         public int RunsTook { get; set; }
         /// <summary>그 종류의 문을 한 번 이상 고른 모험의 승률.</summary>
         public double? WinIfTook { get; set; }
+        /// <summary>그 종류의 문을 한 번도 고르지 않은 모험의 승률.</summary>
+        public double? WinIfNotTook { get; set; }
     }
 
     internal sealed class PickRow
@@ -327,6 +395,12 @@ namespace DungeonGO2.BattleLab
         public double? PickRate { get; set; }
         public int Runs { get; set; }
         public double? WinIfPicked { get; set; }
+        /// <summary>한 번도 고르지 않은 모험(받아 보지 못한 모험 포함).</summary>
+        public int RunsNotPicked { get; set; }
+        public double? WinIfNotPicked { get; set; }
+        /// <summary>받아 봤지만 한 번도 고르지 않은 모험. 고른 모험과 같이 그 자리까지 살아 있었다.</summary>
+        public int RunsPassed { get; set; }
+        public double? WinIfPassed { get; set; }
     }
 
     internal sealed class AdventureReport

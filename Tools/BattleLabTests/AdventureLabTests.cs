@@ -104,6 +104,33 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(result.Out, Does.Contain("rooms, route=random"));
             Assert.That(result.Out, Does.Contain("relics, route=random"));
             Assert.That(result.Out, Does.Contain("cards, route=random"));
+            Assert.That(result.Out, Does.Contain("encounters, route=random"));
+            Assert.That(result.Out, Does.Contain("rounds/battle"));
+        }
+
+        /// <summary>고른 런과 안 고른 런은 끝난 모험을 나눈다. 구성마다 진 판을 더하면 진 모험 수다. 숫자는 데이터의 밸런스와 상관없이 맞아야 한다.</summary>
+        [Test]
+        public void SplitRows_AddUpToTheFinishedAdventures()
+        {
+            var summary = Report(200, "random").Summaries.Single();
+            var done = summary.Wins + summary.Losses;
+            foreach (var row in summary.Relics.Concat(summary.Cards))
+            {
+                Assert.That(row.Runs + row.RunsNotPicked, Is.EqualTo(done), row.Id);
+                Assert.That(row.RunsPassed, Is.LessThanOrEqualTo(row.RunsNotPicked), row.Id);
+            }
+
+            foreach (var row in summary.RoomKinds.Where(row => row.Kind != RoomKind.Boss))
+            {
+                var wins = (row.WinIfTook ?? 0) * row.RunsTook + (row.WinIfNotTook ?? 0) * (done - row.RunsTook);
+                Assert.That(wins, Is.EqualTo(summary.Wins).Within(1e-6), row.Kind.ToString());
+            }
+
+            Assert.That(summary.Encounters.Sum(row => row.Lost), Is.EqualTo(summary.Losses));
+            Assert.That(summary.Encounters.Sum(row => row.Fights), Is.EqualTo(summary.Runs.Sum(run => run.Fights.Count)));
+            Assert.That(summary.RoundLimitLosses, Is.LessThanOrEqualTo(summary.Losses));
+            Assert.That(summary.BattleRoundsMean, Is.GreaterThan(0));
+            Assert.That(summary.AdventureRoundsMean, Is.GreaterThanOrEqualTo(summary.BattleRoundsMean));
         }
 
         [Test]

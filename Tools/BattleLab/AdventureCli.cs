@@ -117,32 +117,47 @@ namespace DungeonGO2.BattleLab
                 options.Games, options.Seed, options.Seed + options.Games - 1, chapter.Id, chapter.RoomCount));
 
             var depths = Enumerable.Range(0, chapter.RoomCount).ToList();
-            var rows = new List<string[]> { new[] { "route", "runs", "win%", "95% range", "wins", "losses", "unfinished", "errors", "coins" }.Concat(depths.Select(d => "lost@" + d)).ToArray() };
+            var rows = new List<string[]> { new[] { "route", "runs", "win%", "95% range", "wins", "losses", "unfinished", "errors", "coins", "rounds/battle", "rounds/adventure", "round limit" }.Concat(depths.Select(d => "lost@" + d)).ToArray() };
             foreach (var s in report.Summaries)
             {
                 rows.Add(new[] { s.Route, Whole(s.Runs.Count), Percent(s.WinRate, 1), Percent(s.WinLow, 1) + "-" + Percent(s.WinHigh, 1), Whole(s.Wins), Whole(s.Losses),
-                    Whole(s.Unfinished), Whole(s.Errors), F(s.CoinsMean, 1) }.Concat(s.LostAt.Select(n => Whole(n))).ToArray());
+                    Whole(s.Unfinished), Whole(s.Errors), F(s.CoinsMean, 1), F(s.BattleRoundsMean, 2), F(s.AdventureRoundsMean, 1), Whole(s.RoundLimitLosses) }.Concat(s.LostAt.Select(n => Whole(n))).ToArray());
             }
 
             AppendColumns(text, rows, 1);
             text.Append("lost@N: adventures lost (died or ran out of rounds) in the room at depth N (0 is the first room, ").Append(chapter.LastDepth).Append(" the boss)\n");
+            text.Append("rounds/battle: mean rounds of one battle. rounds/adventure: mean rounds summed over one adventure. round limit: adventures lost to the round limit.\n");
             foreach (var s in report.Summaries.Where(s => s.FirstError != null)) text.Append("first error ").Append(s.Route).Append(": ").Append(s.FirstError).Append('\n');
 
             foreach (var s in report.Summaries)
             {
                 text.Append("\nrooms, route=").Append(s.Route).Append('\n');
-                var kinds = new List<string[]> { new[] { "kind", "shown", "chosen", "choose%", "entered", "hp change%", "runs took", "win% took" } };
+                var kinds = new List<string[]> { new[] { "kind", "shown", "chosen", "choose%", "entered", "hp change%", "runs took", "win% took", "win% not" } };
                 foreach (var k in s.RoomKinds)
                 {
                     kinds.Add(new[] { k.Kind.ToString(), Whole(k.Shown), Whole(k.Chosen), Percent(k.ChooseRate, 1), Whole(k.Entered), Signed(k.HpChangeMean * 100, 1),
-                        Whole(k.RunsTook), Percent(k.WinIfTook, 1) });
+                        Whole(k.RunsTook), Percent(k.WinIfTook, 1), Percent(k.WinIfNotTook, 1) });
                 }
 
                 AppendColumns(text, kinds, 1);
             }
 
+            foreach (var s in report.Summaries)
+            {
+                text.Append("\nencounters, route=").Append(s.Route).Append('\n');
+                var encounters = new List<string[]> { new[] { "id", "node", "fights", "lost", "lost%", "rounds", "runs met", "win% met", "win% not" } };
+                foreach (var e in s.Encounters)
+                {
+                    encounters.Add(new[] { e.Id, e.Node, Whole(e.Fights), Whole(e.Lost), Percent(e.Fights == 0 ? (double?)null : (double)e.Lost / e.Fights, 1), F(e.RoundsMean, 2),
+                        Whole(e.RunsMet), Percent(e.WinIfMet, 1), Percent(e.WinIfNotMet, 1) });
+                }
+
+                AppendColumns(text, encounters, 1);
+            }
+
             text.Append("\nshown: doors of that kind on crossroads. chosen: of those, doors taken. entered: rooms of that kind, fixed rooms too.\n");
             text.Append("hp change%: HP when leaving the room minus HP when entering, against max HP (a lost room ends at 0). win% took: adventures that took that kind of door at least once.\n");
+            text.Append("win% not: the other adventures. fights, lost: battles with that encounter and battles lost there. win% met: adventures that fought it at least once.\n");
 
             foreach (var s in report.Summaries)
             {
@@ -153,14 +168,16 @@ namespace DungeonGO2.BattleLab
             }
 
             text.Append("\nCards and relics are picked at random (never skipped), so pick% is about 1 in the number shown. win% picked: adventures that picked it at least once;\n");
-            text.Append("long adventures see more offers, so this leans to what is offered late.\n");
+            text.Append("long adventures see more offers, so this leans to what is offered late. win% not: adventures that never picked it (offered or not).\n");
+            text.Append("win% passed: adventures that were offered it and never picked it. They lived as long as the pickers, so picked against passed is the fairer test.\n");
             return text.ToString();
         }
 
         private static List<string[]> PickRows(IEnumerable<PickRow> picks)
         {
-            var rows = new List<string[]> { new[] { "id", "offered", "picked", "pick%", "runs", "win% picked" } };
-            rows.AddRange(picks.Select(p => new[] { p.Id, Whole(p.Offered), Whole(p.Picked), Percent(p.PickRate, 1), Whole(p.Runs), Percent(p.WinIfPicked, 1) }));
+            var rows = new List<string[]> { new[] { "id", "offered", "picked", "pick%", "runs", "win% picked", "runs not", "win% not", "runs passed", "win% passed" } };
+            rows.AddRange(picks.Select(p => new[] { p.Id, Whole(p.Offered), Whole(p.Picked), Percent(p.PickRate, 1), Whole(p.Runs), Percent(p.WinIfPicked, 1),
+                Whole(p.RunsNotPicked), Percent(p.WinIfNotPicked, 1), Whole(p.RunsPassed), Percent(p.WinIfPassed, 1) }));
             return rows;
         }
 
@@ -188,6 +205,10 @@ namespace DungeonGO2.BattleLab
                         Number("pickRate", p.PickRate);
                         json.WriteNumber("runs", p.Runs);
                         Number("winRateIfPicked", p.WinIfPicked);
+                        json.WriteNumber("runsNotPicked", p.RunsNotPicked);
+                        Number("winRateIfNotPicked", p.WinIfNotPicked);
+                        json.WriteNumber("runsPassed", p.RunsPassed);
+                        Number("winRateIfPassed", p.WinIfPassed);
                         json.WriteEndObject();
                     }
 
@@ -212,6 +233,10 @@ namespace DungeonGO2.BattleLab
                     Number("winRateLow95", s.WinRate == null ? (double?)null : s.WinLow);
                     Number("winRateHigh95", s.WinRate == null ? (double?)null : s.WinHigh);
                     Number("coinsMean", s.CoinsMean);
+                    Number("battleRoundsMean", s.BattleRoundsMean);
+                    json.WriteNumber("battleRoundsMax", s.BattleRoundsMax);
+                    Number("adventureRoundsMean", s.AdventureRoundsMean);
+                    json.WriteNumber("roundLimitLosses", s.RoundLimitLosses);
                     json.WriteStartArray("lostAt");
                     foreach (var n in s.LostAt) json.WriteNumberValue(n);
                     json.WriteEndArray();
@@ -227,6 +252,23 @@ namespace DungeonGO2.BattleLab
                         Number("hpChangeMean", k.HpChangeMean);
                         json.WriteNumber("runsTook", k.RunsTook);
                         Number("winRateIfTook", k.WinIfTook);
+                        Number("winRateIfNotTook", k.WinIfNotTook);
+                        json.WriteEndObject();
+                    }
+
+                    json.WriteEndArray();
+                    json.WriteStartArray("encounters");
+                    foreach (var e in s.Encounters)
+                    {
+                        json.WriteStartObject();
+                        json.WriteString("id", e.Id);
+                        json.WriteString("node", e.Node);
+                        json.WriteNumber("fights", e.Fights);
+                        json.WriteNumber("lost", e.Lost);
+                        Number("roundsMean", e.RoundsMean);
+                        json.WriteNumber("runsMet", e.RunsMet);
+                        Number("winRateIfMet", e.WinIfMet);
+                        Number("winRateIfNotMet", e.WinIfNotMet);
                         json.WriteEndObject();
                     }
 
