@@ -44,13 +44,31 @@ namespace DungeonGO2.BattleLab
                 if (!Formats.TryGetValue(value, out var write)) throw new ArgumentException("--format is unknown: " + value + " (use " + string.Join(", ", Formats.Keys) + ")");
                 request.Write = write;
             },
-            ["--step-limit"] = (request, value) => request.Options.StepLimit = Int(value, 1)
+            ["--step-limit"] = (request, value) => request.Options.StepLimit = Int(value, 1),
+            ["--pick"] = (request, value) =>
+            {
+                if (!CardPicks.Styles.TryGetValue(value, out var style)) throw new ArgumentException("--pick is unknown: " + value + " (use " + string.Join(", ", CardPicks.Styles.Keys) + ")");
+                request.Options.Cards.Style = style;
+            },
+            ["--take"] = (request, value) => AddCards(request.Options.Cards.Take, "--take", value),
+            ["--keep"] = (request, value) => AddCards(request.Options.Cards.Keep, "--keep", value),
+            ["--avoid"] = (request, value) => AddCards(request.Options.Cards.Avoid, "--avoid", value)
         };
+
+        private static void AddCards(HashSet<string> ids, string name, string value)
+        {
+            foreach (var id in value.Split(','))
+            {
+                if (id.Length == 0) throw new ArgumentException(name + " has an empty card id");
+                if (!ids.Add(id)) throw new ArgumentException(name + " has " + id + " twice");
+            }
+        }
 
         internal static readonly Dictionary<string, Func<AdventureReport, string>> Formats = new Dictionary<string, Func<AdventureReport, string>>
         {
             ["table"] = WriteTable,
-            ["json"] = WriteJson
+            ["json"] = WriteJson,
+            ["runs"] = WriteRuns
         };
 
         public static int Run(string[] args, TextWriter output, TextWriter error)
@@ -126,8 +144,8 @@ namespace DungeonGO2.BattleLab
             var options = report.Options;
             var chapter = report.Data.Chapter;
             var text = new StringBuilder();
-            text.Append(string.Format(CultureInfo.InvariantCulture, "adventures={0} seeds={1}..{2} chapter={3} rooms={4}\n\n",
-                options.Games, options.Seed, options.Seed + options.Games - 1, chapter.Id, chapter.RoomCount));
+            text.Append(string.Format(CultureInfo.InvariantCulture, "adventures={0} seeds={1}..{2} chapter={3} rooms={4} cards={5}\n\n",
+                options.Games, options.Seed, options.Seed + options.Games - 1, chapter.Id, chapter.RoomCount, options.Cards.Describe()));
 
             var depths = Enumerable.Range(0, chapter.RoomCount).ToList();
             var rows = new List<string[]> { new[] { "route", "runs", "win%", "95% range", "wins", "losses", "unfinished", "errors", "coins", "rounds/battle", "rounds/adventure", "round limit" }.Concat(depths.Select(d => "lost@" + d)).ToArray() };
@@ -180,7 +198,9 @@ namespace DungeonGO2.BattleLab
                 AppendColumns(text, PickRows(s.Cards), 1);
             }
 
-            text.Append("\nCards and relics are picked at random (never skipped), so pick% is about 1 in the number shown. win% picked: adventures that picked it at least once;\n");
+            text.Append(report.Options.Cards.IsDefault
+                ? "\nCards and relics are picked at random (never skipped), so pick% is about 1 in the number shown. win% picked: adventures that picked it at least once;\n"
+                : "\nRelics are picked at random. Cards are picked by cards=" + report.Options.Cards.Describe() + " (see the first line), so pick% is not 1 in the number shown. win% picked: adventures that picked it at least once;\n");
             text.Append("long adventures see more offers, so this leans to what is offered late. win% not: adventures that never picked it (offered or not).\n");
             text.Append("win% passed: adventures that were offered it and never picked it. Like the pickers they lived at least to one offer, so picked against passed is fairer\n");
             text.Append("than picked against not, but it does not match when or how often each was offered.\n");
@@ -193,6 +213,28 @@ namespace DungeonGO2.BattleLab
             rows.AddRange(picks.Select(p => new[] { p.Id, Whole(p.Offered), Whole(p.Picked), Percent(p.PickRate, 1), Whole(p.Runs), Percent(p.WinIfPicked, 1),
                 Whole(p.RunsNotPicked), Percent(p.WinIfNotPicked, 1), Whole(p.RunsPassed), Percent(p.WinIfPassed, 1) }));
             return rows;
+        }
+
+        /// <summary>모험마다 한 줄 JSON. 방법 순서로, 방법 안에서는 시드 순서다. 카드별로 고른 런과 아닌 런을 다른 조건으로 나눠 볼 때 쓴다.</summary>
+        internal static string WriteRuns(AdventureReport report)
+        {
+            var text = new StringBuilder();
+            foreach (var s in report.Summaries)
+            {
+                foreach (var run in s.Runs)
+                {
+                    text.Append(JsonSerializer.Serialize(new
+                    {
+                        route = s.Route, seed = run.Seed, outcome = run.Outcome.ToString(), lostAt = run.LostAt, error = run.Error,
+                        offers = run.Offers, picked = run.CardsPicked, pickDepths = run.PickDepths, replaced = run.Replaced,
+                        relicsOffered = run.RelicsOffered, relics = run.RelicsPicked, coins = run.Coins,
+                        rooms = run.Rooms.Select(room => room.Kind.ToString()),
+                        fights = run.Fights.Select(fight => new { depth = fight.Depth, encounter = fight.EncounterId, rounds = fight.Rounds, outcome = fight.Outcome.ToString(), reason = fight.Reason.ToString() })
+                    })).Append('\n');
+                }
+            }
+
+            return text.ToString();
         }
 
         internal static string WriteJson(AdventureReport report)
@@ -233,6 +275,7 @@ namespace DungeonGO2.BattleLab
                 json.WriteNumber("adventures", options.Games);
                 json.WriteNumber("firstSeed", options.Seed);
                 json.WriteString("chapter", report.Data.Chapter.Id);
+                json.WriteString("cards", options.Cards.Describe());
                 json.WriteStartArray("routes");
                 foreach (var s in report.Summaries)
                 {
