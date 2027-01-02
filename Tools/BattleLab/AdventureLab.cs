@@ -31,10 +31,64 @@ namespace DungeonGO2.BattleLab
         public List<(string Name, AdventureRoute Route)> Routes { get; } = new List<(string, AdventureRoute)>();
         public int Threads { get; set; } = Environment.ProcessorCount;
         public int StepLimit { get; set; } = 100000;
+        /// <summary>카드 고르는 방법. 기본은 무작위이고 방법(route)마다 같다.</summary>
+        public CardPicks Cards { get; } = new CardPicks();
         /// <summary>도전 단계 파일. null 이면 챕터 파일과 같은 폴더의 challenges.json 이다.</summary>
         public string Challenges { get; set; }
         /// <summary>돌릴 도전 단계. 비어 있으면 0 단계 하나이고, 표의 이름에 단계를 붙이지 않는다(단계를 주기 전의 표와 글자까지 같다).</summary>
         public List<int> ChallengeLevels { get; } = new List<int>();
+    }
+
+    /// <summary>카드 고르기 방식. 회복 카드를 지키는 플레이어처럼 고르기 버릇이 승률을 얼마나 바꾸는지 잰다.</summary>
+    internal enum CardStyle
+    {
+        /// <summary>나온 카드 중 무작위로 고르고, 칸이 차면 무작위 칸을 버린다.</summary>
+        Random,
+        /// <summary>칸이 차서 하나를 버려야 들어오는 카드는 고르지 않는다. 고를 것이 없으면 건너뛴다.</summary>
+        NoReplace
+    }
+
+    /// <summary>카드 고르기: 방식 하나와 카드 id 묶음 셋. Take 는 Keep 을 포함한다.</summary>
+    internal sealed class CardPicks
+    {
+        public static IReadOnlyDictionary<string, CardStyle> Styles { get; } = new Dictionary<string, CardStyle> { ["random"] = CardStyle.Random, ["noreplace"] = CardStyle.NoReplace };
+
+        public CardStyle Style { get; set; } = CardStyle.Random;
+        /// <summary>나오면 늘 고르고 버리지 않는 카드.</summary>
+        public HashSet<string> Take { get; } = new HashSet<string>();
+        /// <summary>칸을 바꿀 때 버리지 않는 카드.</summary>
+        public HashSet<string> Keep { get; } = new HashSet<string>();
+        /// <summary>고르지 않는 카드. 고를 것이 없으면 건너뛴다.</summary>
+        public HashSet<string> Avoid { get; } = new HashSet<string>();
+
+        public bool Keeps(string id) => Keep.Contains(id) || Take.Contains(id);
+
+        /// <summary>무작위로 고르고 지키거나 피하는 카드가 없다.</summary>
+        public bool IsDefault => Style == CardStyle.Random && Take.Count == 0 && Keep.Count == 0 && Avoid.Count == 0;
+
+        /// <summary>카드 id 가 카드 목록에 있는지, 같은 카드를 고르고 피하라고 하지 않았는지 본다.</summary>
+        public void Check(AugmentCatalog catalog)
+        {
+            foreach (var (name, ids) in new[] { ("--take", Take), ("--keep", Keep), ("--avoid", Avoid) })
+            {
+                foreach (var id in ids.Where(id => !catalog.Contains(id)).Take(1))
+                    throw new ArgumentException(name + " has an unknown card: " + id);
+            }
+
+            foreach (var id in Avoid.Where(Keeps).Take(1)) throw new ArgumentException(id + " is both avoided and taken or kept");
+        }
+
+        /// <summary>표와 JSON 머리에 적는 이름. 기본은 random 이다.</summary>
+        public string Describe()
+        {
+            var name = Styles.Single(style => style.Value == Style).Key;
+            foreach (var (key, ids) in new[] { ("take", Take), ("keep", Keep), ("avoid", Avoid) })
+            {
+                if (ids.Count > 0) name += " " + key + "=" + string.Join(",", ids.OrderBy(id => id, StringComparer.Ordinal));
+            }
+
+            return name;
+        }
     }
 
     /// <summary>갈림길에서 문 하나를 고른다. 나머지 선택(카드, 유물, 이벤트, 보물, 쉼터)은 방법마다 같다.</summary>
@@ -108,7 +162,13 @@ namespace DungeonGO2.BattleLab
         public List<string> RelicsOffered { get; } = new List<string>();
         public List<string> RelicsPicked { get; } = new List<string>();
         public List<string> CardsOffered { get; } = new List<string>();
+        /// <summary>카드 제시마다 나온 카드(CardsOffered 를 제시별로 나눈 것).</summary>
+        public List<IReadOnlyList<string>> Offers { get; } = new List<IReadOnlyList<string>>();
         public List<string> CardsPicked { get; } = new List<string>();
+        /// <summary>CardsPicked 의 카드마다 고른 방의 depth.</summary>
+        public List<int> PickDepths { get; } = new List<int>();
+        /// <summary>칸이 차서 버린 카드(교체마다 하나).</summary>
+        public List<string> Replaced { get; } = new List<string>();
         public int Coins { get; set; }
         public List<FightRecord> Fights { get; } = new List<FightRecord>();
         public string Error { get; set; }
@@ -120,7 +180,7 @@ namespace DungeonGO2.BattleLab
         /// <summary>AI 가 쓰는 난수 줄기의 번호. 방법이 달라도 같은 줄기에서 시작한다.</summary>
         private const int PlayerSalt = 2;
 
-        public static AdventureResult Play(AdventureData data, AdventureStart start, AdventureRoute route, int seed, int stepLimit, int challenge = 0)
+        public static AdventureResult Play(AdventureData data, AdventureStart start, AdventureRoute route, int seed, int stepLimit, CardPicks cards, int challenge = 0)
         {
             var result = new AdventureResult { Seed = seed };
             var random = RunSeeds.Player(seed, PlayerSalt);
@@ -142,11 +202,15 @@ namespace DungeonGO2.BattleLab
 
                     if (adventure.Phase == AdventurePhase.Battle)
                     {
-                        if (!Fight(adventure, result, stepLimit)) return result;
+                        if (!Fight(adventure, result, stepLimit))
+                        {
+                            result.Coins = adventure.Coins;
+                            return result;
+                        }
                         continue;
                     }
 
-                    var choice = Choose(adventure, route, random, result);
+                    var choice = Choose(adventure, route, random, result, cards);
                     if (!adventure.Submit(choice)) throw new InvalidOperationException("the adventure did not accept " + choice + " in " + adventure.Phase);
                 }
 
@@ -163,6 +227,10 @@ namespace DungeonGO2.BattleLab
             return result;
         }
 
+        /// <summary>교체 때 버려도 되는 런 칸: 지키는 카드가 없는 칸.</summary>
+        private static List<int> OpenSlots(AdventureSession adventure, CardPicks cards) =>
+            adventure.Rules.RunSlots.Where(slot => !adventure.Hand.Any(card => card.SlotIndex == slot && cards.Keeps(card.AugmentId))).ToList();
+
         private static double Share(AdventureSession adventure) => (double)adventure.Hp / adventure.MaxHp;
 
         /// <summary>지난 방의 나올 때 HP 를 적는다.</summary>
@@ -172,10 +240,10 @@ namespace DungeonGO2.BattleLab
         }
 
         /// <summary>
-        /// 문은 방법이, 나머지는 모두 같은 규칙으로 고른다. 카드·유물은 무작위(건너뛰지 않음), 교체는 무작위 칸, 이벤트는 고를 수 있는 것 중 무작위,
+        /// 문은 방법이, 나머지는 모두 같은 규칙으로 고른다. 카드는 cards 대로(기본은 무작위, 건너뛰지 않음, 교체는 무작위 칸), 유물은 무작위, 이벤트는 고를 수 있는 것 중 무작위,
         /// 보물은 HP 50% 이하면 회복 아니면 코인, 쉼터는 HP 70% 이하면 쉬기 아니면 가장 먼저 얻은 카드를 단련(없으면 쉬기).
         /// </summary>
-        private static AdventureChoice Choose(AdventureSession adventure, AdventureRoute route, BattleRandom random, AdventureResult result)
+        private static AdventureChoice Choose(AdventureSession adventure, AdventureRoute route, BattleRandom random, AdventureResult result, CardPicks cards)
         {
             switch (adventure.Phase)
             {
@@ -194,14 +262,27 @@ namespace DungeonGO2.BattleLab
                 {
                     var ids = adventure.Offer.AugmentIds;
                     result.CardsOffered.AddRange(ids);
-                    var at = random.Range(0, ids.Count - 1);
+                    result.Offers.Add(ids.ToList());
+                    var canReplace = OpenSlots(adventure, cards).Count > 0;
+                    bool Fits(int i) => canReplace || !adventure.Rules.Outcome(adventure.Hand, ids[i]).NeedsReplace;
+                    // Take 는 방식보다 앞선다: noreplace 여도 지키는 카드는 칸을 바꿔 받는다.
+                    var taken = Enumerable.Range(0, ids.Count).Where(i => cards.Take.Contains(ids[i]) && Fits(i)).ToList();
+                    var choices = Enumerable.Range(0, ids.Count).Where(i => !cards.Avoid.Contains(ids[i]) && Fits(i)
+                        && (cards.Style != CardStyle.NoReplace || !adventure.Rules.Outcome(adventure.Hand, ids[i]).NeedsReplace)).ToList();
+                    if (choices.Count == 0 && taken.Count == 0) return AdventureChoice.Skip;
+                    // 무작위로 고를 후보가 있으면 Take 가 있든 없든 무작위 수를 한 번 뽑는다. 후보가 Take 카드뿐이면 뽑지 않는다.
+                    var at = choices.Count > 0 ? choices[random.Range(0, choices.Count - 1)] : -1;
+                    if (taken.Count > 0) at = taken[0];
                     result.CardsPicked.Add(ids[at]);
+                    result.PickDepths.Add(adventure.Depth);
                     return AdventureChoice.Pick(at);
                 }
                 case AdventurePhase.Replace:
                 {
-                    var slots = adventure.Rules.RunSlots.ToList();
-                    return AdventureChoice.Replace(slots[random.Range(0, slots.Count - 1)]);
+                    var open = OpenSlots(adventure, cards);
+                    var chosen = open[random.Range(0, open.Count - 1)];
+                    result.Replaced.Add(adventure.Hand.Single(card => card.SlotIndex == chosen).AugmentId);
+                    return AdventureChoice.Replace(chosen);
                 }
                 case AdventurePhase.Event:
                 {
@@ -430,6 +511,7 @@ namespace DungeonGO2.BattleLab
         {
             var (files, start) = ReadFiles(options);
             var data = AdventureData.Read(files);
+            options.Cards.Check(data.Catalog);
             var named = options.ChallengeLevels.Count > 0;
             var levels = named ? options.ChallengeLevels : new List<int> { 0 };
             foreach (var level in levels)
@@ -497,7 +579,7 @@ namespace DungeonGO2.BattleLab
                 () => AdventureData.Read(files),
                 (i, _, data) =>
                 {
-                    runs[i] = AdventureRunner.Play(data, start, route, options.Seed + i, options.StepLimit, challenge);
+                    runs[i] = AdventureRunner.Play(data, start, route, options.Seed + i, options.StepLimit, options.Cards, challenge);
                     return data;
                 },
                 _ => { });
