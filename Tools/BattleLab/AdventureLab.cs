@@ -31,6 +31,10 @@ namespace DungeonGO2.BattleLab
         public List<(string Name, AdventureRoute Route)> Routes { get; } = new List<(string, AdventureRoute)>();
         public int Threads { get; set; } = Environment.ProcessorCount;
         public int StepLimit { get; set; } = 100000;
+        /// <summary>도전 단계 파일. null 이면 챕터 파일과 같은 폴더의 challenges.json 이다.</summary>
+        public string Challenges { get; set; }
+        /// <summary>돌릴 도전 단계. 비어 있으면 0 단계 하나이고, 표의 이름에 단계를 붙이지 않는다(단계를 주기 전의 표와 글자까지 같다).</summary>
+        public List<int> ChallengeLevels { get; } = new List<int>();
     }
 
     /// <summary>갈림길에서 문 하나를 고른다. 나머지 선택(카드, 유물, 이벤트, 보물, 쉼터)은 방법마다 같다.</summary>
@@ -116,13 +120,13 @@ namespace DungeonGO2.BattleLab
         /// <summary>AI 가 쓰는 난수 줄기의 번호. 방법이 달라도 같은 줄기에서 시작한다.</summary>
         private const int PlayerSalt = 2;
 
-        public static AdventureResult Play(AdventureData data, AdventureStart start, AdventureRoute route, int seed, int stepLimit)
+        public static AdventureResult Play(AdventureData data, AdventureStart start, AdventureRoute route, int seed, int stepLimit, int challenge = 0)
         {
             var result = new AdventureResult { Seed = seed };
             var random = RunSeeds.Player(seed, PlayerSalt);
             try
             {
-                var adventure = new AdventureSession(data, start, seed);
+                var adventure = new AdventureSession(data, start, seed, challenge);
                 var seenRooms = 0;
                 var steps = 0;
                 while (!adventure.IsOver)
@@ -418,12 +422,23 @@ namespace DungeonGO2.BattleLab
 
     internal static class AdventureExperiment
     {
-        /// <summary>방법마다 같은 시드 묶음을 돌린다. 결과는 시드 순서의 자리에 넣으므로 병렬로 돌려도 같다. 파일은 먼저 한 번 읽고 그 바이트만 쓴다.</summary>
+        /// <summary>
+        /// 도전 단계마다, 방법마다 같은 시드 묶음을 돌린다. 결과는 시드 순서의 자리에 넣으므로 병렬로 돌려도 같다. 파일은 먼저 한 번 읽고 그 바이트만 쓴다.
+        /// 단계를 주면 표의 이름은 "방법@c단계"(random@c3) 다.
+        /// </summary>
         public static AdventureReport Run(AdventureOptions options)
         {
             var (files, start) = ReadFiles(options);
             var data = AdventureData.Read(files);
-            var summaries = options.Routes.Select(route => new AdventureSummary(route.Name, data, Play(options, files, start, route.Route))).ToList();
+            var named = options.ChallengeLevels.Count > 0;
+            var levels = named ? options.ChallengeLevels : new List<int> { 0 };
+            foreach (var level in levels)
+            {
+                if (level < 0 || level > data.Challenges.MaxLevel) throw new ArgumentException("--challenge " + level + " is outside 0.." + data.Challenges.MaxLevel);
+            }
+
+            var summaries = levels.SelectMany(level => options.Routes.Select(route =>
+                new AdventureSummary(named ? route.Name + "@c" + level : route.Name, data, Play(options, files, start, route.Route, level)))).ToList();
             return new AdventureReport(options, data, summaries);
         }
 
@@ -445,7 +460,8 @@ namespace DungeonGO2.BattleLab
                 Relics = Read(options.Relics),
                 Chapter = Read(options.Chapter),
                 Events = Read(Path.Combine(folder, "events.json")),
-                Battle = Read(Path.Combine(folder, "adventure-battle.json"))
+                Battle = Read(Path.Combine(folder, "adventure-battle.json")),
+                Challenges = Read(options.Challenges ?? Path.Combine(folder, "challenges.json"))
             };
             AdventureStart start;
             try
@@ -473,7 +489,7 @@ namespace DungeonGO2.BattleLab
             }
         }
 
-        private static AdventureResult[] Play(AdventureOptions options, AdventureFiles files, AdventureStart start, AdventureRoute route)
+        private static AdventureResult[] Play(AdventureOptions options, AdventureFiles files, AdventureStart start, AdventureRoute route, int challenge)
         {
             var runs = new AdventureResult[options.Games];
             // 읽은 데이터는 스레드마다 따로 만든다. 판을 만들 때 읽기가 XML 트리를 읽는데, 그 트리는 여러 스레드가 함께 읽어도 된다고 약속하지 않는다.
@@ -481,7 +497,7 @@ namespace DungeonGO2.BattleLab
                 () => AdventureData.Read(files),
                 (i, _, data) =>
                 {
-                    runs[i] = AdventureRunner.Play(data, start, route, options.Seed + i, options.StepLimit);
+                    runs[i] = AdventureRunner.Play(data, start, route, options.Seed + i, options.StepLimit, challenge);
                     return data;
                 },
                 _ => { });

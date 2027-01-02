@@ -1,0 +1,47 @@
+{
+    "levels": [
+        {
+            "level": 1,
+            "conditions": [
+                {
+                    "kind": "EnemyAtkPercent",
+                    "value": 10
+                }
+            ]
+        },
+        {
+            "level": 2,
+            "conditions": [
+                {
+                    "kind": "WinHealPercent",
+                    "value": 50
+                }
+            ]
+        },
+        {
+            "level": 3,
+            "conditions": [
+                {
+                    "kind": "FirstStageEliteTraits"
+                }
+            ]
+        },
+        {
+            "level": 4,
+            "conditions": [
+                {
+                    "kind": "EnemyHpPercent",
+                    "value": 15
+                }
+            ]
+        },
+        {
+            "level": 5,
+            "conditions": [
+                {
+                    "kind": "BossFromSecondPhase"
+                }
+            ]
+        }
+    ]
+}

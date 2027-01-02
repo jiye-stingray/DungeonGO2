@@ -22,13 +22,17 @@ namespace DungeonGO2.Adventure
         private AdventureHand _hand;
         private int _maxHp;
 
-        /// <summary>새 모험. 시작 구성을 복사해 고정하고(규칙 6-1) 가득 찬 HP 로 첫 방(전투)에 들어간다(규칙 3-1).</summary>
-        public AdventureSession(AdventureData data, AdventureStart start, int runSeed)
+        /// <summary>
+        /// 새 모험. 시작 구성을 복사해 고정하고(규칙 6-1) 가득 찬 HP 로 첫 방(전투)에 들어간다(규칙 3-1).
+        /// 도전 단계는 여기서 정하고 도중에 바꾸지 않는다(규칙 9-3). 0 이 보통이다. 단계가 열렸는지는 런 밖 기록을 가진 쪽이 본다.
+        /// </summary>
+        public AdventureSession(AdventureData data, AdventureStart start, int runSeed, int challenge = 0)
         {
             _data = data ?? throw new ArgumentException("data is null");
+            data.Challenges.At(challenge);
             _player = new AdventurePlayer(data, start);
             _hand = AdventureHand.Empty;
-            _state = new AdventureState(runSeed, data.Chapter.Id, 0, start, AdventurePhase.Battle, 1, 0, null, null, null, null, null, null);
+            _state = new AdventureState(runSeed, data.Chapter.Id, challenge, start, AdventurePhase.Battle, 1, 0, null, null, null, null, null, null);
             _maxHp = MaxHpOf(_hand);
             _state = Enter(_state.With(hp: _maxHp));
         }
@@ -60,6 +64,8 @@ namespace DungeonGO2.Adventure
         public bool IsOver => Phase == AdventurePhase.Won || Phase == AdventurePhase.Lost;
         public int RunSeed => _state.RunSeed;
         public ChapterDef Chapter => _data.Chapter;
+        /// <summary>이 모험의 도전 단계와 쌓인 조건(규칙 9).</summary>
+        public ChallengeRules Challenge => _data.Challenges.At(_state.Challenge);
 
         /// <summary>지금 방의 depth. 갈림길에서는 고를 방의 depth 다.</summary>
         public int Depth => Phase == AdventurePhase.Crossroad ? _state.Rooms.Count : _state.Rooms.Count - 1;
@@ -294,7 +300,7 @@ namespace DungeonGO2.Adventure
             var node = room.Node.Value;
             var slot = Chapter.SlotAt(room.Depth);
             var percent = slot == RoomSlot.StageEnd || slot == RoomSlot.ChapterEnd ? Chapter.Heal.StageEndPercent : Chapter.Heal.WinPercent;
-            var hp = (int)Math.Min(_maxHp, (long)Math.Min(hpLeft, _maxHp) + (long)_maxHp * percent / 100);
+            var hp = (int)Math.Min(_maxHp, (long)Math.Min(hpLeft, _maxHp) + Challenge.WinHeal(_maxHp, percent));
             var coins = s.Coins + (node == EncounterNode.Boss ? Chapter.Coins.Boss : node == EncounterNode.Elite ? Chapter.Coins.Elite : Chapter.Coins.Battle);
             if (node == EncounterNode.Boss)
             {
@@ -493,7 +499,8 @@ namespace DungeonGO2.Adventure
             RelicDraw.Offer(_data.Relics, hand.Relics.Select(own => own.Relic.Id).ToList(), Array.Empty<string>(), RunSeeds.Relic(RunSeed, depth));
 
         private EncounterParty Party(string encounterId, string traitId, int depth) =>
-            EncounterAssembler.Assemble(_data.Monsters, _data.Monsters.Encounter(encounterId), depth, Chapter.Number, traitId == null ? null : _data.Monsters.Traits[traitId]);
+            EncounterAssembler.Assemble(_data.Monsters, _data.Monsters.Encounter(encounterId), depth, Chapter.Number, traitId == null ? null : _data.Monsters.Traits[traitId],
+                Challenge.Enemies);
 
         private Party Assemble(AdventureHand hand, int? startHp) => _player.Assemble(hand, startHp);
 

@@ -21,7 +21,7 @@ namespace DungeonGO2.Battle.Data
         private static readonly string[] TableKeys = { "id", "depths" };
         private static readonly string[] DepthKeys = { "minDepth", "maxDepth" };
         private static readonly string[] EncounterKeys = { "id", "tableId", "nodeType", "monsterIds", "minDepth", "maxDepth", "weight" };
-        private static readonly string[] TraitFileKeys = { "firstStageChallenge", "traits" };
+        private static readonly string[] TraitFileKeys = { "traits" };
         private static readonly string[] TraitKeys = { "id", "name", "statChanges", "passiveId" };
         private static readonly string[] RelicFileKeys = { "offerCount", "relics" };
         private static readonly string[] RelicKeys = { "id", "name", "description", "passiveIds", "modifiers", "unlockedByDefault", "iconKey" };
@@ -47,7 +47,7 @@ namespace DungeonGO2.Battle.Data
                 monsters,
                 List(encounters, "tables").Select(ToTable),
                 List(encounters, "encounters").Select(ToEncounter),
-                new EliteTraits(List(traits, "traits").Select(ToTrait), Whole(traits, "firstStageChallenge")),
+                new EliteTraits(List(traits, "traits").Select(ToTrait)),
                 Config().MaxEnemies,
                 Config().StatLimits);
         }

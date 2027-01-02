@@ -271,6 +271,19 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             yield return PastBlock();
             at("start_confirm");
 
+            yield return Show("start_challenge");
+            Tap(AdventureButton.ChallengePicker);
+            Assert.IsTrue(_screen.Ui.ChallengeListOpen, "도전 단계 자리를 누르면 단계 창이 열린다");
+            yield return PastBlock();
+            at("start_challenge_list");
+            Tap(AdventureButton.ChallengeRow, 4);
+            yield return null;
+            Assert.AreEqual(4, _screen.Ui.Challenge, "열린 줄을 누르면 그 단계를 고른다");
+            at("start_challenge_list_4");
+            Tap(AdventureButton.ChallengeDone);
+            yield return PastBlock();
+            at("start_challenge_4");
+
             yield return Show("cross_a_3");
             Tap(AdventureButton.BarRelic, 1);
             yield return null;
@@ -297,7 +310,7 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
                 ("relic_two", AdventureButton.RelicCard, 1, new AdventurePick(PickKind.Relic, 1), 0.6f),
                 ("result_lose", AdventureButton.Home, -1, new AdventurePick(PickKind.Home), 0f),
                 ("start_run", AdventureButton.ContinueRun, -1, new AdventurePick(PickKind.ContinueRun), 0f),
-                ("start_norun", AdventureButton.NewRun, -1, new AdventurePick(PickKind.NewRun), 0f)
+                ("start_norun", AdventureButton.NewRun, -1, new AdventurePick(PickKind.NewRun, 0), 0f)
             };
             foreach (var c in cases)
             {
@@ -337,7 +350,45 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             yield return PastBlock();
             Tap(AdventureButton.ConfirmGiveUp);
             yield return Frames();
-            CollectionAssert.AreEqual(new[] { new AdventurePick(PickKind.NewRun) }, _picks, "확인 창에서 포기하고 시작");
+            CollectionAssert.AreEqual(new[] { new AdventurePick(PickKind.NewRun, 0) }, _picks, "확인 창에서 포기하고 시작");
+
+            _picks.Clear();
+            yield return Show("start_challenge");
+            Tap(AdventureButton.ChallengePicker);
+            yield return PastBlock();
+            Tap(AdventureButton.ChallengeRow, 2);
+            yield return null;
+            CollectionAssert.IsEmpty(_picks, "단계 줄을 누르면 단계만 바뀌고 모험은 아직 시작하지 않는다");
+            Tap(AdventureButton.ChallengeDone);
+            yield return PastBlock();
+            Tap(AdventureButton.NewRun);
+            yield return PastBlock();
+            Tap(AdventureButton.ConfirmGiveUp);
+            yield return Frames();
+            CollectionAssert.AreEqual(new[] { new AdventurePick(PickKind.NewRun, 2) }, _picks, "새로 시작은 고른 단계로 시작한다");
+        }
+
+        /// <summary>깬 적이 없으면 도전 단계 자리에 누를 자리가 없고, 단계 창에서 잠긴 줄도 누를 자리가 없다.</summary>
+        [UnityTest]
+        public IEnumerator LockedChallenges_DoNotReact()
+        {
+            yield return Show("start_locked");
+            Assert.IsFalse(_screen.Painter.Targets.Any(target => target.Button == AdventureButton.ChallengePicker), "깬 적이 없으면 단계 자리를 누를 수 없다");
+            _screen.Tap(Center(AdventurePainter.ChallengePickerAlone));
+            yield return Frames(1f);
+            Assert.IsFalse(_screen.Ui.ChallengeListOpen, "잠긴 자리를 눌러도 창이 열리지 않는다");
+            CollectionAssert.IsEmpty(_picks);
+
+            yield return Show("start_challenge");
+            Tap(AdventureButton.ChallengePicker);
+            yield return PastBlock();
+            var rows = _screen.Painter.Targets.Where(target => target.Button == AdventureButton.ChallengeRow).Select(target => target.Index).ToArray();
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4 }, rows, "열린 줄(보통 ~ 깬 단계 + 1)만 누를 수 있다");
+            Assert.IsFalse(_screen.Painter.Targets.Any(target => target.Button == AdventureButton.NewRun || target.Button == AdventureButton.ContinueRun), "창이 열린 동안 뒤의 버튼은 누를 수 없다");
+            _screen.Tap(Center(AdventurePainter.ChallengeRowRect(5)));
+            yield return Frames(1f);
+            Assert.AreEqual(0, _screen.Ui.Challenge, "잠긴 줄을 눌러도 단계가 바뀌지 않는다");
+            CollectionAssert.IsEmpty(_picks);
         }
 
         /// <summary>고를 수 없는 선택지·큰 선택지·단련 줄은 누를 자리가 없어 눌러도 반응이 없다.</summary>
@@ -380,14 +431,14 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
                 {
                     yield return open();
                     Assert.IsFalse(_screen.Ui.AcceptsInput(_clock), label + ": 막 뜬 화면은 누름을 받지 않는다");
-                    var before = (_screen.Ui.TrainOpen, _screen.Ui.ConfirmOpen, _screen.Ui.Tooltip, _screen.Ui.SkipArmedAt, _screen.Ui.NoticeClosed, _screen.Ui.Chosen);
+                    var before = (_screen.Ui.TrainOpen, _screen.Ui.ConfirmOpen, _screen.Ui.ChallengeListOpen, _screen.Ui.Challenge, _screen.Ui.Tooltip, _screen.Ui.SkipArmedAt, _screen.Ui.NoticeClosed, _screen.Ui.Chosen);
                     _screen.PointerDown(Center(target.Rect));
                     _clock += _screen.timings.InputBlockSeconds + 0.05f;
                     yield return null;
                     _screen.PointerUp(Center(target.Rect));
                     yield return Frames(1f);
                     CollectionAssert.IsEmpty(_picks, $"{label}: 막는 동안 누른 {target.Button} {target.Index} 를 떼도 고르지 않는다");
-                    Assert.AreEqual(before, (_screen.Ui.TrainOpen, _screen.Ui.ConfirmOpen, _screen.Ui.Tooltip, _screen.Ui.SkipArmedAt, _screen.Ui.NoticeClosed, _screen.Ui.Chosen),
+                    Assert.AreEqual(before, (_screen.Ui.TrainOpen, _screen.Ui.ConfirmOpen, _screen.Ui.ChallengeListOpen, _screen.Ui.Challenge, _screen.Ui.Tooltip, _screen.Ui.SkipArmedAt, _screen.Ui.NoticeClosed, _screen.Ui.Chosen),
                         $"{label}: 막는 동안 누른 {target.Button} {target.Index} 가 화면 상태를 바꾸지 않는다");
                 }
             }
@@ -399,6 +450,7 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
 
             yield return Check("rest_train", () => OpenThen("rest_main", AdventureButton.Second));
             yield return Check("start_confirm", () => OpenThen("start_run", AdventureButton.NewRun));
+            yield return Check("start_challenge_list", () => OpenThen("start_challenge", AdventureButton.ChallengePicker));
         }
 
         /// <summary>화면을 띄우고 막기가 끝나기 전의 한 프레임.</summary>

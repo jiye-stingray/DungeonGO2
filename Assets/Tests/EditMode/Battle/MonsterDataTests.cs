@@ -111,7 +111,6 @@ namespace DungeonGO2.Tests.EditMode.Battle
                 "trait_venomous 독을 품은  passive_trait_venomous",
                 "trait_enraged 성난  passive_trait_enraged"
             }, rows);
-            Assert.AreEqual(3, Book.Traits.FirstStageChallenge);
 
             var venom = Book.Traits["trait_venomous"].Passive;
             Assert.AreEqual(SkillTrigger.OnAfterAction, venom.Trigger);

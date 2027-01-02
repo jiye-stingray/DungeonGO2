@@ -10,16 +10,23 @@ using DungeonGO2.Run;
 namespace DungeonGO2.Save
 {
     /// <summary>
-    /// 저장 파일 하나의 내용. 런 밖 상태(설정, 캐릭터, 펫)와 진행 중인 런 하나다. 만든 뒤 바뀌지 않는다.
+    /// 저장 파일 하나의 내용. 런 밖 상태(설정, 캐릭터, 펫, 모험 기록)와 진행 중인 런 하나다. 만든 뒤 바뀌지 않는다.
     /// 개인 정보, 계정, 기기 번호, 시각은 담지 않는다.
     /// </summary>
     public sealed class SaveData
     {
-        public SaveData(GameSettings settings, CharacterCollection characters, PetCollection pets, SavedRun run)
+        /// <param name="progress">모험 기록(깬 도전 단계). null 이면 아무 챕터도 깨지 않은 기록이다.</param>
+        public SaveData(GameSettings settings, CharacterCollection characters, PetCollection pets, SavedRun run, AdventureProgress progress = null)
         {
             Settings = settings ?? throw new ArgumentException("settings is null");
             Characters = characters ?? throw new ArgumentException("characters is null");
             Pets = pets ?? throw new ArgumentException("pets is null");
+            Progress = progress ?? AdventureProgress.Empty;
+            if (run != null && run.RaisedRecord && !(Progress.ClearedOf(run.RunId) >= run.Adventure.Challenge))
+            {
+                throw new ArgumentException("the run raised the record of " + run.RunId + " but the progress does not hold it");
+            }
+
             Run = run;
         }
 
@@ -31,12 +38,67 @@ namespace DungeonGO2.Save
         public PetCollection Pets { get; }
         /// <summary>이어할 런. 없으면 null 이다. 하나만 둔다(11 규칙 7-5).</summary>
         public SavedRun Run { get; }
+        /// <summary>런 밖에 남는 모험 기록: 챕터마다 깬 가장 높은 도전 단계(11 규칙 9-1).</summary>
+        public AdventureProgress Progress { get; }
 
-        public SaveData WithSettings(GameSettings settings) => new SaveData(settings, Characters, Pets, Run);
-        public SaveData WithCharacters(CharacterCollection characters) => new SaveData(Settings, characters, Pets, Run);
-        public SaveData WithPets(PetCollection pets) => new SaveData(Settings, Characters, pets, Run);
-        /// <summary>런을 바꾼다. null 이면 런을 비운다.</summary>
-        public SaveData WithRun(SavedRun run) => new SaveData(Settings, Characters, Pets, run);
+        public SaveData WithSettings(GameSettings settings) => new SaveData(settings, Characters, Pets, Run, Progress);
+        public SaveData WithCharacters(CharacterCollection characters) => new SaveData(Settings, characters, Pets, Run, Progress);
+        public SaveData WithPets(PetCollection pets) => new SaveData(Settings, Characters, pets, Run, Progress);
+        /// <summary>런을 바꾼다. null 이면 런을 비운다. 모험 기록은 그대로다. 이긴 모험을 기록하려면 <see cref="WithAdventure"/> 를 쓴다.</summary>
+        public SaveData WithRun(SavedRun run) => new SaveData(Settings, Characters, Pets, run, Progress);
+
+        /// <summary>
+        /// 모험을 런으로 담는다. null 이면 런을 비운다. 이긴 모험이 처음 들어올 때 한 번만 그 챕터의 깬 단계를 기록하고(더 높은 단계로 이겼을 때만 올린다),
+        /// 기록을 올렸는지를 런에 남긴다. 지금 든 런이 이미 이긴 같은 모험이면(결과 창에서 다시 저장, 껐다 켠 뒤) 기록을 다시 보지 않고 남긴 것을 그대로 둔다.
+        /// </summary>
+        public SaveData WithAdventure(AdventureState adventure)
+        {
+            if (adventure == null) return WithRun(null);
+            if (adventure.Phase != AdventurePhase.Won) return WithRun(new SavedRun(adventure.ChapterId, adventure));
+            var fresh = new SavedRun(adventure.ChapterId, adventure);
+            if (Run != null && Run.SameRunAs(fresh) && Run.Adventure.Phase == AdventurePhase.Won) return WithRun(new SavedRun(adventure.ChapterId, adventure, Run.RaisedRecord));
+            var before = Progress.ClearedOf(adventure.ChapterId);
+            var raised = before == null || adventure.Challenge > before.Value;
+            return new SaveData(Settings, Characters, Pets, new SavedRun(adventure.ChapterId, adventure, raised), Progress.WithWin(adventure.ChapterId, adventure.Challenge));
+        }
+    }
+
+    /// <summary>
+    /// 런 밖에 남는 모험 기록(11 규칙 9-1, 11-1). 챕터 키마다 깬 가장 높은 도전 단계(보통으로 깼으면 0)를 든다. 깬 적이 없는 챕터는 없다.
+    /// 어느 단계까지 고를 수 있는지는 도전 단계 정의가 이 값으로 정한다.
+    /// </summary>
+    public sealed class AdventureProgress
+    {
+        public AdventureProgress(IEnumerable<KeyValuePair<string, int>> cleared)
+        {
+            var map = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var pair in cleared ?? throw new ArgumentException("cleared is null"))
+            {
+                if (string.IsNullOrEmpty(pair.Key)) throw new ArgumentException("a chapter id is empty");
+                if (pair.Value < 0) throw new ArgumentException("chapter " + pair.Key + ": cleared must be 0 or more");
+                if (map.ContainsKey(pair.Key)) throw new ArgumentException("chapter " + pair.Key + " is cleared twice");
+                map.Add(pair.Key, pair.Value);
+            }
+
+            Cleared = new ReadOnlyDictionary<string, int>(map);
+        }
+
+        public static AdventureProgress Empty { get; } = new AdventureProgress(Enumerable.Empty<KeyValuePair<string, int>>());
+
+        /// <summary>챕터 키와 깬 가장 높은 도전 단계. 키 순서로 늘어놓는다.</summary>
+        public IReadOnlyDictionary<string, int> Cleared { get; }
+
+        /// <summary>그 챕터에서 깬 가장 높은 단계. 깬 적이 없으면 null 이다.</summary>
+        public int? ClearedOf(string chapterId) => chapterId != null && Cleared.TryGetValue(chapterId, out var level) ? level : (int?)null;
+
+        /// <summary>그 챕터를 그 단계로 이긴 기록. 깬 단계는 내려가지 않는다.</summary>
+        public AdventureProgress WithWin(string chapterId, int challenge)
+        {
+            if (challenge < 0) throw new ArgumentException("challenge is negative");
+            var map = Cleared.ToDictionary(pair => pair.Key, pair => pair.Value);
+            map[chapterId ?? throw new ArgumentException("chapterId is null")] = Math.Max(challenge, ClearedOf(chapterId) ?? 0);
+            return new AdventureProgress(map);
+        }
     }
 
     /// <summary>전투 사이에 남는 설정(01 규칙 7-4).</summary>
@@ -146,12 +208,15 @@ namespace DungeonGO2.Save
         }
 
         /// <summary>모험. runId 는 챕터 키다.</summary>
-        public SavedRun(string runId, AdventureState adventure)
+        /// <param name="raisedRecord">이 모험의 승리가 그 챕터의 깬 단계를 올렸다. 이긴 모험만 true 일 수 있다.</param>
+        public SavedRun(string runId, AdventureState adventure, bool raisedRecord = false)
         {
             if (string.IsNullOrEmpty(runId)) throw new ArgumentException("runId is empty");
             Adventure = adventure ?? throw new ArgumentException("adventure is null");
             if (adventure.ChapterId != runId) throw new ArgumentException("an adventure's runId is its chapter " + adventure.ChapterId);
+            if (raisedRecord && adventure.Phase != AdventurePhase.Won) throw new ArgumentException("only a won adventure raises the record");
             RunId = runId;
+            RaisedRecord = raisedRecord;
         }
 
         /// <summary>지금 런의 상태를 담는다.</summary>
@@ -175,6 +240,10 @@ namespace DungeonGO2.Save
         /// <summary>모험의 상태. 시험 런이면 null 이다.</summary>
         public AdventureState Adventure { get; }
         public bool IsAdventure => Adventure != null;
+        /// <summary>
+        /// 이긴 이 모험이 그 챕터의 깬 도전 단계를 올렸다(처음 깼거나 전보다 높은 단계로 깼다). 결과 화면이 새로 열린 단계를 알리는 데 쓴다. 시험 런과 끝나지 않은 모험은 false 다.
+        /// </summary>
+        public bool RaisedRecord { get; }
         public int RunSeed => IsAdventure ? Adventure.RunSeed : State.RunSeed;
 
         /// <summary>같은 런인가: 같은 종류, 같은 runId, 같은 런 시드. 저장소가 옛 칸에서 같은 런을 찾을 때 쓴다.</summary>

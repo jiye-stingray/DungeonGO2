@@ -103,7 +103,7 @@ namespace DungeonGO2.Adventure
             if (doors.Any(door => chapter.RoomWeights[door.Kind] == 0)) throw new ArgumentException("a door kind has weight 0");
 
             var previousTrait = PreviousTrait(rooms);
-            var traits = data.Monsters.Traits.AppliesAt(chapter.StageOf(depth), spot.Challenge);
+            var traits = data.Monsters.Traits.AppliesAt(chapter.StageOf(depth), data.Challenges.At(spot.Challenge).FirstStageEliteTraits);
             foreach (var door in doors)
             {
                 var node = ChapterDef.NodeOf(door.Kind);
@@ -186,7 +186,7 @@ namespace DungeonGO2.Adventure
         /// <summary>엘리트 구성에 특성이 붙는 단계면 바로 앞 엘리트와 다른 특성을 뽑는다(12 규칙 7).</summary>
         private static string TraitFor(AdventureData data, AdventureSpot spot, EncounterDef encounter, BattleRandom random)
         {
-            if (encounter.Node != EncounterNode.Elite || !HasElite(data, encounter.Id) || !data.Monsters.Traits.AppliesAt(data.Chapter.StageOf(spot.Depth), spot.Challenge)) return null;
+            if (encounter.Node != EncounterNode.Elite || !HasElite(data, encounter.Id) || !data.Monsters.Traits.AppliesAt(data.Chapter.StageOf(spot.Depth), data.Challenges.At(spot.Challenge).FirstStageEliteTraits)) return null;
             return EncounterDraw.Trait(data.Monsters.Traits, PreviousTrait(spot.Before), random).Id;
         }
     }

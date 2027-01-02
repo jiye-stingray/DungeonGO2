@@ -52,6 +52,19 @@ namespace DungeonGO2.Battle
         public string Id { get; }
         public IReadOnlyList<PatternPhase> Phases { get; }
 
+        /// <summary>
+        /// phase 번째 단계(0 부터)의 행동 순서로 전투를 시작하는 패턴. 그 단계가 첫 단계(HP 100% 부터)가 되고 앞 단계들은 없어지며, 뒤 단계는 그대로다.
+        /// 단계가 그만큼 없으면 마지막 단계로 시작한다. 0 이면 이 패턴 그대로다. id 는 같다.
+        /// </summary>
+        public PatternDef StartingAt(int phase)
+        {
+            if (phase < 0) throw new ArgumentException("phase is negative");
+            var from = Math.Min(phase, Phases.Count - 1);
+            if (from == 0) return this;
+            var first = new PatternPhase(100, Phases[from].Actions);
+            return new PatternDef(Id, new[] { first }.Concat(Phases.Skip(from + 1)));
+        }
+
         /// <summary>basic 이 아닌 행동의 스킬 id. 겹치지 않는다.</summary>
         public IEnumerable<string> SkillIds => Phases.SelectMany(phase => phase.Actions).Where(action => action != PatternPhase.BasicAttack).Distinct();
 

@@ -86,13 +86,13 @@ namespace DungeonGO2.Tests.EditMode.Save
             StringAssert.Contains("run.adventure must be null in version 1", e.Message);
         }
 
-        /// <summary>옮긴 버전 1 파일을 다시 쓰면 버전 2 이고 내용은 같다.</summary>
+        /// <summary>옮긴 버전 1 파일을 다시 쓰면 지금 버전이고 내용은 같다.</summary>
         [Test]
-        public void Version1File_IsRewrittenAsVersion2()
+        public void Version1File_IsRewrittenAsTheLatestVersion()
         {
             var file = SaveFormat.Current.ReadFile(File.ReadAllBytes(Fixture("save-v1.json")));
             var again = Encoding.UTF8.GetString(SaveFormat.Current.Write(file.Data, file.Seq));
-            StringAssert.Contains("\"version\": 2,", again);
+            StringAssert.Contains("\"version\": " + SaveFormat.LatestVersion + ",", again);
             Assert.AreEqual(again, Encoding.UTF8.GetString(SaveFormat.Current.Write(SaveFormat.Current.Read(Encoding.UTF8.GetBytes(again)), file.Seq)));
         }
 

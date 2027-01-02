@@ -44,31 +44,28 @@ namespace DungeonGO2.Battle.Monsters
     /// <summary>특성 목록과 붙는 때(12 규칙 7-2).</summary>
     public sealed class EliteTraits
     {
-        public EliteTraits(IEnumerable<EliteTraitDef> traits, int firstStageChallenge)
+        public EliteTraits(IEnumerable<EliteTraitDef> traits)
         {
             var all = traits?.ToArray() ?? throw new ArgumentException("traits is null");
             // 바로 앞 엘리트의 특성을 빼고도 뽑을 것이 있어야 한다(12 규칙 7-4).
             if (all.Length < 2 || all.Contains(null)) throw new ArgumentException("traits needs 2 or more and no null value");
             var twice = all.GroupBy(trait => trait.Id).FirstOrDefault(group => group.Count() > 1);
             if (twice != null) throw new ArgumentException("elite trait " + twice.Key + " is defined twice");
-            if (firstStageChallenge < 0) throw new ArgumentException("firstStageChallenge is negative");
             Traits = Array.AsReadOnly(all);
-            FirstStageChallenge = firstStageChallenge;
         }
 
         /// <summary>파일 순서. 뽑기가 이 순서를 쓴다.</summary>
         public IReadOnlyList<EliteTraitDef> Traits { get; }
-        /// <summary>첫 스테이지의 엘리트도 특성을 가지는 도전 단계(11 규칙 9).</summary>
-        public int FirstStageChallenge { get; }
-
         public EliteTraitDef this[string id] => Traits.FirstOrDefault(trait => trait.Id == id) ?? throw new ArgumentException("unknown elite trait: " + id);
 
-        /// <summary>스테이지(0 부터)와 도전 단계에서 엘리트가 특성을 가지는가. 첫 스테이지는 도전 단계가 닿아야 한다.</summary>
-        public bool AppliesAt(int stageIndex, int challenge)
+        /// <summary>
+        /// 스테이지(0 부터)에서 엘리트가 특성을 가지는가. 첫 스테이지는 firstStageToo 일 때만이다.
+        /// 첫 스테이지에도 붙이는 것은 도전 단계의 조건이다(11 규칙 9, 12 규칙 7-2).
+        /// </summary>
+        public bool AppliesAt(int stageIndex, bool firstStageToo)
         {
             if (stageIndex < 0) throw new ArgumentException("stageIndex is negative");
-            if (challenge < 0) throw new ArgumentException("challenge is negative");
-            return stageIndex > 0 || challenge >= FirstStageChallenge;
+            return stageIndex > 0 || firstStageToo;
         }
     }
 }

@@ -22,6 +22,9 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         public string Monsters { get; set; } = Text("Monster", "monsters.json");
         public string Relics { get; set; } = Text("Relic", "relics.json");
         public string Augments { get; set; } = Text("Run", "augments.json");
+        public string Challenges { get; set; } = Text("Adventure", "challenges.json");
+        public string Traits { get; set; } = Text("Monster", "elite-traits.json");
+        public string Patterns { get; set; } = Text("Monster", "patterns.json");
 
         public AdventureData Read() => AdventureData.Read(Files());
 
@@ -34,13 +37,14 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             Skills = new[] { Bytes("Battle", "skills.json") },
             Augments = Encoding.UTF8.GetBytes(Augments),
             Monsters = Encoding.UTF8.GetBytes(Monsters),
-            Patterns = Bytes("Monster", "patterns.json"),
+            Patterns = Encoding.UTF8.GetBytes(Patterns),
             Encounters = Encoding.UTF8.GetBytes(Encounters),
-            Traits = Bytes("Monster", "elite-traits.json"),
+            Traits = Encoding.UTF8.GetBytes(Traits),
             Relics = Encoding.UTF8.GetBytes(Relics),
             Chapter = Encoding.UTF8.GetBytes(Chapter),
             Events = Encoding.UTF8.GetBytes(Events),
-            Battle = Encoding.UTF8.GetBytes(Frame)
+            Battle = Encoding.UTF8.GetBytes(Frame),
+            Challenges = Encoding.UTF8.GetBytes(Challenges)
         };
 
         private static AdventureData _data;
