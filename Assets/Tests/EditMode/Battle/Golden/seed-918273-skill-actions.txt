@@ -1,5 +1,5 @@
 battle seed=918273 maxRounds=50
-unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=2/3 gainPerTurn=0 gainPerBasicAttack=1
+unit 0 Ally Player player slot=0 hp=1000 atk=100 spd=10 energy=3/4 gainPerTurn=0 gainPerBasicAttack=1
 stat 0 HealPower final=20 base=0 flat=Equipment:20
 stat 0 ShieldPower final=12.5 base=0 flat=Talent:12.5
 skill 0 0:skill_smash source=Character slot=0 locked=True
@@ -21,10 +21,10 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 2 RoundStarted round=1 queue=0,1,2,3,4,5
 3 TurnStarted actor=0
 4 FocusChanged from=1 to=3 reason=PlayerTap
-5 ActionChosen actor=0 action=BasicAttack targets=3 energy=2->2 by=Manual
+5 ActionChosen actor=0 action=BasicAttack targets=3 energy=3->3 by=Manual
 6 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=3 resolved=3
 7 Damaged actor=0 target=3 kind=Basic damage=80 hp=220 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:97
-8 EnergyChanged actor=0 target=0 amount=1 energy=3
+8 EnergyChanged actor=0 target=0 amount=1 energy=4
 9 TurnStarted actor=1
 10 ActionChosen actor=1 action=BasicAttack targets=0 energy=0->0 by=AutoBattle
 11 TargetsResolved actor=1 type=SingleEnemy rule=Default requested=0 resolved=0
@@ -51,7 +51,7 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 32 Miss actor=5 target=0 kind=Basic
 33 RoundStarted round=2 queue=0,1,2,3,4,5
 34 TurnStarted actor=0
-35 ActionChosen actor=0 action=Skill skill=2:skill_fireball targets=3 energy=3->1 by=Manual
+35 ActionChosen actor=0 action=Skill skill=2:skill_fireball targets=3 energy=4->2 by=Manual
 36 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=3 resolved=3
 37 Damaged actor=0 target=3 kind=Skill skill=2:skill_fireball damage=128 hp=92 steps=base:150,defense:125,bonus:125,crit:125 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:103.1
 38 TurnStarted actor=1
@@ -85,7 +85,7 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 66 StatChanged actor=0 target=0 source=Companion:0 stat=SkillDmg before=0 after=15
 67 RoundStarted round=3 queue=0,1,2,4,5
 68 TurnStarted actor=0
-69 ActionChosen actor=0 action=Skill skill=5:skill_heal targets=0 energy=1->0 by=Manual
+69 ActionChosen actor=0 action=Skill skill=5:skill_heal targets=0 energy=2->0 by=Manual
 70 TargetsResolved actor=0 type=Self requested=0 resolved=0
 71 Healed actor=0 target=0 skill=5:skill_heal amount=120 applied=120 hp=898
 72 TurnStarted actor=1
@@ -200,98 +200,99 @@ companion 0 pet_freya slot=0 owner=0 skills=3:pet_freya_battle
 181 ActionChosen actor=0 action=BasicAttack targets=2 energy=3->3 by=Manual
 182 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=2 resolved=2
 183 Damaged actor=0 target=2 kind=Basic damage=86 hp=150 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:103.4
-184 TurnStarted actor=2
-185 ActionChosen actor=2 action=BasicAttack targets=0
-186 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
-187 Damaged actor=2 target=0 kind=Basic damage=27 hp=388 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103.3
-188 TurnStarted actor=4
-189 ActionChosen actor=4 action=BasicAttack targets=0
-190 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
-191 Damaged actor=4 target=0 kind=Basic damage=27 hp=361 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103.5
-192 TurnStarted actor=5
-193 ActionChosen actor=5 action=BasicAttack targets=0
-194 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
-195 Damaged actor=5 target=0 kind=Basic damage=26 hp=335 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.3
-196 RoundStarted round=8 queue=0,2,4,5
-197 TurnStarted actor=0
-198 ActionChosen actor=0 action=BasicAttack targets=2 energy=3->3 by=Manual
-199 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=2 resolved=2
-200 Damaged actor=0 target=2 kind=Basic damage=84 hp=66 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:101.7
-201 TurnStarted actor=2
-202 ActionChosen actor=2 action=BasicAttack targets=0
-203 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
-204 Damaged actor=2 target=0 kind=Basic damage=27 hp=308 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:104
-205 TurnStarted actor=4
-206 ActionChosen actor=4 action=BasicAttack targets=0
-207 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
-208 Damaged actor=4 target=0 kind=Basic damage=26 hp=282 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:98.5
-209 PassiveTriggered actor=0 skill=4:passive_last_stand trigger=OnHpBelow
-210 TargetsResolved actor=0 type=Self requested=0 resolved=0
-211 ShieldChanged actor=0 target=0 skill=4:passive_last_stand amount=225 applied=225 shield=225
-212 PassiveTriggered actor=0 skill=1:passive_counter trigger=OnHitTaken
-213 TargetsResolved actor=0 type=Attacker requested=4 resolved=4
-214 Damaged actor=0 target=4 kind=Skill skill=1:passive_counter damage=100 hp=123 steps=base:80,defense:66.6,bonus:96.6,crit:96.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:103.5
-215 TurnStarted actor=5
-216 ActionChosen actor=5 action=BasicAttack targets=0
-217 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
-218 Damaged actor=5 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=282 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103
-219 PassiveTriggered actor=0 skill=1:passive_counter trigger=OnHitTaken
-220 TargetsResolved actor=0 type=Attacker requested=5 resolved=5
-221 Damaged actor=0 target=5 kind=Skill skill=1:passive_counter damage=101 hp=119 steps=base:80,defense:66.6,bonus:96.6,crit:96.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:104.6
-222 PassiveTriggered actor=0 source=Companion:0 skill=3:pet_freya_battle trigger=OnEveryNRounds
-223 TargetsResolved actor=0 source=Companion:0 type=SingleEnemy rule=Focus requested=2 resolved=2
-224 Damaged actor=0 target=2 source=Companion:0 kind=Skill skill=3:pet_freya_battle damage=252 hp=0 steps=base:200,defense:166.6,bonus:241.6,crit:241.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:104.3
-225 UnitDied actor=0 target=2 source=Companion:0
-226 FocusChanged from=2 to=4 reason=Default
-227 TargetsResolved actor=0 source=Companion:0 type=Self requested=0 resolved=0
-228 StatusApplied actor=0 target=0 source=Companion:0 status=0:status_stat_mod stacks=3 turns=- refreshed=True
-229 RoundStarted round=9 queue=0,4,5
-230 TurnStarted actor=0
-231 ActionChosen actor=0 action=Skill skill=5:skill_heal targets=0 energy=3->2 by=Manual
-232 TargetsResolved actor=0 type=Self requested=0 resolved=0
-233 Healed actor=0 target=0 skill=5:skill_heal amount=120 applied=120 hp=402
-234 TurnStarted actor=4
-235 ActionChosen actor=4 action=BasicAttack targets=0
-236 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
-237 Damaged actor=4 target=0 kind=Basic damage=26 absorbed=26 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:98.4
-238 TurnStarted actor=5
-239 ActionChosen actor=5 action=BasicAttack targets=0
-240 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
-241 Damaged actor=5 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:102
-242 PassiveTriggered actor=0 skill=1:passive_counter trigger=OnHitTaken
-243 TargetsResolved actor=0 type=Attacker requested=5 resolved=5
-244 Damaged actor=0 target=5 kind=Skill skill=1:passive_counter damage=92 hp=27 steps=base:80,defense:66.6,bonus:96.6,crit:96.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:95.3
-245 RoundStarted round=10 queue=0,4,5
-246 TurnStarted actor=0
-247 ActionChosen actor=0 action=BasicAttack targets=4 energy=2->2 by=Manual
-248 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=4 resolved=4
-249 Damaged actor=0 target=4 kind=Basic damage=83 hp=40 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.8
-250 EnergyChanged actor=0 target=0 amount=1 energy=3
-251 TurnStarted actor=4
-252 ActionChosen actor=4 action=BasicAttack targets=0
-253 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
-254 Damaged actor=4 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:102.3
-255 TurnStarted actor=5
-256 ActionChosen actor=5 action=BasicAttack targets=0
-257 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
-258 Damaged actor=5 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103
-259 PassiveTriggered actor=0 source=Companion:0 skill=3:pet_freya_battle trigger=OnEveryNRounds
-260 TargetsResolved actor=0 source=Companion:0 type=SingleEnemy rule=Focus requested=4 resolved=4
-261 Damaged actor=0 target=4 source=Companion:0 kind=Skill skill=3:pet_freya_battle damage=235 hp=0 steps=base:200,defense:166.6,bonus:241.6,crit:241.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:97.5
-262 UnitDied actor=0 target=4 source=Companion:0
-263 FocusChanged from=4 to=5 reason=Default
-264 TargetsResolved actor=0 source=Companion:0 type=Self requested=0 resolved=0
-265 StatusApplied actor=0 target=0 source=Companion:0 status=0:status_stat_mod stacks=3 turns=- refreshed=True
-266 RoundStarted round=11 queue=0,5
-267 TurnStarted actor=0
-268 ActionChosen actor=0 action=Skill skill=6:skill_cleave targets=5 energy=3->0 by=Manual
-269 TargetsResolved actor=0 type=AllEnemies requested=5 resolved=5
-270 Damaged actor=0 target=5 kind=Skill skill=6:skill_cleave damage=183 hp=0 steps=base:160,defense:133.3,bonus:193.3,crit:193.3 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:95.1
-271 UnitDied actor=0 target=5
-272 FocusChanged from=5 to=- reason=Default
-273 PassiveTriggered actor=0 skill=7:passive_kill_energy trigger=OnKill
-274 TargetsResolved actor=0 type=Self requested=0 resolved=0
-275 EnergyChanged actor=0 target=0 amount=1 energy=1
-276 StatusRemoved actor=0 target=0 source=Companion:0 status=0:status_stat_mod reason=BattleEnd
-277 StatChanged actor=0 target=0 source=Companion:0 stat=SkillDmg before=45 after=0
-278 BattleEnded result=Win reason=EnemiesDefeated round=11
+184 EnergyChanged actor=0 target=0 amount=1 energy=4
+185 TurnStarted actor=2
+186 ActionChosen actor=2 action=BasicAttack targets=0
+187 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
+188 Damaged actor=2 target=0 kind=Basic damage=27 hp=388 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103.3
+189 TurnStarted actor=4
+190 ActionChosen actor=4 action=BasicAttack targets=0
+191 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+192 Damaged actor=4 target=0 kind=Basic damage=27 hp=361 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103.5
+193 TurnStarted actor=5
+194 ActionChosen actor=5 action=BasicAttack targets=0
+195 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
+196 Damaged actor=5 target=0 kind=Basic damage=26 hp=335 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:99.3
+197 RoundStarted round=8 queue=0,2,4,5
+198 TurnStarted actor=0
+199 ActionChosen actor=0 action=BasicAttack targets=2 energy=4->4 by=Manual
+200 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=2 resolved=2
+201 Damaged actor=0 target=2 kind=Basic damage=84 hp=66 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:101.7
+202 TurnStarted actor=2
+203 ActionChosen actor=2 action=BasicAttack targets=0
+204 TargetsResolved actor=2 type=SingleEnemy rule=Default requested=0 resolved=0
+205 Damaged actor=2 target=0 kind=Basic damage=27 hp=308 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:104
+206 TurnStarted actor=4
+207 ActionChosen actor=4 action=BasicAttack targets=0
+208 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+209 Damaged actor=4 target=0 kind=Basic damage=26 hp=282 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:98.5
+210 PassiveTriggered actor=0 skill=4:passive_last_stand trigger=OnHpBelow
+211 TargetsResolved actor=0 type=Self requested=0 resolved=0
+212 ShieldChanged actor=0 target=0 skill=4:passive_last_stand amount=225 applied=225 shield=225
+213 PassiveTriggered actor=0 skill=1:passive_counter trigger=OnHitTaken
+214 TargetsResolved actor=0 type=Attacker requested=4 resolved=4
+215 Damaged actor=0 target=4 kind=Skill skill=1:passive_counter damage=100 hp=123 steps=base:80,defense:66.6,bonus:96.6,crit:96.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:103.5
+216 TurnStarted actor=5
+217 ActionChosen actor=5 action=BasicAttack targets=0
+218 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
+219 Damaged actor=5 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=282 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103
+220 PassiveTriggered actor=0 skill=1:passive_counter trigger=OnHitTaken
+221 TargetsResolved actor=0 type=Attacker requested=5 resolved=5
+222 Damaged actor=0 target=5 kind=Skill skill=1:passive_counter damage=101 hp=119 steps=base:80,defense:66.6,bonus:96.6,crit:96.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:104.6
+223 PassiveTriggered actor=0 source=Companion:0 skill=3:pet_freya_battle trigger=OnEveryNRounds
+224 TargetsResolved actor=0 source=Companion:0 type=SingleEnemy rule=Focus requested=2 resolved=2
+225 Damaged actor=0 target=2 source=Companion:0 kind=Skill skill=3:pet_freya_battle damage=252 hp=0 steps=base:200,defense:166.6,bonus:241.6,crit:241.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:104.3
+226 UnitDied actor=0 target=2 source=Companion:0
+227 FocusChanged from=2 to=4 reason=Default
+228 TargetsResolved actor=0 source=Companion:0 type=Self requested=0 resolved=0
+229 StatusApplied actor=0 target=0 source=Companion:0 status=0:status_stat_mod stacks=3 turns=- refreshed=True
+230 RoundStarted round=9 queue=0,4,5
+231 TurnStarted actor=0
+232 ActionChosen actor=0 action=Skill skill=5:skill_heal targets=0 energy=4->2 by=Manual
+233 TargetsResolved actor=0 type=Self requested=0 resolved=0
+234 Healed actor=0 target=0 skill=5:skill_heal amount=120 applied=120 hp=402
+235 TurnStarted actor=4
+236 ActionChosen actor=4 action=BasicAttack targets=0
+237 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+238 Damaged actor=4 target=0 kind=Basic damage=26 absorbed=26 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:98.4
+239 TurnStarted actor=5
+240 ActionChosen actor=5 action=BasicAttack targets=0
+241 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
+242 Damaged actor=5 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:102
+243 PassiveTriggered actor=0 skill=1:passive_counter trigger=OnHitTaken
+244 TargetsResolved actor=0 type=Attacker requested=5 resolved=5
+245 Damaged actor=0 target=5 kind=Skill skill=1:passive_counter damage=92 hp=27 steps=base:80,defense:66.6,bonus:96.6,crit:96.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:95.3
+246 RoundStarted round=10 queue=0,4,5
+247 TurnStarted actor=0
+248 ActionChosen actor=0 action=BasicAttack targets=4 energy=2->2 by=Manual
+249 TargetsResolved actor=0 type=SingleEnemy rule=Focus requested=4 resolved=4
+250 Damaged actor=0 target=4 kind=Basic damage=83 hp=40 steps=base:100,defense:83.3,bonus:83.3,crit:83.3 layers=Defense:83.3,Attacker:100,Target:100,Crit:100,Variance:99.8
+251 EnergyChanged actor=0 target=0 amount=1 energy=3
+252 TurnStarted actor=4
+253 ActionChosen actor=4 action=BasicAttack targets=0
+254 TargetsResolved actor=4 type=SingleEnemy rule=Default requested=0 resolved=0
+255 Damaged actor=4 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:102.3
+256 TurnStarted actor=5
+257 ActionChosen actor=5 action=BasicAttack targets=0
+258 TargetsResolved actor=5 type=SingleEnemy rule=Default requested=0 resolved=0
+259 Damaged actor=5 target=0 kind=Basic damage=27 absorbed=27 hpDamage=0 hp=402 steps=base:40,defense:26.6,bonus:26.6,crit:26.6 layers=Defense:66.7,Attacker:100,Target:100,Crit:100,Variance:103
+260 PassiveTriggered actor=0 source=Companion:0 skill=3:pet_freya_battle trigger=OnEveryNRounds
+261 TargetsResolved actor=0 source=Companion:0 type=SingleEnemy rule=Focus requested=4 resolved=4
+262 Damaged actor=0 target=4 source=Companion:0 kind=Skill skill=3:pet_freya_battle damage=235 hp=0 steps=base:200,defense:166.6,bonus:241.6,crit:241.6 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:97.5
+263 UnitDied actor=0 target=4 source=Companion:0
+264 FocusChanged from=4 to=5 reason=Default
+265 TargetsResolved actor=0 source=Companion:0 type=Self requested=0 resolved=0
+266 StatusApplied actor=0 target=0 source=Companion:0 status=0:status_stat_mod stacks=3 turns=- refreshed=True
+267 RoundStarted round=11 queue=0,5
+268 TurnStarted actor=0
+269 ActionChosen actor=0 action=Skill skill=6:skill_cleave targets=5 energy=3->0 by=Manual
+270 TargetsResolved actor=0 type=AllEnemies requested=5 resolved=5
+271 Damaged actor=0 target=5 kind=Skill skill=6:skill_cleave damage=183 hp=0 steps=base:160,defense:133.3,bonus:193.3,crit:193.3 layers=Defense:83.3,Attacker:145,Target:100,Crit:100,Variance:95.1
+272 UnitDied actor=0 target=5
+273 FocusChanged from=5 to=- reason=Default
+274 PassiveTriggered actor=0 skill=7:passive_kill_energy trigger=OnKill
+275 TargetsResolved actor=0 type=Self requested=0 resolved=0
+276 EnergyChanged actor=0 target=0 amount=1 energy=1
+277 StatusRemoved actor=0 target=0 source=Companion:0 status=0:status_stat_mod reason=BattleEnd
+278 StatChanged actor=0 target=0 source=Companion:0 stat=SkillDmg before=45 after=0
+279 BattleEnded result=Win reason=EnemiesDefeated round=11

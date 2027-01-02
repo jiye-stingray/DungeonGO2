@@ -5,14 +5,14 @@
         "sourceId": "player",
         "stats": {
             "hp": 1000, "atk": 100, "def": 50, "spd": 10, "critRate": 5, "critDmg": 150, "dodge": 5, "accuracy": 100,
-            "energyMax": 3, "energyGainPerTurn": 0, "energyGainPerBasic": 1,
+            "energyMax": 4, "energyGainPerTurn": 0, "energyGainPerBasic": 1,
             "dmgDealt": 0, "dmgTaken": 0, "skillDmg": 0, "basicDmg": 0, "healPower": 0, "shieldPower": 0
         },
         "modifiers": [
             { "stat": "HealPower", "kind": "Flat", "value": 20, "source": "Equipment", "sourceId": 1 },
             { "stat": "ShieldPower", "kind": "Flat", "value": 12.5, "source": "Talent", "sourceId": 1 }
         ],
-        "initialEnergy": 2,
+        "initialEnergy": 3,
         "skills": [
             { "id": "skill_smash", "source": "Character" },
             { "id": "passive_counter", "source": "Character" },
