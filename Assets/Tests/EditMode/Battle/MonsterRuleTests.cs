@@ -193,11 +193,12 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Draw_FollowsTheWeights()
         {
-            // 가중치를 모두 10 으로 고르게 한 뒤 첫 구성만 30 으로 한다. 데이터의 가중치를 몰라도 된다.
-            var book = MonsterRelicData.ReadBook("encounters.json",
-                text => MonsterRelicData.Field(System.Text.RegularExpressions.Regex.Replace(text, "\"weight\": [0-9]+", "\"weight\": 10"), "weight", "30"));
-            var first = book.Encounters[0];
-            Assert.IsTrue(first.Depths.Contains(0) && first.Node == EncounterNode.Battle, first.Id);
+            // 가중치를 모두 10 으로 고르게 한 뒤 진행도 0 의 첫 일반 전투만 30 으로 한다. 데이터의 가중치와 범위를 몰라도 된다.
+            var first = Book.Candidates(Table, EncounterNode.Battle, 0)[0];
+            var book = MonsterRelicData.ReadBook("encounters.json", text => System.Text.RegularExpressions.Regex.Replace(
+                System.Text.RegularExpressions.Regex.Replace(text, "\"weight\": [0-9]+", "\"weight\": 10"),
+                "(\"id\": \"" + first.Id + "\",[^}]*\"weight\": )10", "${1}30"));
+            Assert.AreEqual(30, book.Encounter(first.Id).Weight);
             var others = book.Candidates(Table, EncounterNode.Battle, 0).Count - 1;
             var random = new BattleRandom(7);
             const int draws = 5000;

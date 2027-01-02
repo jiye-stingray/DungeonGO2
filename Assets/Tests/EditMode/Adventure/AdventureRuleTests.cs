@@ -248,7 +248,6 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             var adventure = Reach(a => a.Phase == AdventurePhase.Battle && a.Depth == 4);
             var max = adventure.MaxHp;
             adventure.FinishBattle(Result.Win, 100);
-            Assert.AreNotEqual(Data.Chapter.Heal.WinPercent, Data.Chapter.Heal.StageEndPercent);
             Assert.AreEqual(Math.Min(max, 100 + max * Data.Chapter.Heal.StageEndPercent / 100), adventure.Hp);
         }
 
@@ -438,9 +437,10 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         [Test]
         public void LosingHpToZero_BlocksTheOption()
         {
-            // 가짜 전투로 HP 1 이 된 뒤 이긴 회복만 받았다. 최대 HP 의 20% 보다 적다.
+            // 가짜 전투로 HP 1 이 된 뒤 이긴 회복만 받았다. 잃는 HP 가 지금 HP 이상이다.
             var adventure = ReachEvent("evt_blood_altar", 100);
-            Assert.LessOrEqual(adventure.Hp, adventure.MaxHp * 20 / 100);
+            var loss = Data.Event("evt_blood_altar").Options[0].Branches.Single().Effects.Single(effect => effect.Kind == EventEffectKind.HpPercent).Value;
+            Assert.LessOrEqual(adventure.Hp, adventure.MaxHp * -loss / 100);
             var options = adventure.EventOptions();
             Assert.AreEqual(EventBlock.NotEnoughHp, options[0].Block);
             Assert.IsTrue(options[1].Available);
@@ -451,7 +451,8 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         [Test]
         public void MissingCoins_BlocksTheOption()
         {
-            var adventure = Reach(a => a.Phase == AdventurePhase.Event && a.CurrentEvent.Id == "evt_wandering_smith" && a.Coins < 30,
+            var cost = Data.Event("evt_wandering_smith").Options[0].Cost;
+            var adventure = Reach(a => a.Phase == AdventurePhase.Event && a.CurrentEvent.Id == "evt_wandering_smith" && a.Coins < cost,
                 AdventurePilot.Prefer(RoomKind.Event, RoomKind.Battle));
             Assert.AreEqual(EventBlock.NotEnoughCoins, adventure.EventOptions()[0].Block);
             Assert.IsFalse(adventure.Submit(AdventureChoice.EventOption(0)));

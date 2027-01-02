@@ -268,22 +268,24 @@ namespace DungeonGO2.Tests.EditMode.Battle
             });
             kit.Step();
 
-            var percent = ((AmountEffect)Book["relic_red_fang"].Passives.Single().Effects.Single()).MaxHpPercent.Value.Whole;
+            // 최대 HP 1000 의 p% 는 p 를 0.1% 단위로 센 수와 같다.
+            var tenths = ((AmountEffect)Book["relic_red_fang"].Passives.Single().Effects.Single()).MaxHpPercent.Value.Tenths;
             CollectionAssert.AreEqual(new[] { "0 passive_relic_red_fang" }, kit.Fired());
-            Assert.Greater(percent, 0);
-            Assert.AreEqual(500 + 10 * percent, kit.Unit(0).CurrentHp);
+            Assert.Greater(tenths, 0);
+            Assert.AreEqual(500 + tenths, kit.Unit(0).CurrentHp);
         }
 
-        /// <summary>유리 검의 stat 보정 비율(%). 시험은 데이터의 수치를 읽어 기대값을 낸다.</summary>
-        private static int GlassPercent(StatType stat) => Book["relic_glass_sword"].Modifiers.Single(change => change.Stat == stat).Value.Whole;
+        /// <summary>유리 검의 stat 보정 비율을 소수 1자리(0.1%) 단위로. 시험은 데이터의 수치를 읽어 기대값을 낸다.</summary>
+        private static long GlassTenths(StatType stat) => Book["relic_glass_sword"].Modifiers.Single(change => change.Stat == stat).Value.Tenths;
 
+        /// <summary>Atk 100·HP 1000 에 p% 를 곱하면 Atk 는 소수 1자리로 100 + p, 최대 HP 는 1000 + 10p 다. 0.1% 단위 값이 정수 안에서 그대로 맞는다.</summary>
         [Test]
         public void GlassSword_RaisesAtkAndCutsMaxHp()
         {
             var kit = WithRelic("relic_glass_sword", Player(hp: 1000, atk: 100));
 
-            Assert.AreEqual(100 + GlassPercent(StatType.Atk), kit.Unit(0).Stats[StatType.Atk].Whole);
-            Assert.AreEqual(10 * (100 + GlassPercent(StatType.Hp)), kit.Unit(0).MaxHp);
+            Assert.AreEqual(1000 + GlassTenths(StatType.Atk), kit.Unit(0).Stats[StatType.Atk].Tenths);
+            Assert.AreEqual(1000 + GlassTenths(StatType.Hp), kit.Unit(0).MaxHp);
         }
 
         /// <summary>최대 HP 가 줄면 지금 HP 도 거기까지 잘린다(2-4).</summary>
@@ -294,7 +296,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             player.Modifiers = Book["relic_glass_sword"].RunModifiers(0).ToList();
             var limits = BattleDataFile.Config().StatLimits;
 
-            var maxHp = 10 * (100 + GlassPercent(StatType.Hp));
+            var maxHp = (int)(1000 + GlassTenths(StatType.Hp));
             Assert.Less(maxHp, 1000);
             Assert.AreEqual(maxHp, RelicEffects.ClampHp(999, player, limits));
             Assert.AreEqual(maxHp - 1, RelicEffects.ClampHp(maxHp - 1, player, limits));

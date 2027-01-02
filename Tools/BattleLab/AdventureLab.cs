@@ -106,7 +106,6 @@ namespace DungeonGO2.BattleLab
         public List<string> CardsOffered { get; } = new List<string>();
         public List<string> CardsPicked { get; } = new List<string>();
         public int Coins { get; set; }
-        public int Battles { get; set; }
         public List<FightRecord> Fights { get; } = new List<FightRecord>();
         public string Error { get; set; }
     }
@@ -224,7 +223,6 @@ namespace DungeonGO2.BattleLab
             var setup = adventure.PrepareBattle();
             var battle = BattleFiles.Start(setup);
             var game = GameRunner.Play(_ => battle, new AutoStyle(), setup.Seed, stepLimit);
-            result.Battles++;
             var room = adventure.Room;
             result.Fights.Add(new FightRecord { Depth = room.Depth, Kind = room.Kind, EncounterId = room.EncounterId, Rounds = game.Rounds, Outcome = game.Outcome, Reason = game.Reason });
             if (!game.Finished)

@@ -209,8 +209,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
         {
             Rejects("encounters.json", text => Once(text, "\"Boss\": {\n                    \"minDepth\": 14", "\"Boss\": {\n                    \"minDepth\": 13"),
                 "has no Boss encounter at depth 13");
-            Rejects("encounters.json", text => Regex.Replace(text, "\"minDepth\": 4,\n            \"maxDepth\": 13", "\"minDepth\": 5,\n            \"maxDepth\": 13"),
-                "has no Elite encounter at depth 4");
+            // 표의 엘리트 범위를 0 부터로 넓히면 엘리트 구성이 없는 진행도가 생긴다(엘리트는 스테이지 1 에 없다).
+            Rejects("encounters.json", text => Regex.Replace(text, "(\"Elite\": \\{\\s*\"minDepth\": )[0-9]+", "${1}0"),
+                "has no Elite encounter at depth 0");
         }
 
         /// <summary>전투의 스탯 한도 밖이면 전투를 만들 때가 아니라 읽을 때 거절한다. 엘리트는 특성을 더한 값까지 본다.</summary>
