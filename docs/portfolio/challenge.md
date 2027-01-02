@@ -22,6 +22,13 @@ BattleLab `--adventure chapter-1.json --games 5000 --route random --challenge 0,
 
 3단계(첫 스테이지 엘리트 특성)는 첫 스테이지에서 지는 모험이 없어 승률이 그대로다. 5단계(보스가 두 번째 단계로 시작)는 슬라임 킹의 두 번째 단계가 내려치기를 덜 써서 오히려 쉽다.
 
+### 화면 (1080x1920 캡처와 0x72 타일셋 조각을 같은 6배로)
+
+| 깬 적 없는 시작 화면 | 단계 창 | 모험 중 | 새 단계가 열린 결과 |
+|---|---|---|---|
+| ![잠김](images/challenge/compare_1_start_locked.png) | ![단계 창](images/challenge/compare_2_start_challenge_list.png) | ![런 막대](images/challenge/compare_3_in_run_bar.png) | ![결과](images/challenge/compare_4_result_opened.png) |
+
 ## 남은 것
 
 - 3·5단계 조건을 바꿀지는 지예 님이 정한다. 예시값은 그대로 넣었다.
+- Codex 가 남긴 주의 지적은 [#72](https://github.com/jiye-stingray/DungeonGO2/issues/72), 전부터 있던 저장 문제는 [#71](https://github.com/jiye-stingray/DungeonGO2/issues/71).
