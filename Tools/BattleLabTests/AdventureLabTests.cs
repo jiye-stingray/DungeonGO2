@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -131,6 +132,117 @@ namespace DungeonGO2.BattleLabTests
             Assert.That(summary.RoundLimitLosses, Is.LessThanOrEqualTo(summary.Losses));
             Assert.That(summary.BattleRoundsMean, Is.GreaterThan(0));
             Assert.That(summary.AdventureRoundsMean, Is.GreaterThanOrEqualTo(summary.BattleRoundsMean));
+        }
+
+        private const string Heal = "aug_heal";
+
+        /// <summary>--format runs 의 줄을 읽는다. 모험 하나가 한 줄이다.</summary>
+        private static List<JsonObject> Runs(params string[] args)
+        {
+            var result = Cli(new[] { "--adventure", Chapter, "--format", "runs" }.Concat(args).ToArray());
+            Assert.That(result.Code, Is.EqualTo(0), result.Err);
+            return result.Out.Split('\n', System.StringSplitOptions.RemoveEmptyEntries).Select(line => JsonNode.Parse(line).AsObject()).ToList();
+        }
+
+        private static IEnumerable<string> Ids(JsonObject run, string key) => run[key].AsArray().Select(node => node.GetValue<string>());
+
+        private static IEnumerable<string> Offered(JsonObject run) => run["offers"].AsArray().SelectMany(offer => offer.AsArray().Select(node => node.GetValue<string>()));
+
+        [Test]
+        public void RunsFormat_HasOneLinePerAdventureAndRoute()
+        {
+            var runs = Runs("--games", "30", "--route", "random,safe");
+            Assert.That(runs, Has.Count.EqualTo(60));
+            Assert.That(runs.Select(run => run["route"].GetValue<string>()).Distinct(), Is.EquivalentTo(new[] { "random", "safe" }));
+            foreach (var run in runs)
+            {
+                Assert.That(run["outcome"].GetValue<string>(), Is.AnyOf("Win", "Lose"));
+                var picked = Ids(run, "picked").ToList();
+                Assert.That(run["pickDepths"].AsArray(), Has.Count.EqualTo(picked.Count));
+                Assert.That(picked, Is.SubsetOf(Offered(run).ToList()));
+                Assert.That(run["fights"].AsArray(), Is.Not.Empty);
+                Assert.That(run["rooms"].AsArray(), Is.Not.Empty);
+            }
+
+            var one = Cli("--adventure", Chapter, "--games", "30", "--format", "runs", "--threads", "1");
+            var many = Cli("--adventure", Chapter, "--games", "30", "--format", "runs", "--threads", "8");
+            Assert.That(many.Out, Is.EqualTo(one.Out));
+        }
+
+        [Test]
+        public void DefaultPick_IsRandom()
+        {
+            var plain = Cli("--adventure", Chapter, "--games", "40", "--format", "json");
+            var random = Cli("--adventure", Chapter, "--games", "40", "--format", "json", "--pick", "random");
+            Assert.That(random.Code, Is.EqualTo(0), random.Err);
+            Assert.That(random.Out, Is.EqualTo(plain.Out));
+        }
+
+        /// <summary>무작위 고르기는 칸이 차면 카드를 버린다. 아래 시험들이 빈 조건으로 통과하지 않게 그것부터 본다.</summary>
+        [Test]
+        public void RandomPick_SometimesReplacesAndSometimesDiscardsTheKeptCard()
+        {
+            var runs = Runs("--games", "200");
+            Assert.That(runs.Any(run => Ids(run, "replaced").Any()), Is.True);
+            Assert.That(runs.Any(run => Ids(run, "replaced").Contains(Heal)), Is.True);
+            Assert.That(runs.Any(run => Offered(run).Contains(Heal) && !Ids(run, "picked").Contains(Heal)), Is.True);
+        }
+
+        [Test]
+        public void NoReplace_NeverDiscardsACard()
+        {
+            var runs = Runs("--games", "200", "--pick", "noreplace");
+            Assert.That(runs.SelectMany(run => Ids(run, "replaced")), Is.Empty);
+        }
+
+        [Test]
+        public void Keep_NeverDiscardsTheCard()
+        {
+            var runs = Runs("--games", "200", "--keep", Heal);
+            Assert.That(runs.Any(run => Ids(run, "replaced").Any()), Is.True);
+            Assert.That(runs.SelectMany(run => Ids(run, "replaced")), Does.Not.Contain(Heal));
+        }
+
+        /// <summary>Take 는 방식보다 앞선다. noreplace 여도 그 카드는 칸을 바꿔 받는다.</summary>
+        [TestCase("random")]
+        [TestCase("noreplace")]
+        public void Take_PicksTheCardWheneverItIsOfferedAndKeepsIt(string style)
+        {
+            foreach (var run in Runs("--games", "200", "--take", Heal, "--pick", style))
+            {
+                var offered = run["offers"].AsArray().Count(offer => offer.AsArray().Any(node => node.GetValue<string>() == Heal));
+                Assert.That(Ids(run, "picked").Count(id => id == Heal), Is.EqualTo(offered));
+                Assert.That(Ids(run, "replaced"), Does.Not.Contain(Heal));
+            }
+        }
+
+        [Test]
+        public void Avoid_NeverPicksTheCard()
+        {
+            var runs = Runs("--games", "200", "--avoid", Heal);
+            Assert.That(runs.Any(run => Offered(run).Contains(Heal)), Is.True);
+            Assert.That(runs.SelectMany(run => Ids(run, "picked")), Does.Not.Contain(Heal));
+        }
+
+        [TestCase("--pick", "greedy")]
+        [TestCase("--take", "aug_no_such_card")]
+        [TestCase("--keep", "aug_no_such_card")]
+        [TestCase("--avoid", "aug_no_such_card")]
+        public void UnknownPickOrCard_IsRejectedWithOneLine(string name, string value)
+        {
+            var result = Cli("--adventure", Chapter, "--games", "1", name, value);
+            Assert.That(result.Code, Is.EqualTo(1));
+            Assert.That(result.Out, Is.Empty);
+            Assert.That(result.Err, Does.Contain(value));
+            Assert.That(result.Err.TrimEnd().Split('\n'), Has.Length.EqualTo(1));
+        }
+
+        [Test]
+        public void TakeAndAvoid_TheSameCard_IsRejected()
+        {
+            var result = Cli("--adventure", Chapter, "--games", "1", "--take", Heal, "--avoid", Heal);
+            Assert.That(result.Code, Is.EqualTo(1));
+            Assert.That(result.Err, Does.Contain(Heal));
         }
 
         [Test]
