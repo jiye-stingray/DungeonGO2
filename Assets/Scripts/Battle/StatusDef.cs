@@ -95,7 +95,10 @@ namespace DungeonGO2.Battle
             if (tickCoefPercent.HasValue)
             {
                 DamageRequest.CheckCoef(tickCoefPercent.Value);
-                DamageRequest.CheckCoef(StatNumber.FromTenths(Math.Min(StatNumber.MaxTenths, TickTenths(tickCoefPercent.Value, tickStepPercent ?? default, MaxStacks))));
+                long most;
+                try { most = TickTenths(tickCoefPercent.Value, tickStepPercent ?? default, MaxStacks); }
+                catch (OverflowException) { most = long.MaxValue; }
+                DamageRequest.CheckCoef(StatNumber.FromTenths(Math.Min(StatNumber.MaxTenths, most)));
             }
 
             if (controlType.HasValue && controlType != Battle.ControlType.Skip) throw new ArgumentException("controlType " + controlType + " is not supported yet");
@@ -153,7 +156,8 @@ namespace DungeonGO2.Battle
             return StatNumber.FromTenths(TickTenths(TickCoefPercent.Value, TickStepPercent, stacks));
         }
 
-        private static long TickTenths(StatNumber coef, StatNumber step, int stacks) => (coef.Tenths + step.Tenths * (stacks - 1L)) * stacks;
+        /// <summary>넘치면 OverflowException 이다. 정의를 만들 때 최대 스택으로 한 번 확인하므로, 그 뒤 TickCoef 에서는 넘치지 않는다.</summary>
+        private static long TickTenths(StatNumber coef, StatNumber step, int stacks) => checked((coef.Tenths + step.Tenths * (stacks - 1L)) * stacks);
         public ControlType? ControlType { get; }
         /// <summary>스택 하나의 보정.</summary>
         public StatChange StatModifier { get; }

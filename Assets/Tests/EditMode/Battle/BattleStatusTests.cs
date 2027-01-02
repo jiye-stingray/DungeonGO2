@@ -98,6 +98,8 @@ namespace DungeonGO2.Tests.EditMode.Battle
             yield return Wrong("tickStepPercent must be 0 or more", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, 2, tickCoefPercent: 10, tickStepPercent: -1));
             yield return Wrong("tickStepPercent is only for Stack", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Refresh, tickCoefPercent: 10, tickStepPercent: 5));
             yield return Wrong("coefPercent must be", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, 10, tickCoefPercent: 10, tickStepPercent: 1200));
+            yield return Wrong("coefPercent must be", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, 480191427, tickCoefPercent: StatNumber.FromTenths(8244), tickStepPercent: StatNumber.FromTenths(80)));
+            yield return Wrong("coefPercent must be", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, int.MaxValue, tickCoefPercent: StatNumber.FromTenths(1), tickStepPercent: StatNumber.FromTenths(1000000)));
             yield return Wrong("stacks of s must be between 1 and 2", () => new StatusDef("s", StatusCategory.Dot, true, RefreshMode.Stack, 2, tickCoefPercent: 10).TickCoef(3));
         }
 
