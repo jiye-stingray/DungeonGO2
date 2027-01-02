@@ -55,7 +55,7 @@ namespace DungeonGO2.Adventure
                     case ChallengeConditionKind.EnemyHpPercent: return $"적 Hp +{Value}%";
                     case ChallengeConditionKind.WinHealPercent: return Value == 50 ? "전투와 스테이지 뒤의 회복이 절반" : $"전투와 스테이지 뒤의 회복이 {Value}%";
                     case ChallengeConditionKind.FirstStageEliteTraits: return "첫 스테이지의 엘리트도 특성을 가진다";
-                    default: return "보스가 처음부터 두 번째 단계의 행동 순서로 싸운다";
+                    default: return "보스가 처음부터 두 번째 단계의 행동으로 싸운다";
                 }
             }
         }

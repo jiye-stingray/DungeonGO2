@@ -276,13 +276,22 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             Assert.IsTrue(_screen.Ui.ChallengeListOpen, "도전 단계 자리를 누르면 단계 창이 열린다");
             yield return PastBlock();
             at("start_challenge_list");
-            Tap(AdventureButton.ChallengeRow, 4);
+            Tap(AdventureButton.ChallengeRow, 3);
             yield return null;
-            Assert.AreEqual(4, _screen.Ui.Challenge, "열린 줄을 누르면 그 단계를 고른다");
-            at("start_challenge_list_4");
+            Assert.AreEqual(3, _screen.Ui.Challenge, "열린 줄을 누르면 그 단계를 고른다");
+            at("start_challenge_list_3");
             Tap(AdventureButton.ChallengeDone);
             yield return PastBlock();
-            at("start_challenge_4");
+            at("start_challenge_3");
+
+            yield return Show("start_challenge_five");
+            Tap(AdventureButton.ChallengePicker);
+            yield return PastBlock();
+            at("start_challenge_five_list");
+            Tap(AdventureButton.ChallengeRow, 5);
+            yield return null;
+            Assert.AreEqual(5, _screen.Ui.Challenge, "4단계를 깼으면 5단계 줄도 열려 고를 수 있다");
+            at("start_challenge_five_list_5");
 
             yield return Show("cross_a_3");
             Tap(AdventureButton.BarRelic, 1);
