@@ -99,24 +99,27 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
         private static string HpAtk(StatBlock stats) => stats[StatType.Hp] + "/" + stats[StatType.Atk];
 
+        /// <summary>공식은 게임 데이터의 배율이 아니라 여기서 정한 배율(진행도 HP 6%, Atk 4%, 챕터 160%)로 본다. 데이터의 배율을 바꿔도 공식의 시험은 그대로다.</summary>
+        private static readonly MonsterScaling Rule = new MonsterScaling(6, 4, 160);
+
         [Test]
         public void Scaling_GrowsByDepthAndChapter()
         {
-            var king = Book.Monster("mon_slime_king").BaseStats;
-            Assert.AreEqual("900/50", HpAtk(Book.Scaling.Apply(king, 0, 1)));
-            Assert.AreEqual("1656/78", HpAtk(Book.Scaling.Apply(king, 14, 1)));
-            Assert.AreEqual("2649.6/124.8", HpAtk(Book.Scaling.Apply(king, 14, 2)));
+            var stats = Stats(hp: 900, atk: 50);
+            Assert.AreEqual("900/50", HpAtk(Rule.Apply(stats, 0, 1)));
+            Assert.AreEqual("1656/78", HpAtk(Rule.Apply(stats, 14, 1)));
+            Assert.AreEqual("2649.6/124.8", HpAtk(Rule.Apply(stats, 14, 2)));
         }
 
         [Test]
         public void Scaling_RoundsDownInTenthsAndLeavesOtherStats()
         {
-            var goblin = Book.Monster("mon_goblin").BaseStats;
-            var scaled = Book.Scaling.Apply(goblin, 1, 3);
+            var stats = Stats(hp: 220, atk: 30);
+            var scaled = Rule.Apply(stats, 1, 3);
 
             // 220 × 1.06 × 1.6² = 596.992
             Assert.AreEqual(StatNumber.FromTenths(5969), scaled[StatType.Hp]);
-            foreach (var stat in new[] { StatType.Def, StatType.Spd, StatType.CritDmg, StatType.Accuracy }) Assert.AreEqual(goblin[stat], scaled[stat], stat.ToString());
+            foreach (var stat in new[] { StatType.Def, StatType.Spd, StatType.CritDmg, StatType.Accuracy }) Assert.AreEqual(stats[stat], scaled[stat], stat.ToString());
         }
 
         [Test]
@@ -129,11 +132,13 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void AssembledUnits_AreScaledAndInSlotOrder()
         {
-            var party = EncounterAssembler.Assemble(Book, Book.Encounter("enc_slime_king"), 14, 1);
+            var encounter = Book.Encounter("enc_slime_king");
+            var party = EncounterAssembler.Assemble(Book, encounter, 14, 1);
 
-            CollectionAssert.AreEqual(new[] { "mon_slime_king", "mon_slime_01", "mon_slime_01" }, party.Foes.Select(foe => foe.Setup.SourceId));
-            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, party.Foes.Select(foe => foe.Setup.SlotIndex));
-            Assert.AreEqual("1656/78", HpAtk(party.Foes[0].Setup.BaseStats));
+            Assert.AreEqual("mon_slime_king", encounter.MonsterIds[0]);
+            CollectionAssert.AreEqual(encounter.MonsterIds, party.Foes.Select(foe => foe.Setup.SourceId));
+            CollectionAssert.AreEqual(Enumerable.Range(0, encounter.MonsterIds.Count), party.Foes.Select(foe => foe.Setup.SlotIndex));
+            Assert.AreEqual(HpAtk(Book.Scaling.Apply(Book.Monster("mon_slime_king").BaseStats, 14, 1)), HpAtk(party.Foes[0].Setup.BaseStats));
             Assert.AreEqual(UnitType.Boss, party.Foes[0].Setup.UnitType);
             Assert.AreSame(Book.Monster("mon_slime_king").Pattern, party.Foes[0].Setup.Pattern);
             Assert.IsTrue(party.Foes.SelectMany(foe => foe.Setup.Skills).All(skill => skill.Source == SkillSource.Monster));
@@ -188,13 +193,19 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void Draw_FollowsTheWeights()
         {
-            var book = MonsterRelicData.ReadBook("encounters.json", text => MonsterRelicData.Once(text, "\"weight\": 10", "\"weight\": 30"));
+            // 가중치를 모두 10 으로 고르게 한 뒤 진행도 0 의 첫 일반 전투만 30 으로 한다. 데이터의 가중치와 범위를 몰라도 된다.
+            var first = Book.Candidates(Table, EncounterNode.Battle, 0)[0];
+            var book = MonsterRelicData.ReadBook("encounters.json", text => System.Text.RegularExpressions.Regex.Replace(
+                System.Text.RegularExpressions.Regex.Replace(text, "\"weight\": [0-9]+", "\"weight\": 10"),
+                "(\"id\": \"" + first.Id + "\",[^}]*\"weight\": )10", "${1}30"));
+            Assert.AreEqual(30, book.Encounter(first.Id).Weight);
+            var others = book.Candidates(Table, EncounterNode.Battle, 0).Count - 1;
             var random = new BattleRandom(7);
             const int draws = 5000;
-            var slimes = Enumerable.Range(0, draws).Count(_ => EncounterDraw.Encounter(book, Table, EncounterNode.Battle, 0, null, null, random).Id == "enc_slime_pair");
+            var hits = Enumerable.Range(0, draws).Count(_ => EncounterDraw.Encounter(book, Table, EncounterNode.Battle, 0, null, null, random).Id == first.Id);
 
-            // 30 / (30 + 10 + 10)
-            Assert.That(slimes / (double)draws, Is.InRange(0.56, 0.64));
+            var expected = 30.0 / (30 + 10 * others);
+            Assert.That(hits / (double)draws, Is.InRange(expected - 0.04, expected + 0.04));
         }
 
         [Test]
@@ -247,8 +258,9 @@ namespace DungeonGO2.Tests.EditMode.Battle
             Assert.AreEqual("고블린", party.Foes[1].Name);
             Assert.IsNull(party.Foes[1].Trait);
             var scaled = Book.Scaling.Apply(Book.Monster("mon_orc_warrior").BaseStats, 8, 1);
-            Assert.AreEqual(scaled[StatType.Spd].Whole + 5, party.Foes[0].Setup.BaseStats[StatType.Spd].Whole);
-            Assert.AreEqual(scaled[StatType.Dodge].Whole + 10, party.Foes[0].Setup.BaseStats[StatType.Dodge].Whole);
+            var swift = Book.Traits["trait_swift"].StatChanges;
+            Assert.AreEqual(scaled[StatType.Spd].Tenths + swift[StatType.Spd].Tenths, party.Foes[0].Setup.BaseStats[StatType.Spd].Tenths);
+            Assert.AreEqual(scaled[StatType.Dodge].Tenths + swift[StatType.Dodge].Tenths, party.Foes[0].Setup.BaseStats[StatType.Dodge].Tenths);
             Assert.AreEqual(Book.Monster("mon_goblin").BaseStats[StatType.Spd], party.Foes[1].Setup.BaseStats[StatType.Spd]);
         }
 
@@ -267,9 +279,11 @@ namespace DungeonGO2.Tests.EditMode.Battle
         [Test]
         public void ToughTrait_RaisesDefInBattle()
         {
-            var kit = Fight("enc_orc_warrior", 4, Book.Traits["trait_tough"]);
+            var trait = Book.Traits["trait_tough"];
+            var kit = Fight("enc_orc_warrior", 4, trait);
 
-            Assert.AreEqual(70, kit.Unit(1).Stats[StatType.Def].Whole);
+            Assert.Greater(trait.StatChanges[StatType.Def].Tenths, 0);
+            Assert.AreEqual(Book.Monster("mon_orc_warrior").BaseStats[StatType.Def].Tenths + trait.StatChanges[StatType.Def].Tenths, kit.Unit(1).Stats[StatType.Def].Tenths);
         }
 
         [Test]
@@ -279,18 +293,20 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var orc = kit.Unit(1);
             var before = orc.Stats[StatType.Atk];
             var atk = new List<StatNumber>();
-            // 플레이어 턴이 끝날 때마다 절반 바로 위, 절반, 그 아래로 깎고 공격력을 적는다.
+            // 발동 선(최대 HP 의 TriggerParam%)은 데이터에서 읽는다. 플레이어 턴이 끝날 때마다 선 바로 위, 선, 그 아래로 깎고 공격력을 적는다.
+            var line = orc.MaxHp * Book.Traits["trait_enraged"].Passive.TriggerParam.Value / 100;
             kit.On(TriggerType.TurnEnd, 0, () =>
             {
                 if (atk.Count >= 3) return;
-                kit.DealPiercing(1, atk.Count == 0 ? orc.CurrentHp - orc.MaxHp / 2 - 1 : atk.Count == 1 ? 1 : 10, 0);
+                kit.DealPiercing(1, atk.Count == 0 ? orc.CurrentHp - line - 1 : atk.Count == 1 ? 1 : 10, 0);
                 atk.Add(orc.Stats[StatType.Atk]);
             });
             while (atk.Count < 3) kit.Step();
 
-            // 최종 공격력은 정수로 버린다. 55 × 1.16 = 63.8 → 63, 63.8 × 1.4 = 89.32 → 89.
-            Assert.AreEqual(63, before.Whole);
-            CollectionAssert.AreEqual(new[] { 63, 89, 89 }, atk.Select(value => value.Whole));
+            // 선 바로 위에서는 그대로, 선에서 한 번 오르고, 그 아래로 더 깎여도 다시 오르지 않는다.
+            Assert.AreEqual(before.Tenths, atk[0].Tenths);
+            Assert.Greater(atk[1].Tenths, before.Tenths);
+            Assert.AreEqual(atk[1].Tenths, atk[2].Tenths);
             CollectionAssert.AreEqual(new[] { "1 passive_trait_enraged" }, kit.Fired());
         }
 

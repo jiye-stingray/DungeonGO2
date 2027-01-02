@@ -153,7 +153,8 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         public void Check_RejectsAnEncounterOutsideItsDepthAndAMissingTrait()
         {
             var rooms = RoomsBefore(1);
-            StringAssert.Contains("is not a Battle encounter at depth 1", CheckProblem(rooms, 1, new Door(RoomKind.Battle, "enc_slime_five"), new Door(RoomKind.Treasure)));
+            var late = Data.Monsters.Encounters.First(encounter => encounter.Node == EncounterNode.Battle && !encounter.Depths.Contains(1)).Id;
+            StringAssert.Contains("is not a Battle encounter at depth 1", CheckProblem(rooms, 1, new Door(RoomKind.Battle, late), new Door(RoomKind.Treasure)));
             var stage2 = RoomsBefore(6);
             StringAssert.Contains("needs a trait", CheckProblem(stage2, 6, new Door(RoomKind.Battle, Battle(6)), new Door(RoomKind.Elite, "enc_orc_warrior")));
         }
@@ -232,7 +233,7 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             var first = adventure.PrepareBattle();
             Assert.AreEqual(adventure.MaxHp, first.Player.StartHp);
             adventure.FinishBattle(Result.Win, 400);
-            var healed = Math.Min(adventure.MaxHp, 400 + adventure.MaxHp * 10 / 100);
+            var healed = Math.Min(adventure.MaxHp, 400 + adventure.MaxHp * Data.Chapter.Heal.WinPercent / 100);
             Assert.AreEqual(healed, adventure.Hp);
             AdventurePilot.Until(adventure, a => a.Phase == AdventurePhase.Battle, AdventurePilot.Prefer(RoomKind.Battle), AdventurePilot.FakeWin());
             var next = adventure.PrepareBattle();
@@ -240,14 +241,14 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             Assert.AreEqual(first.Player.InitialEnergy, next.Player.InitialEnergy);
         }
 
-        /// <summary>스테이지 마지막 방(엘리트)을 이기면 10% 대신 30% 를 회복한다(규칙 3-4).</summary>
+        /// <summary>스테이지 마지막 방(엘리트)을 이기면 보통 승리 회복 대신 스테이지 끝 회복을 받는다(규칙 3-4).</summary>
         [Test]
-        public void StageEndWin_Heals30Percent()
+        public void StageEndWin_HealsTheStageEndPercent()
         {
             var adventure = Reach(a => a.Phase == AdventurePhase.Battle && a.Depth == 4);
             var max = adventure.MaxHp;
             adventure.FinishBattle(Result.Win, 100);
-            Assert.AreEqual(Math.Min(max, 100 + max * 30 / 100), adventure.Hp);
+            Assert.AreEqual(Math.Min(max, 100 + max * Data.Chapter.Heal.StageEndPercent / 100), adventure.Hp);
         }
 
         /// <summary>최대 HP 가 늘면 늘어난 만큼 지금 HP 도 오르고, 유물로 줄면 줄어든 최대치로 잘린다(규칙 3-5, 12-1 규칙 2-4).</summary>
@@ -400,8 +401,10 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             var adventure = ReachEvent("evt_old_spring", 30);
             var options = adventure.EventOptions();
             var heal = options[0].Branches.Single();
-            Assert.AreEqual(Math.Min(adventure.MaxHp, adventure.Hp + adventure.MaxHp * 25 / 100), heal.HpAfter);
-            Assert.AreEqual(adventure.Coins + 20, options[1].Branches.Single().CoinsAfter);
+            var spring = Data.Event("evt_old_spring").Options;
+            int Value(int option, EventEffectKind kind) => spring[option].Branches.Single().Effects.Single(effect => effect.Kind == kind).Value;
+            Assert.AreEqual(Math.Min(adventure.MaxHp, adventure.Hp + adventure.MaxHp * Value(0, EventEffectKind.HpPercent) / 100), heal.HpAfter);
+            Assert.AreEqual(adventure.Coins + Value(1, EventEffectKind.Coins), options[1].Branches.Single().CoinsAfter);
 
             adventure.Submit(AdventureChoice.EventOption(0));
             Assert.AreEqual(AdventurePhase.EventResult, adventure.Phase);
@@ -410,14 +413,16 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             Assert.AreEqual(heal.HpAfter, adventure.Hp);
         }
 
-        /// <summary>피의 제단: 최대 HP 의 20% 를 잃고 공격력 보정을 얻는다. 그 보정이 다음 판의 플레이어에 든다.</summary>
+        /// <summary>피의 제단: 최대 HP 의 일부를 잃고 공격력 보정을 얻는다. 그 보정이 다음 판의 플레이어에 든다. 잃는 비율은 데이터에서 읽는다.</summary>
         [Test]
         public void BloodAltar_CostsHpAndGivesAnAtkModifier()
         {
             var adventure = ReachEvent("evt_blood_altar", 0);
             var hp = adventure.Hp;
             var view = adventure.EventOptions()[0].Branches.Single();
-            Assert.AreEqual(hp - adventure.MaxHp * 20 / 100, view.HpAfter);
+            var loss = Data.Event("evt_blood_altar").Options[0].Branches.Single().Effects.Single(effect => effect.Kind == EventEffectKind.HpPercent).Value;
+            Assert.Less(loss, 0);
+            Assert.AreEqual(hp + adventure.MaxHp * loss / 100, view.HpAfter);
             Assert.AreEqual(StatType.Atk, view.Modifiers.Single().Stat);
             adventure.Submit(AdventureChoice.EventOption(0));
             adventure.Submit(AdventureChoice.Continue);
@@ -432,9 +437,10 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         [Test]
         public void LosingHpToZero_BlocksTheOption()
         {
-            // 가짜 전투로 HP 1 이 된 뒤 이긴 회복만 받았다. 최대 HP 의 20% 보다 적다.
+            // 가짜 전투로 HP 1 이 된 뒤 이긴 회복만 받았다. 잃는 HP 가 지금 HP 이상이다.
             var adventure = ReachEvent("evt_blood_altar", 100);
-            Assert.LessOrEqual(adventure.Hp, adventure.MaxHp * 20 / 100);
+            var loss = Data.Event("evt_blood_altar").Options[0].Branches.Single().Effects.Single(effect => effect.Kind == EventEffectKind.HpPercent).Value;
+            Assert.LessOrEqual(adventure.Hp, adventure.MaxHp * -loss / 100);
             var options = adventure.EventOptions();
             Assert.AreEqual(EventBlock.NotEnoughHp, options[0].Block);
             Assert.IsTrue(options[1].Available);
@@ -445,7 +451,8 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         [Test]
         public void MissingCoins_BlocksTheOption()
         {
-            var adventure = Reach(a => a.Phase == AdventurePhase.Event && a.CurrentEvent.Id == "evt_wandering_smith" && a.Coins < 30,
+            var cost = Data.Event("evt_wandering_smith").Options[0].Cost;
+            var adventure = Reach(a => a.Phase == AdventurePhase.Event && a.CurrentEvent.Id == "evt_wandering_smith" && a.Coins < cost,
                 AdventurePilot.Prefer(RoomKind.Event, RoomKind.Battle));
             Assert.AreEqual(EventBlock.NotEnoughCoins, adventure.EventOptions()[0].Block);
             Assert.IsFalse(adventure.Submit(AdventureChoice.EventOption(0)));
@@ -493,12 +500,13 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         public void EventCostText_FollowsTheCoins()
         {
             var pay = Data.Event("evt_wandering_smith").Options[0];
-            Assert.AreEqual(30, pay.Cost);
-            Assert.AreEqual("코인 30 을 낸다", pay.Text);
+            var cost = pay.Cost;
+            Assert.Greater(cost, 0);
+            Assert.AreEqual($"코인 {cost} 을 낸다", pay.Text);
             Assert.AreEqual(0, Data.Event("evt_wandering_smith").Options[1].Cost);
             var text = AdventureFixture.Text("Adventure", "events.json");
-            var changed = new AdventureFixture { Events = AdventureFixture.Replace(text, "\"coins\": -30", "\"coins\": -40") }.Read();
-            Assert.AreEqual("코인 40 을 낸다", changed.Event("evt_wandering_smith").Options[0].Text);
+            var changed = new AdventureFixture { Events = AdventureFixture.Replace(text, $"\"coins\": -{cost}", $"\"coins\": -{cost + 10}") }.Read();
+            Assert.AreEqual($"코인 {cost + 10} 을 낸다", changed.Event("evt_wandering_smith").Options[0].Text);
         }
 
         [Test]
@@ -506,11 +514,11 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         {
             string Problem(string events) => Assert.Throws<ArgumentException>(() => new AdventureFixture { Events = events }.Read()).Message;
             var text = AdventureFixture.Text("Adventure", "events.json");
-            StringAssert.Contains("must add up to 100", Problem(AdventureFixture.Replace(text, "\"chance\": 60", "\"chance\": 50")));
+            StringAssert.Contains("must add up to 100", Problem(AdventureFixture.ReplaceFirst(text, "\"chance\": [0-9]+", "\"chance\": 1")));
             StringAssert.Contains("an option that loses nothing",
-                Problem(AdventureFixture.Replace(text, "\"text\": \"이야기만 나눈다\",\n                    \"branches\": [\n                        {\n                            \"chance\": 100,\n                            \"effects\": [\n                                {\n                                    \"hpPercent\": 10",
-                    "\"text\": \"이야기만 나눈다\",\n                    \"branches\": [\n                        {\n                            \"chance\": 100,\n                            \"effects\": [\n                                {\n                                    \"hpPercent\": -10")));
-            StringAssert.Contains("unknown key", Problem(AdventureFixture.Replace(text, "\"coins\": 20", "\"gold\": 20")));
+                Problem(AdventureFixture.ReplaceFirst(text,
+                    "(\"text\": \"이야기만 나눈다\",\\s*\"branches\": \\[\\s*\\{\\s*\"chance\": 100,\\s*\"effects\": \\[\\s*\\{\\s*\"hpPercent\": )([0-9]+)", "${1}-${2}")));
+            StringAssert.Contains("unknown key", Problem(AdventureFixture.ReplaceFirst(text, "\"coins\": ", "\"gold\": ")));
             StringAssert.Contains(EventOption.CostToken, Problem(AdventureFixture.Replace(text, "코인 {cost} 을 낸다", "코인 30 을 낸다")));
             StringAssert.Contains(EventOption.CostToken, Problem(AdventureFixture.Replace(text, "이야기만 나눈다", "이야기만 나눈다 {cost}")));
             StringAssert.Contains("unknown event evt_missing",
@@ -522,8 +530,8 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         {
             string Problem(Func<AdventureFixture, AdventureFixture> change) => Assert.Throws<ArgumentException>(() => change(new AdventureFixture()).Read()).Message;
             var chapter = AdventureFixture.Text("Adventure", "chapter-1.json");
-            StringAssert.Contains("roomWeights.Battle must be a number", Problem(f => { f.Chapter = AdventureFixture.Replace(chapter, "\"Battle\": 45", "\"Battle\": \"45\""); return f; }));
-            StringAssert.Contains("roomWeights has no Shop", Problem(f => { f.Chapter = AdventureFixture.Replace(chapter, ",\n        \"Shop\": 10", ""); return f; }));
+            StringAssert.Contains("roomWeights.Battle must be a number", Problem(f => { f.Chapter = AdventureFixture.ReplaceFirst(chapter, "\"Battle\": [0-9]+", "\"Battle\": \"45\""); return f; }));
+            StringAssert.Contains("roomWeights has no Shop", Problem(f => { f.Chapter = AdventureFixture.ReplaceFirst(chapter, ",\\s*\"Shop\": [0-9]+", ""); return f; }));
             StringAssert.Contains("has enemies", Problem(f => { f.Frame = AdventureFixture.Replace(f.Frame, "\"enemies\": []", "\"enemies\": [" + TrialEnemy() + "]"); return f; }));
             // 구성표에 깊이 0 의 일반 전투가 없으면 첫 방을 만들 수 없다.
             StringAssert.Contains("no Battle encounter at depth",
@@ -606,11 +614,11 @@ namespace DungeonGO2.Tests.EditMode.Adventure
         // ---- 규칙 8: 쉼터 ----
 
         [Test]
-        public void RestHeal_Heals30Percent()
+        public void RestHeal_HealsTheRestPercent()
         {
             var adventure = Reach(a => a.Phase == AdventurePhase.Rest, AdventurePilot.Prefer(RoomKind.Rest, RoomKind.Battle), 40);
             var preview = adventure.Preview(AdventureChoice.RestHeal);
-            Assert.AreEqual(Math.Min(adventure.MaxHp, adventure.Hp + adventure.MaxHp * 30 / 100), preview.HpAfter);
+            Assert.AreEqual(Math.Min(adventure.MaxHp, adventure.Hp + adventure.MaxHp * Data.Chapter.Heal.RestPercent / 100), preview.HpAfter);
             adventure.Submit(AdventureChoice.RestHeal);
             Assert.AreEqual(preview.HpAfter, adventure.Hp);
         }
@@ -671,7 +679,7 @@ namespace DungeonGO2.Tests.EditMode.Adventure
             var heal = adventure.Preview(AdventureChoice.TakeHeal);
             Assert.AreEqual(before, AdventurePilot.Describe(adventure));
             Assert.AreEqual(adventure.Coins + Data.Chapter.Coins.Treasure, coins.CoinsAfter);
-            Assert.AreEqual(Math.Min(adventure.MaxHp, adventure.Hp + adventure.MaxHp * 15 / 100), heal.HpAfter);
+            Assert.AreEqual(Math.Min(adventure.MaxHp, adventure.Hp + adventure.MaxHp * Data.Chapter.Heal.TreasurePercent / 100), heal.HpAfter);
             adventure.Submit(AdventureChoice.TakeHeal);
             Assert.AreEqual(heal.HpAfter, adventure.Hp);
         }
