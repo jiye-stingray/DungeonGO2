@@ -292,8 +292,10 @@ namespace DungeonGO2.AdventureScreen
             _p.Sprite(Art("coin_anim_f0"), 176 - G9.Measure(coins).x - 9, 5, Order);
             _p.Text(G9, coins, 176, 4, Palette.Gold, Order, TextAlign.Right);
             _p.Sprite(Art("ui_heart_full"), 4, 17, Order);
-            PixelShapes.Gauge(_p, 20, 19, 104, 8, run.MaxHp > 0 ? (double)run.Hp / run.MaxHp : 0, Palette.Red, Palette.DarkRed, Order);
-            _p.Text(G7, $"{run.Hp}/{run.MaxHp}", 128, 19, Palette.White, Order);
+            var challenge = run.Challenge > 0;
+            PixelShapes.Gauge(_p, 20, 19, challenge ? 76 : 104, 8, run.MaxHp > 0 ? (double)run.Hp / run.MaxHp : 0, Palette.Red, Palette.DarkRed, Order);
+            _p.Text(G7, $"{run.Hp}/{run.MaxHp}", challenge ? 100 : 128, 19, Palette.White, Order);
+            if (challenge) _p.Text(G7, $"도전 {run.Challenge}", 176, 19, Palette.Gold, Order, TextAlign.Right);
 
             var relics = run.Relics;
             if (relics.Count == 0) _p.Text(G7, "유물 없음", 4, 33, Palette.Stone3, Order);

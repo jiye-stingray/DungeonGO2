@@ -56,6 +56,7 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             game.chapter = Load<TextAsset>("Assets/Data/Adventure/chapter-1.json");
             game.events = Load<TextAsset>("Assets/Data/Adventure/events.json");
             game.adventureBattle = Load<TextAsset>("Assets/Data/Adventure/adventure-battle.json");
+            game.challenges = Load<TextAsset>("Assets/Data/Adventure/challenges.json");
         }
 
         /// <summary>씬과 같은 파일로 읽은 모험 데이터(시험용 몬스터 아님).</summary>
@@ -74,7 +75,8 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             Relics = Load<TextAsset>("Assets/Data/Relic/relics.json").bytes,
             Chapter = Load<TextAsset>("Assets/Data/Adventure/chapter-1.json").bytes,
             Events = Load<TextAsset>("Assets/Data/Adventure/events.json").bytes,
-            Battle = Load<TextAsset>("Assets/Data/Adventure/adventure-battle.json").bytes
+            Battle = Load<TextAsset>("Assets/Data/Adventure/adventure-battle.json").bytes,
+            Challenges = Load<TextAsset>("Assets/Data/Adventure/challenges.json").bytes
         });
 
         /// <summary>앱을 켜기 전의 저장을 만든다.</summary>
@@ -124,9 +126,9 @@ namespace DungeonGO2.Tests.PlayMode.AdventureScreen
             " relics=" + string.Join(",", s.Relics.Select(relic => relic.Relic.Id));
 
         /// <summary>화면 없이 규칙만으로 같은 시드·같은 선택의 모험을 돌린다. 판은 시험용 판과 같은 자동전투로 끝낸다.</summary>
-        public static AdventureSession RulesOnly(AdventureData data, AdventureStart start, int seed, IReadOnlyList<AdventureChoice> choices)
+        public static AdventureSession RulesOnly(AdventureData data, AdventureStart start, int seed, IReadOnlyList<AdventureChoice> choices, int challenge = 0)
         {
-            var adventure = new AdventureSession(data, start, seed);
+            var adventure = new AdventureSession(data, start, seed, challenge);
             var next = 0;
             for (var guard = 0; guard < 1000 && !adventure.IsOver; guard++)
             {

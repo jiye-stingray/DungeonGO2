@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
+using DungeonGO2.Adventure;
 using DungeonGO2.AdventureScreen;
 using DungeonGO2.Battle;
 using DungeonGO2.Battle.View;
 using DungeonGO2.Battle.View.Screen;
 using DungeonGO2.CardScreen;
+using DungeonGO2.Tests.EditMode.Adventure;
 using DungeonGO2.Tests.EditMode.Battle;
 using NUnit.Framework;
 using UnityEditor;
@@ -142,6 +144,31 @@ namespace DungeonGO2.Tests.EditMode.AdventureScreen
             {
                 foreach (var name in Monsters) Lines(_g9, $"스테이지 3 · 방 5 에서 {trait} {name}에게 쓰러졌다", 150, 2, "결과 한 줄");
             }
+        }
+
+        /// <summary>도전 단계의 글은 challenges.json 을 읽어 잰다. 단계 창의 줄은 조건을 두 줄 안에 적는다.</summary>
+        [Test]
+        public void Challenges_FitThePickerTheListAndTheBadges()
+        {
+            var book = ChallengeBook.Read(AdventureFixture.Bytes("Adventure", "challenges.json"));
+            var rowText = AdventurePainter.ChallengeRowRect(0).width - 42;
+            Lines(_g7, "조건 없음", rowText, 2, "단계 창 보통 줄");
+            for (var level = 0; level <= book.MaxLevel; level++)
+            {
+                var name = AdventureViewBuilder.ChallengeName(level);
+                Fits(_g9, name, 32, "단계 창 줄 이름");
+                Fits(_g9, name + " >", 60, "도전 단계 자리의 고른 단계");
+                if (level > 0) Lines(_g7, string.Join(" · ", book.Added[level - 1].Select(condition => condition.Text)), rowText, 2, $"단계 창 {level}단계 줄");
+                Fits(_g11, AdventurePainter.ContinueTitle(level), 136, "이어하기 제목");
+                Fits(_g7, $"도전 {level}", 176 - (100 + 48) - 2, "런 막대 도전 단계(HP 숫자 오른쪽, 숫자는 48px 까지)");
+                Fits(_g7, $"도전 {level}단계", 150, "결과 창 위 도전 단계");
+                Fits(_g9, AdventureViewBuilder.OpenedText(book, level), 140, "결과 창 새 단계 알림");
+            }
+
+            Fits(_g9, "도전 단계", 60, "도전 단계 자리 이름");
+            Fits(_g7, AdventureViewBuilder.ChallengeLockedText, 136, "잠긴 도전 단계 자리");
+            Fits(_g7, "고른 단계까지의 조건이 모두 붙는다", 156, "단계 창 안내");
+            Fits(_g7, "잠김", 30, "단계 창 잠긴 줄");
         }
 
         /// <summary>결과 샘플의 "스테이지 N · 방 M" 은 진행 점(들어간 방 수)과 같은 방을 가리킨다.</summary>

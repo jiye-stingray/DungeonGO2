@@ -506,6 +506,7 @@ namespace DungeonGO2.AdventureScreen
             Field(visible, 0, 1, true);
             var box = ResultPanel;
             PixelShapes.Panel(_p, box.x, box.y, box.width, box.height, Order);
+            if (view.Challenge > 0) ChallengeTab($"도전 {view.Challenge}단계", box.y);
             _p.Text(G14, view.Won ? "모험 승리!" : "모험 실패", 90, box.y + 10, view.Won ? Palette.Gold : Palette.Stone4, Order, TextAlign.Center);
             Para(G9, view.Line, 90, box.y + 30, Palette.White, 150, 12, 2, TextAlign.Center);
 
@@ -549,7 +550,8 @@ namespace DungeonGO2.AdventureScreen
             }
 
             yy += 40;
-            _p.Text(G7, "눌러서 이름과 효과를 본다", 90, yy, Palette.Stone2, Order, TextAlign.Center);
+            if (view.Opened != null) OpenedBand(view.Opened, yy - 4);
+            else _p.Text(G7, "눌러서 이름과 효과를 본다", 90, yy, Palette.Stone2, Order, TextAlign.Center);
             var b = HomeButton;
             var face = PixelShapes.Button(_p, b.x, b.y, b.width, b.height, ButtonKind.Blue, Lit(AdventureButton.Home), Order);
             _p.Text(G11, "처음으로", 90, face.y + 8, Palette.Outline, Order, TextAlign.Center);
@@ -567,6 +569,24 @@ namespace DungeonGO2.AdventureScreen
                 var cell = ResultRelicCell(ui.TooltipIndex);
                 RelicTooltip.Draw(_p, G9, G7, cell.x + 10, cell.yMax + 4, relic.Name, relic.Description, relic.Origin, Order);
             }
+        }
+
+        /// <summary>결과 창 윗변에 붙은 작은 판. 벽 윗면 줄 위에 있어 판을 바탕으로 깐다.</summary>
+        private void ChallengeTab(string text, int panelTop)
+        {
+            var w = G7.Measure(text).x + 12;
+            PixelShapes.Panel(_p, 90 - w / 2, panelTop - 14, w, 15, Order);
+            _p.Text(G7, text, 90, panelTop - 10, Palette.Gold, Order, TextAlign.Center);
+        }
+
+        /// <summary>결과 창에서 새로 열린 단계를 알리는 금색 띠(K 귀퉁이 2단, 테두리 1px 금색).</summary>
+        private void OpenedBand(string text, int y)
+        {
+            const int h = 18;
+            Rounded(16, y, 148, h, Palette.Outline);
+            Rounded(17, y + 1, 146, h - 2, Palette.Gold);
+            Rounded(18, y + 2, 144, h - 4, Palette.Outline);
+            _p.Text(G9, text, 90, y + 4, Palette.Gold, Order, TextAlign.Center);
         }
 
         // ---------------------------------------------------------------- 8. 시작
@@ -605,7 +625,8 @@ namespace DungeonGO2.AdventureScreen
 
         private void DrawStart(StartView view, AdventureUi ui, RectInt visible)
         {
-            _p.Tint = ui.ConfirmOpen ? _dark : null;
+            var dialog = ui.ConfirmOpen || ui.ChallengeListOpen;
+            _p.Tint = dialog ? _dark : null;
             Field(visible, 0, 3, false, 2, 8);
             _p.Text(G14, "DungeonGO2", 90, 110, Palette.Gold, Order, TextAlign.Center, Palette.Outline);
             _p.Text(G7, "(가제)", 90, 130, Palette.Stone4, Order, TextAlign.Center, Palette.Outline);
@@ -616,12 +637,11 @@ namespace DungeonGO2.AdventureScreen
                 if (view.Pets[i] != null) _p.Sprite(view.Pets[i], petX[i], 170 - PixelSnap.Height(view.Pets[i]), Order);
             }
 
-            var dialog = ui.ConfirmOpen;
             if (view.HasRun)
             {
                 var b = ContinueRunButton;
                 var face = PixelShapes.Button(_p, b.x, b.y, b.width, b.height, ButtonKind.Blue, !dialog && Lit(AdventureButton.ContinueRun), Order);
-                _p.Text(G11, "이어하기", 90, face.y + 6, Palette.Outline, Order, TextAlign.Center);
+                _p.Text(G11, ContinueTitle(view.RunChallenge), 90, face.y + 6, Palette.Outline, Order, TextAlign.Center);
                 _p.Text(G7, view.Summary, 90, face.y + 24, Palette.Outline, Order, TextAlign.Center);
                 if (!dialog) Target(b, AdventureButton.ContinueRun);
                 b = NewRunButtonWithRun;
@@ -632,10 +652,12 @@ namespace DungeonGO2.AdventureScreen
             else
             {
                 var b = NewRunButton;
-                var face = PixelShapes.Button(_p, b.x, b.y, b.width, b.height, ButtonKind.Blue, Lit(AdventureButton.NewRun), Order);
+                var face = PixelShapes.Button(_p, b.x, b.y, b.width, b.height, ButtonKind.Blue, !dialog && Lit(AdventureButton.NewRun), Order);
                 _p.Text(G11, "새로 시작", 90, face.y + 9, Palette.Outline, Order, TextAlign.Center);
-                Target(b, AdventureButton.NewRun);
+                if (!dialog) Target(b, AdventureButton.NewRun);
             }
+
+            if (view.Challenges.Count > 0) ChallengePicker(view, ui, view.HasRun ? ChallengePickerWithRun : ChallengePickerAlone, !dialog);
 
             var notice = NoticeText(view.Notice);
             if (notice != null && !ui.NoticeClosed)
@@ -645,7 +667,76 @@ namespace DungeonGO2.AdventureScreen
             }
 
             _p.Tint = null;
-            if (dialog) Confirm(view.Place);
+            if (ui.ConfirmOpen) Confirm(view.Place);
+            else if (ui.ChallengeListOpen) ChallengeList(view, ui);
+        }
+
+        /// <summary>이어하기 버튼의 제목. 보통이 아니면 단계를 붙인다("이어하기 · 도전 3").</summary>
+        public static string ContinueTitle(int challenge) => challenge > 0 ? $"이어하기 · 도전 {challenge}" : "이어하기";
+
+        public static readonly RectInt ChallengePickerAlone = new RectInt(20, 242, 140, 24);
+        public static readonly RectInt ChallengePickerWithRun = new RectInt(20, 276, 140, 24);
+
+        /// <summary>
+        /// 새로 시작 아래의 도전 단계 자리. 깬 적이 없으면 돌 패널에 잠긴 까닭만 적고 누를 자리가 없다.
+        /// 열려 있으면 돌 버튼에 "도전 단계" 와 고른 단계를 적고, 누르면 단계 창이 열린다.
+        /// </summary>
+        private void ChallengePicker(StartView view, AdventureUi ui, RectInt b, bool live)
+        {
+            if (view.ChallengeLocked)
+            {
+                PixelShapes.Panel(_p, b.x, b.y + 2, b.width, b.height - 4, Order, Palette.Stone1, Palette.Stone2);
+                _p.Text(G7, view.LockedText, 90, b.y + 8, Palette.Stone3, Order, TextAlign.Center);
+                return;
+            }
+
+            var face = PixelShapes.Button(_p, b.x, b.y, b.width, b.height, ButtonKind.Stone, live && Lit(AdventureButton.ChallengePicker), Order);
+            _p.Text(G9, "도전 단계", face.x + 6, face.y + 5, Palette.White, Order);
+            _p.Text(G9, AdventureViewBuilder.ChallengeName(ui.Challenge) + " >", face.xMax - 6, face.y + 5, ui.Challenge > 0 ? Palette.Gold : Palette.Stone4, Order, TextAlign.Right);
+            if (live) Target(b, AdventureButton.ChallengePicker);
+        }
+
+        private static readonly RectInt ChallengeBox = new RectInt(8, 22, 164, 0);
+        private const int ChallengeRowTop = 50, ChallengeRowStep = 30, ChallengeRowHeight = 28;
+
+        /// <summary>단계 창의 한 줄 자리(0 이 보통).</summary>
+        public static RectInt ChallengeRowRect(int level) => new RectInt(ChallengeBox.x + 4, ChallengeBox.y + ChallengeRowTop + ChallengeRowStep * level, ChallengeBox.width - 8, ChallengeRowHeight);
+
+        /// <summary>단계 창의 정하기 버튼.</summary>
+        public static RectInt ChallengeDoneButton(int rows) => new RectInt(50, ChallengeBox.y + ChallengeRowTop + ChallengeRowStep * rows + 4, 80, 28);
+
+        /// <summary>
+        /// 도전 단계 창. 보통부터 가장 높은 단계까지 한 줄씩, 줄마다 그 단계가 더하는 조건을 적는다.
+        /// 고른 단계까지의 줄은 금색 띠로 묶어 쌓인 조건을 보이고, 고른 줄은 흰 테두리다. 잠긴 줄은 어둡고 눌리지 않는다.
+        /// </summary>
+        private void ChallengeList(StartView view, AdventureUi ui)
+        {
+            var rows = view.Challenges;
+            var done = ChallengeDoneButton(rows.Count);
+            var box = ChallengeBox;
+            PixelShapes.Panel(_p, box.x, box.y, box.width, done.yMax + 8 - box.y, Order);
+            _p.Text(G11, "도전 단계", 90, box.y + 8, Palette.Gold, Order, TextAlign.Center);
+            _p.Text(G7, "고른 단계까지의 조건이 모두 붙는다", 90, box.y + 26, Palette.Stone4, Order, TextAlign.Center);
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var r = ChallengeRowRect(i);
+                var chosen = row.Level == ui.Challenge;
+                var stacked = row.Open && row.Level > 0 && row.Level <= ui.Challenge;
+                if (chosen) _p.Rect(r.x - 1, r.y - 1, r.width + 2, r.height + 2, Palette.White, Order);
+                _p.Rect(r.x, r.y, r.width, r.height, Palette.Outline, Order);
+                _p.Rect(r.x + 1, r.y + 1, r.width - 2, r.height - 2, row.Open ? Palette.Stone2 : Palette.Stone1, Order);
+                if (stacked) _p.Rect(r.x + 1, r.y + 1, 2, r.height - 2, Palette.Gold, Order);
+                var nameColor = !row.Open ? Palette.Stone3 : chosen || stacked ? Palette.Gold : Palette.White;
+                _p.Text(G9, row.Name, r.x + 6, r.y + 4, nameColor, Order);
+                if (!row.Open) _p.Text(G7, "잠김", r.x + 6, r.y + 17, Palette.Stone3, Order);
+                Para(G7, row.Added, r.x + 38, r.y + 5, row.Open ? Palette.White : Palette.Stone3, r.width - 42, 10, 2);
+                if (row.Open) Target(r, AdventureButton.ChallengeRow, row.Level);
+            }
+
+            var face = PixelShapes.Button(_p, done.x, done.y, done.width, done.height, ButtonKind.Blue, Lit(AdventureButton.ChallengeDone), Order);
+            _p.Text(G11, "정하기", 90, face.y + 7, Palette.Outline, Order, TextAlign.Center);
+            Target(done, AdventureButton.ChallengeDone);
         }
 
         /// <summary>저장 알림 띠: K 귀퉁이 2단, 테두리 1px 주황, 면 K, 느낌표, 글 3줄까지. 높이를 돌려준다.</summary>

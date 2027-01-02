@@ -470,6 +470,7 @@ MonoBehaviour:
   chapter: {fileID: 4900000, guid: c9c89f0c925343abb498dd7eb7e997e1, type: 3}
   events: {fileID: 4900000, guid: 2e90b1ee694f4ffe96e41bc9d8f31cd2, type: 3}
   adventureBattle: {fileID: 4900000, guid: b515530668df4a79965f90a19484b3c6, type: 3}
+  challenges: {fileID: 4900000, guid: c0faddcb1ac04809ae5ab5e86302ab54, type: 3}
   warningSeconds: 4
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

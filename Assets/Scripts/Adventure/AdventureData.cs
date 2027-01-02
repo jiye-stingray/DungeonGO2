@@ -44,6 +44,8 @@ namespace DungeonGO2.Adventure
         public byte[] Events { get; set; }
         /// <summary>판의 틀(adventure-battle.json). 판 이름과 배속만 있고 적·플레이어·펫이 없다.</summary>
         public byte[] Battle { get; set; }
+        /// <summary>도전 단계(challenges.json).</summary>
+        public byte[] Challenges { get; set; }
     }
 
     /// <summary>
@@ -59,7 +61,7 @@ namespace DungeonGO2.Adventure
         private readonly IReadOnlyDictionary<string, PetDef> _pets;
 
         private AdventureData(BattleDataReader battles, byte[] frame, IReadOnlyDictionary<string, CharacterDef> characters, IReadOnlyDictionary<string, PetDef> pets,
-            AugmentCatalog catalog, MonsterBook monsters, RelicBook relics, ChapterDef chapter, IEnumerable<EventDef> events)
+            AugmentCatalog catalog, MonsterBook monsters, RelicBook relics, ChapterDef chapter, IEnumerable<EventDef> events, ChallengeBook challenges)
         {
             _battles = battles;
             _frame = frame;
@@ -70,6 +72,7 @@ namespace DungeonGO2.Adventure
             Monsters = monsters;
             Relics = relics;
             Chapter = chapter;
+            Challenges = challenges;
             Events = new ReadOnlyDictionary<string, EventDef>(events.ToDictionary(def => def.Id));
             StatLimits = battles.Config().StatLimits;
         }
@@ -78,6 +81,8 @@ namespace DungeonGO2.Adventure
         public MonsterBook Monsters { get; }
         public RelicBook Relics { get; }
         public ChapterDef Chapter { get; }
+        /// <summary>도전 단계(11 규칙 9).</summary>
+        public ChallengeBook Challenges { get; }
         public IReadOnlyDictionary<string, EventDef> Events { get; }
         /// <summary>전투 밖에서 최대 HP 를 구할 때 쓰는 스탯 범위. 전투와 같은 설정 파일의 것이다.</summary>
         public StatLimits StatLimits { get; }
@@ -144,6 +149,7 @@ namespace DungeonGO2.Adventure
                 var relics = battles.Relics(Need(files.Relics, "relics"));
                 var chapter = AdventureJson.Chapter(Need(files.Chapter, "chapter"));
                 var events = AdventureJson.Events(Need(files.Events, "events"));
+                var challenges = ChallengeBook.Read(Need(files.Challenges, "challenges"));
                 var frame = (byte[])Need(files.Battle, "battle").Clone();
                 AdventureJson.CheckFrame(frame);
                 battles.Battle(frame, 0);
@@ -151,7 +157,7 @@ namespace DungeonGO2.Adventure
                 CheckEvents(chapter, events);
                 CheckEncounters(chapter, monsters);
 
-                return new AdventureData(battles, frame, characters, pets, catalog, monsters, relics, chapter, events);
+                return new AdventureData(battles, frame, characters, pets, catalog, monsters, relics, chapter, events, challenges);
             }
             catch (Exception e) when (e is KeyNotFoundException || e is FormatException || e is OverflowException || e is InvalidCastException ||
                                       e is NullReferenceException || e is XmlException)

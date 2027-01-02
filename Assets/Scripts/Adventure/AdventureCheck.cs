@@ -20,6 +20,7 @@ namespace DungeonGO2.Adventure
             var chapter = data.Chapter;
             if (s.ChapterId != chapter.Id) throw new ArgumentException("chapter " + s.ChapterId + " is not " + chapter.Id);
             if (!Enum.IsDefined(typeof(AdventurePhase), s.Phase)) throw new ArgumentException("phase is unknown");
+            data.Challenges.At(s.Challenge);
             var player = new AdventurePlayer(data, s.Start);
             var rules = player.Rules;
             var rooms = s.Rooms;
