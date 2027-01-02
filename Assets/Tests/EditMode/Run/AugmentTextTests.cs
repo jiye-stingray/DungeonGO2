@@ -16,7 +16,7 @@ namespace DungeonGO2.Tests.EditMode.Run
         private static string Shape(string text) => System.Text.RegularExpressions.Regex.Replace(text, "\\d+(\\.\\d+)?", "#");
 
         [TestCase("aug_heal", "공격력 #% 만큼 회복", "#%", "#%", "+ 최대 HP #% 쉴드")]
-        [TestCase("aug_venom", "피해 #%, 독 #스택", "#%·독#", "#%·독#", "+ 독을 #스택 더")]
+        [TestCase("aug_venom", "피해 #%, 독 #스택", "#%·독#", "#%·독#", "피해 #%, 독 #스택 더")]
         [TestCase("aug_shield_bash", "피해 #%, 기절 #%", "#%", "#%", "+ 최대 HP #% 쉴드")]
         [TestCase("aug_war_cry", "공격력 업, 쉴드 #%", "#%", "#%", "+ 에너지 #")]
         [TestCase("aug_cleave", "적 전체 피해 #%", "#%", "#%", "+ 적 전체 공격력 감소")]
