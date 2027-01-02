@@ -154,7 +154,7 @@ namespace DungeonGO2.Battle.Data
 
         private static readonly string[] StatusKeys =
         {
-            "id", "name", "category", "isDebuff", "refreshMode", "maxStacks", "defaultDurationTurns", "tickCoefPercent", "controlType", "failChance",
+            "id", "name", "category", "isDebuff", "refreshMode", "maxStacks", "defaultDurationTurns", "tickCoefPercent", "tickStepPercent", "controlType", "failChance",
             "thawPerTurn", "healTakenPercent", "statModifier", "removedBy", "targetFilter", "dispellable", "iconKey"
         };
 
@@ -173,7 +173,8 @@ namespace DungeonGO2.Battle.Data
                 OptionalWhole(status, "maxStacks"), OptionalWhole(status, "defaultDurationTurns"), OptionalNumber(status, "tickCoefPercent"),
                 Has(status, "controlType") ? Named<ControlType>(status, "controlType") : (ControlType?)null,
                 Has(status, "statModifier") ? ToChange(status.Element("statModifier")) : null,
-                Has(status, "dispellable") ? Flag(status, "dispellable") : (bool?)null, Text(status, "name"), OptionalText(status, "iconKey"));
+                Has(status, "dispellable") ? Flag(status, "dispellable") : (bool?)null, Text(status, "name"), OptionalText(status, "iconKey"),
+                OptionalNumber(status, "tickStepPercent"));
         }
 
         /// <summary>stat, kind, value 세 칸의 보정. name 은 오류 문구에 쓰는 칸 이름이다.</summary>

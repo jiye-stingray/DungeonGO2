@@ -37,7 +37,7 @@ internal static class StatusFiles
         return new StatusDef(status.Id, BattleFiles.Named<StatusCategory>("category", status.Category), status.IsDebuff,
             BattleFiles.Named<RefreshMode>("refreshMode", status.RefreshMode), status.MaxStacks, status.DefaultDurationTurns, status.TickCoefPercent,
             status.ControlType == null ? (ControlType?)null : BattleFiles.Named<ControlType>("controlType", status.ControlType),
-            status.StatModifier?.ToChange(), status.Dispellable, status.Name, status.IconKey);
+            status.StatModifier?.ToChange(), status.Dispellable, status.Name, status.IconKey, status.TickStepPercent);
     }
 
     private static void NotYet(string field, bool given)
@@ -55,6 +55,7 @@ internal static class StatusFiles
         public int? MaxStacks { get; set; }
         public int? DefaultDurationTurns { get; set; }
         public StatNumber? TickCoefPercent { get; set; }
+        public StatNumber? TickStepPercent { get; set; }
         public string ControlType { get; set; }
         public int? FailChance { get; set; }
         public int? ThawPerTurn { get; set; }

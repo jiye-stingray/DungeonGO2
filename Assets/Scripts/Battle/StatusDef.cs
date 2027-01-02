@@ -64,10 +64,13 @@ namespace DungeonGO2.Battle
         /// <summary>지속 턴이 있는 쉴드에 붙는 상태.</summary>
         internal static readonly StatusDef TimedShield = new StatusDef(ShieldId, StatusCategory.Shield, false, null, 1);
 
-        /// <summary>tickCoefPercent 는 Dot, controlType 은 Control, statModifier 는 StatMod 에만 있고 꼭 있어야 한다. 주지 않은 값의 기본값은 여기서 정한다.</summary>
+        /// <summary>
+        /// tickCoefPercent 는 Dot, controlType 은 Control, statModifier 는 StatMod 에만 있고 꼭 있어야 한다. tickStepPercent 는 Dot 에만 줄 수 있다.
+        /// 주지 않은 값의 기본값은 여기서 정한다.
+        /// </summary>
         public StatusDef(string id, StatusCategory category, bool isDebuff, RefreshMode refreshMode, int? maxStacks = null, int? defaultDurationTurns = null,
             StatNumber? tickCoefPercent = null, ControlType? controlType = null, StatChange statModifier = null, bool? dispellable = null,
-            string name = null, string iconKey = null)
+            string name = null, string iconKey = null, StatNumber? tickStepPercent = null)
         {
             SkillDef.CheckId("id", id);
             if (id == ShieldId || id == StatModId) throw new ArgumentException("id is reserved: " + id);
@@ -84,12 +87,18 @@ namespace DungeonGO2.Battle
             CheckDuration("defaultDurationTurns", defaultDurationTurns);
 
             CheckOnly(category, StatusCategory.Dot, "tickCoefPercent", tickCoefPercent.HasValue);
+            if (tickStepPercent.HasValue && category != StatusCategory.Dot) throw new ArgumentException("tickStepPercent is only for Dot");
+            if (tickStepPercent?.Tenths < 0) throw new ArgumentException("tickStepPercent must be 0 or more");
+            if (tickStepPercent.HasValue && refreshMode != RefreshMode.Stack) throw new ArgumentException("tickStepPercent is only for Stack");
             CheckOnly(category, StatusCategory.Control, "controlType", controlType.HasValue);
             CheckOnly(category, StatusCategory.StatMod, "statModifier", statModifier != null);
             if (tickCoefPercent.HasValue)
             {
                 DamageRequest.CheckCoef(tickCoefPercent.Value);
-                DamageRequest.CheckCoef(StatNumber.FromTenths(Math.Min(StatNumber.MaxTenths, tickCoefPercent.Value.Tenths * MaxStacks)));
+                long most;
+                try { most = TickTenths(tickCoefPercent.Value, tickStepPercent ?? default, MaxStacks); }
+                catch (OverflowException) { most = long.MaxValue; }
+                DamageRequest.CheckCoef(StatNumber.FromTenths(Math.Min(StatNumber.MaxTenths, most)));
             }
 
             if (controlType.HasValue && controlType != Battle.ControlType.Skip) throw new ArgumentException("controlType " + controlType + " is not supported yet");
@@ -101,6 +110,7 @@ namespace DungeonGO2.Battle
             RefreshMode = refreshMode;
             DefaultDurationTurns = defaultDurationTurns;
             TickCoefPercent = tickCoefPercent;
+            TickStepPercent = tickStepPercent ?? default;
             ControlType = controlType;
             StatModifier = statModifier;
             Dispellable = dispellable ?? true;
@@ -132,6 +142,22 @@ namespace DungeonGO2.Battle
         public int? DefaultDurationTurns { get; }
         /// <summary>스택 하나가 턴 시작마다 주는 피해. 부여할 때의 공격력에 곱하는 퍼센트다.</summary>
         public StatNumber? TickCoefPercent { get; }
+        /// <summary>스택이 하나 늘 때마다 스택 하나의 틱 계수에 더하는 퍼센트포인트. 0 이면 스택마다 TickCoefPercent 그대로다.</summary>
+        public StatNumber TickStepPercent { get; }
+
+        /// <summary>
+        /// stacks 스택이 한 턴에 주는 틱 계수의 합: (TickCoefPercent + TickStepPercent × (stacks - 1)) × stacks.
+        /// 0.1% 단위로 곱하고 더하기만 해서 끝수가 생기지 않는다. 피해의 버림은 05 의 마지막 단계 한 번뿐이다.
+        /// </summary>
+        public StatNumber TickCoef(int stacks)
+        {
+            if (!TickCoefPercent.HasValue) throw new InvalidOperationException(Id + " is not a Dot");
+            if (stacks < 1 || stacks > MaxStacks) throw new ArgumentException("stacks of " + Id + " must be between 1 and " + MaxStacks);
+            return StatNumber.FromTenths(TickTenths(TickCoefPercent.Value, TickStepPercent, stacks));
+        }
+
+        /// <summary>넘치면 OverflowException 이다. 정의를 만들 때 최대 스택으로 한 번 확인하므로, 그 뒤 TickCoef 에서는 넘치지 않는다.</summary>
+        private static long TickTenths(StatNumber coef, StatNumber step, int stacks) => checked((coef.Tenths + step.Tenths * (stacks - 1L)) * stacks);
         public ControlType? ControlType { get; }
         /// <summary>스택 하나의 보정.</summary>
         public StatChange StatModifier { get; }

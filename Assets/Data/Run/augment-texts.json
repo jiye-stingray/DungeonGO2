@@ -12,11 +12,11 @@
         {
             "id": "aug_venom",
             "line": "피해 {coef}%, 독 {stacks.1}스택",
+            "newChip": "독은 쌓일수록 세진다",
             "change": {
-                "label": "피해",
-                "value": "{coef}%"
+                "value": "{coef}%·독{stacks.1}"
             },
-            "evolved": "+ 독을 {stacks.2}스택 더"
+            "evolved": "피해 {coef.0}%, 독 {stacks.2}스택 더"
         },
         {
             "id": "aug_shield_bash",

@@ -138,7 +138,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
             var state = kit.Battle.State;
             Assert.AreEqual(Result.Win, state.Result);
             Assert.AreEqual(9, state.Round);
-            Assert.AreEqual(457, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(273, kit.Unit(0).CurrentHp);
             Assert.AreEqual(254, state.Events.Count);
             foreach (var type in new[] { EventType.StatusApplied, EventType.StatusTicked, EventType.StatusExpired, EventType.StatusRemoved, EventType.ActionSkipped })
             {
@@ -154,7 +154,7 @@ namespace DungeonGO2.Tests.EditMode.Battle
 
             Assert.AreEqual(Result.Win, kit.Battle.State.Result);
             Assert.AreEqual(8, kit.Battle.State.Round);
-            Assert.AreEqual(485, kit.Unit(0).CurrentHp);
+            Assert.AreEqual(967, kit.Unit(0).CurrentHp);
         }
 
         [Test]

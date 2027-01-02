@@ -62,7 +62,7 @@
             { "type": "Damage", "coefPercent": 80, "hits": 1, "damageKind": "Skill" },
             { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 2 }
         ],
-        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "2": { "coefPercent": 96 } }, "vfxKey": "vfx_venom"
+        "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "levelTable": { "2": { "coefPercent": 120, "effects": { "1": { "stacks": 3 } } } }, "vfxKey": "vfx_venom"
     },
     {
         "id": "skill_shield_bash", "name": "방패 치기", "kind": "Active", "trigger": "OnSelect", "cost": 2, "targetType": "SingleEnemy",
@@ -171,8 +171,8 @@
     {
         "id": "skill_venom_evolved", "name": "맹독침", "kind": "Active", "trigger": "OnSelect", "cost": 1, "targetType": "SingleEnemy",
         "effects": [
-            { "type": "Damage", "coefPercent": 96, "hits": 1, "damageKind": "Skill" },
-            { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 2 },
+            { "type": "Damage", "coefPercent": 150, "hits": 1, "damageKind": "Skill" },
+            { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 3 },
             { "type": "ApplyStatus", "statusId": "status_poison", "chance": 100, "stacks": 1 }
         ],
         "chance": 100, "maxTriggersPerTurn": 1, "cooldownTurns": 0, "vfxKey": "vfx_venom"
